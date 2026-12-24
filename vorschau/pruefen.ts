@@ -121,6 +121,17 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.evaluate(() => { (document.querySelector('.lf') as any).firstChild.merker = 1; (window as any).setze('Tagebuch.md', '---\ntitel: "x"\n---\n- [ ] Einkaufen'); });
   await s.waitForTimeout(400);
   assert.equal(await s.evaluate(() => (document.querySelector('.lf') as any).firstChild.merker), 1);
+  // Langes Inhaltsverzeichnis: alles kommt an, der Knopf bleibt in Reichweite
+  await s.getByText('Neues Buch', { exact: true }).click();
+  await s.getByLabel('Titel').fill('Langes Buch');
+  await s.getByLabel('Kapitel', { exact: true }).fill(Array.from({ length: 42 }, (_, i) => `${i + 1}. On The Universal Benevolence of God Toward Fallen Men, as The First Principle of Salvation ${i * 40 + 1}`).join('\n'));
+  await s.getByText('42 Kapitel erkannt').waitFor();
+  assert.ok((await s.locator('.lf-vorschau').boundingBox())!.height < 60);
+  const knopf = (await s.getByText('Anlegen').boundingBox())!;
+  assert.ok(knopf.y + knopf.height <= 844, `Knopf bei ${knopf.y}`);
+  await s.getByText('Anlegen').click();
+  await s.getByText('Anfangen mit S. 1').waitFor();
+  assert.equal(await s.evaluate(() => (window as any).texte['Bücher/Langes Buch.md'].match(/- \[ \]/g).length), 42);
   // Gleicher Titel wird nicht überschrieben
   await s.getByText('Neues Buch', { exact: true }).click();
   await s.getByLabel('Titel').fill('Einführung: Theologie');

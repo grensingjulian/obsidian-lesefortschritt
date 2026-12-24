@@ -625,8 +625,13 @@ function inhaltsfeld(el: HTMLElement, setze: (v: string) => void, ergebnis: () =
     const roh = ergebnis();
     const buch = k.parseBuch(inhalt.ende ? roh.replace(/^---\n/, `---\nseiten: ${inhalt.ende}\n`) : roh);
     const letztes = buch.abschnitte.filter((a) => a.seiten).sort((a, b) => a.seiten!.von - b.seiten!.von).at(-1);
+    // Lange Verzeichnisse einklappen, sonst rutscht der Knopf zum Anlegen weit aus dem Bild.
+    const liste = vorschau.createEl('details');
+    liste.open = buch.abschnitte.length <= 8;
+    const anzahl = buch.abschnitte.length;
+    liste.createEl('summary', { text: `${anzahl} Kapitel erkannt${buch.endeOffen ? ', Seitenzahl des Buchs fehlt' : ''}` });
     for (const a of buch.abschnitte) {
-      vorschau.createDiv({ text: `${a.titel}: ${!a.seiten ? 'ohne Seite' : a === letztes && buch.endeOffen ? `ab S. ${a.seiten.von}, Ende unklar (Seitenzahl fehlt)` : k.seitenText(a.seiten)}` });
+      liste.createDiv({ text: `${a.titel}: ${!a.seiten ? 'ohne Seite' : a === letztes && buch.endeOffen ? `ab S. ${a.seiten.von}, Ende unklar (Seitenzahl fehlt)` : k.seitenText(a.seiten)}` });
     }
   };
   feld.addEventListener('input', () => { setze(feld.value); zeige(); });
