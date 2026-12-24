@@ -88,3 +88,12 @@
 .lf-arten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
 .lf-arten button { padding: 6px 2px; min-height: 40px; }
 .lf-arten button[aria-pressed="true"] { background: var(--interactive-accent); color: var(--text-on-accent); }
+.lf button.lf-rang { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; width: 100%; height: auto; padding: 8px 0; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; }
+.lf-rang-name { overflow-wrap: anywhere; }
+.lf-rang .lf-balken { grid-column: 1 / -1; }
+.lf-edit { display: grid; grid-template-columns: minmax(0, 1fr) 76px 40px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.lf-edit input, input.lf-edit-teil { width: 100%; min-width: 0; }
+input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
+.lf-edit button { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.lf-weg input { text-decoration: line-through; opacity: 0.5; }
+.lf-fuss { position: sticky; bottom: 0; background: var(--background-primary); }

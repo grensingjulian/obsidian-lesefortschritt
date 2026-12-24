@@ -176,8 +176,9 @@ export function liesInhalt(text: string): Inhalt {
 const alsZeile = (z: Inhaltszeile) => (z.teil ? `\n## ${z.titel}\n` : `- [ ] ${z.titel}${z.fest ? ` ${z.fest}` : z.von ? ` (ab S. ${z.von})` : ''}`);
 
 /** Ergänzt Kapitel in einer bestehenden Notiz an der richtigen Stelle. Vorhandenes bleibt unberührt. */
-export function ergaenzeKapitel(text: string, eingabe: string): string {
-  const { zeilen: neu } = liesInhalt(eingabe);
+export const ergaenzeKapitel = (text: string, eingabe: string) => ergaenzeZeilen(text, liesInhalt(eingabe).zeilen);
+
+function ergaenzeZeilen(text: string, neu: Inhaltszeile[]): string {
   const buch = parseBuch(text);
   const nurGanzes = buch.abschnitte.length === 1 && buch.abschnitte[0]!.titel === 'Ganzes Buch';
   let zeilen = text.split('\n');
@@ -199,6 +200,44 @@ export function ergaenzeKapitel(text: string, eingabe: string): string {
     zeilen.splice(davor ? davor.zeile + 1 : da[0]!.zeile, 0, alsZeile(z));
   }
   return zeilen.join('\n');
+}
+
+/** Eine Zeile im Dialog „Bearbeiten“; id null heißt neu. */
+export interface KapitelEdit { id: string | null; titel: string; von: number | null; weg: boolean }
+
+/**
+ * Ändert Kapitel und zieht umbenannte Namen im Leseprotokoll nach. Status und feste Bereiche bleiben erhalten.
+ * `teile` ordnet alten Überschriften neue zu. `ids` sagt, wie die Kapitel jetzt heißen.
+ */
+export function bearbeiteKapitel(text: string, kapitel: KapitelEdit[], teile: Map<string, string>): { text: string; ids: Map<string, string> } {
+  const vorher = parseBuch(text).abschnitte;
+  const zeilen: (string | null)[] = text.split('\n');
+  const bleibt: string[] = [];
+  for (const a of vorher) {
+    if (a.teil && teile.has(a.teil)) {
+      let i = a.zeile;
+      while (i >= 0 && !/^#{1,6}\s/.test(zeilen[i] ?? '')) i--;
+      if (i >= 0) zeilen[i] = zeilen[i]!.replace(/^(#{1,6}\s+).*$/, (_, h) => h + teile.get(a.teil)!);
+    }
+    const e = kapitel.find((x) => x.id === a.id);
+    if (e?.weg) { zeilen[a.zeile] = null; continue; }
+    bleibt.push(a.id);
+    if (!e || (e.titel === a.titel && e.von === (a.seiten?.von ?? null))) continue;
+    const alt = AUFGABE.exec(zeilen[a.zeile]!)!;
+    const bis = Number(SEITEN.exec(alt[4]!)?.[3] ?? 0);
+    const seiten = !e.von ? '' : bis >= e.von ? ` (S. ${e.von}–${bis})` : ` (ab S. ${e.von})`;
+    zeilen[a.zeile] = `${alt[1]}${alt[2]}${alt[3]}${e.titel}${seiten}`;
+  }
+  const neu = zeilen.filter((z) => z !== null);
+  // Die Reihenfolge ist unverändert, darum gehören alte und neue Namen der Reihe nach zusammen.
+  const ids = new Map(parseBuch(neu.join('\n')).abschnitte.map((a, i) => [bleibt[i]!, a.id]));
+  const protokoll = neu.map((z) => {
+    const id = SITZUNG.exec(z)?.[6]?.trim();
+    const ziel = id && ids.get(id);
+    return ziel && ziel !== id ? z.slice(0, z.lastIndexOf(id)) + ziel : z;
+  }).join('\n');
+  const dazu = kapitel.filter((x) => !x.id && !x.weg).map((x) => ({ teil: false, titel: x.titel, von: x.von, fest: '' }));
+  return { text: dazu.length ? ergaenzeZeilen(protokoll, dazu) : protokoll, ids };
 }
 
 // ---------- Auswertung ----------
@@ -358,6 +397,16 @@ export const lokal = (d: Date) => ({
 export function letzteTage(heute: string, n: number): string[] {
   const t = zeitpunkt(heute, '00:00');
   return Array.from({ length: n }, (_, i) => new Date(t - (n - 1 - i) * 864e5).toISOString().slice(0, 10));
+}
+/** Die letzten n Monate als „2026-12“, ältester zuerst. */
+export function letzteMonate(heute: string, n: number): string[] {
+  const m = Number(heute.slice(0, 4)) * 12 + Number(heute.slice(5, 7)) - 1;
+  return Array.from({ length: n }, (_, i) => { const x = m - (n - 1 - i); return `${Math.floor(x / 12)}-${zwei((x % 12) + 1)}`; });
+}
+export function jeMonat(tage: Map<string, number>): Map<string, number> {
+  const r = new Map<string, number>();
+  for (const [t, n] of tage) r.set(t.slice(0, 7), (r.get(t.slice(0, 7)) ?? 0) + n);
+  return r;
 }
 export const summe = (m: Map<string, number>, tage: string[]) => tage.reduce((n, t) => n + (m.get(t) ?? 0), 0);
 export function dauer(minuten: number): string {

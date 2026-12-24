@@ -13,7 +13,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   const fehler: string[] = [];
   s.on('pageerror', (e: Error) => fehler.push(e.message));
   await s.route('http://test/', (r: any) => r.fulfill({ contentType: 'text/html', body: `<meta charset=utf8><style>
-  *{box-sizing:border-box} body{margin:0;font:15px system-ui;color:var(--t);background:var(--b);--font-ui-smaller:12px;--font-ui-small:13px;--interactive-accent:#7c5cdb;--text-warning:#c80}
+  *{box-sizing:border-box} .modal{max-height:760px;overflow:auto} body{margin:0;font:15px system-ui;color:var(--t);background:var(--b);--font-ui-smaller:12px;--font-ui-small:13px;--interactive-accent:#7c5cdb;--text-warning:#c80}
   .theme-light{--t:#222;--b:#fff;--background-primary:#fff;--background-secondary:#f3f3f3;--text-on-accent:#fff;--text-normal:#222;--text-muted:#666;--background-modifier-border:#ddd} .theme-dark{--t:#ddd;--b:#1e1e1e;--background-primary:#1e1e1e;--background-secondary:#2a2a2a;--text-on-accent:#fff;--text-normal:#ddd;--text-muted:#aaa;--background-modifier-border:#3a3a3a}
   body.theme-dark{color-scheme:dark} button{color:inherit;font:inherit;padding:6px 12px} select,input{font:inherit;padding:5px} #app{padding:12px}
   .modal{position:fixed;inset:60px 12px auto;background:var(--b);border:1px solid #888;border-radius:10px;padding:16px;z-index:9} .setting{display:flex;justify-content:space-between;margin:8px 0}
@@ -132,6 +132,10 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Anlegen').click();
   await s.getByText('Anfangen mit S. 1').waitFor();
   assert.equal(await s.evaluate(() => (window as any).texte['Bücher/Langes Buch.md'].match(/- \[ \]/g).length), 42);
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  const sp = (await s.getByText('Speichern', { exact: true }).boundingBox())!;
+  assert.ok(sp.y + sp.height <= 844, `Speichern bei ${sp.y}`);
+  await s.evaluate(() => document.querySelector('.modal')!.remove());
   // Gleicher Titel wird nicht überschrieben
   await s.getByText('Neues Buch', { exact: true }).click();
   await s.getByLabel('Titel').fill('Einführung: Theologie');
@@ -153,16 +157,43 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Speichern', { exact: true }).click();
   await s.getByText('S. 60–110 · offen').waitFor();
   await s.getByText('S. 33–59 · offen').waitFor();
-  // ISBN nachtragen lässt die Abschnitte in Ruhe
-  const vorher = (await s.evaluate(() => (window as any).texte['Bücher/Ethik Band 1.md'])).split('---')[2];
-  await s.getByText('ISBN nachtragen', { exact: true }).click();
+  // Bearbeiten: umbenennen, löschen, hinzufügen, ISBN; Lesezeit und laufende Uhr ziehen mit
+  await s.getByLabel('Lesezeit für Gotteslehre nachtragen').click();
+  await s.getByLabel('Minuten', { exact: true }).fill('20');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.getByLabel('Lesezeit für Gotteslehre starten').click();
+  await s.locator('.lf-uhr').waitFor();
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  await s.getByLabel('Titel', { exact: true }).fill('Ethik neu');
+  await s.getByLabel('Überschrift').fill('Erster Teil');
+  await s.getByLabel('Kapiteltitel').nth(1).fill('Von Gott');
+  await s.getByLabel('Kapitel löschen').nth(2).click();
+  await s.getByText('Kapitel hinzufügen').click();
+  await s.getByLabel('Kapiteltitel').nth(3).fill('Kapitel 3');
+  await s.getByLabel('Anfangsseite').nth(3).fill('90');
   await s.getByLabel('ISBN').fill('3-16-148410-X');
   await s.getByText('Suchen').click();
-  await s.getByText('Übernehmen').click();
+  await hinweis('Gefunden');
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/bearbeiten.png' });
+  await s.getByText('Speichern', { exact: true }).click();
   await s.locator('.modal').waitFor({ state: 'detached' });
-  const danach = await s.evaluate(() => (window as any).texte['Bücher/Ethik Band 1.md']);
-  assert.equal(danach.split('---')[2], vorher);
-  assert.match(danach, /titelbild/);
+  await s.locator('.lf-uhr').getByText('Erster Teil › Von Gott').waitFor();
+  const neu = await s.evaluate(() => (window as any).texte['Bücher/Ethik neu.md']);
+  assert.match(neu, /autor: "Muster, Eva"[\s\S]*titelbild[\s\S]*## Erster Teil[\s\S]*- \[\/\] Von Gott \(ab S\. 33\)\n- \[ \] Kapitel 3 \(ab S\. 90\)[\s\S]*20 min \| – \| Erster Teil › Von Gott/);
+  assert.doesNotMatch(neu, /Trinität/);
+  await s.locator('.lf-uhr').getByText('Beenden').click();
+  await s.getByText('Verwerfen').click();
+  // Statistik über alle Bücher
+  await s.getByLabel('Buch', { exact: true }).selectOption('#statistik');
+  await s.getByText('Lesezeit je Buch').waitFor();
+  assert.match(await s.locator('.lf-kacheln').innerText(), /0 von 4[\s\S]*Lesezeit gesamt\s+17 h 25 min/);
+  assert.deepEqual(await s.locator('.lf-rang-name').allInnerTexts(), ['Beispiel-Dogmatik', 'Ethik neu']);
+  await s.getByLabel('Verlauf').selectOption('monate');
+  await s.getByText(/12 Monate: /).last().waitFor();
+  assert.equal(await s.locator('.lf-spalte').count(), 12);
+  await s.getByLabel('Verlauf').selectOption('tage');
+  await s.waitForTimeout(100);
+  await s.screenshot({ path: `vorschau/statistik-${thema}.png`, fullPage: true });
   // Katalog
   await s.getByLabel('Buch', { exact: true }).selectOption('');
   await s.locator('.lf-buch').nth(2).waitFor();

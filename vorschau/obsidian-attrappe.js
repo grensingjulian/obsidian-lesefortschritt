@@ -9,7 +9,7 @@ P.setText = function (t) { this.textContent = t; };
 export class TFile { constructor(p) { this.path = p; this.basename = p.split('/').pop().replace(/\.md$/, ''); } }
 export class Notice { constructor(t) { (window.hinweise ??= []).push(t); } }
 export const debounce = (f, ms) => { let t; return () => { clearTimeout(t); t = setTimeout(f, ms); }; };
-const Z = { circle: '○', 'circle-dot': '◐', 'circle-check': '✓', 'rotate-ccw': '↻', plus: '+', play: '▶' };
+const Z = { circle: '○', 'circle-dot': '◐', 'circle-check': '✓', 'rotate-ccw': '↻', plus: '+', 'trash-2': '✕', 'undo-2': '↶', play: '▶' };
 export const setIcon = (e, n) => { e.textContent = Z[n] ?? n; };
 export class ItemView { constructor(l) { this.leaf = l; this.app = window.app; this.contentEl = l.el; } registerInterval() {} }
 export class Plugin {
@@ -42,7 +42,7 @@ export const requestUrl = async ({ url }) => {
 };
 const bilder = {};
 const texte = (window.texte = {}), dateien = {};
-const horcher = [];
+const horcher = [], umbenannt = [];
 const kopfdaten = (t) => {
   const m = /^---\n([\s\S]*?)\n---/.exec(t);
   if (!m) return undefined;
@@ -55,9 +55,10 @@ const blaetter = [];
 window.app = {
   metadataCache: cache,
   fileManager: {
+    renameFile: async (d, p) => { const alt = d.path; texte[p] = texte[alt]; dateien[p] = d; delete texte[alt]; delete dateien[alt]; d.path = p; d.basename = new TFile(p).basename; umbenannt.forEach((f) => f(d, alt)); },
     getAvailablePathForAttachment: async (n) => n,
     processFrontMatter: async (d, f) => { const o = kopfdaten(texte[d.path]); f(o); setze(d.path, texte[d.path].replace(/^---\n[\s\S]*?\n---/, `---\n${Object.entries(o).map(([a, b]) => `${a}: ${JSON.stringify(b)}`).join('\n')}\n---`)); },
   },
-  vault: { createFolder: async (p) => { dateien[p] = { ordner: p, path: p }; }, getAbstractFileByPath: (p) => dateien[p] ?? null, getResourcePath: (d) => bilder[d.path], createBinary: async (p, b) => { bilder[p] = URL.createObjectURL(new Blob([b])); return new TFile(p); }, getMarkdownFiles: () => Object.values(dateien).filter((d) => d instanceof TFile), cachedRead: async (d) => texte[d.path], on() {}, process: async (d, f) => setze(d.path, f(texte[d.path])), create: async (p, t) => { if (texte[p]) throw new Error('File already exists.'); setze(p, t); return dateien[p]; } },
+  vault: { createFolder: async (p) => { dateien[p] = { ordner: p, path: p }; }, getAbstractFileByPath: (p) => dateien[p] ?? null, getResourcePath: (d) => bilder[d.path], createBinary: async (p, b) => { bilder[p] = URL.createObjectURL(new Blob([b])); return new TFile(p); }, on: (n, f) => { if (n === 'rename') umbenannt.push(f); }, getMarkdownFiles: () => Object.values(dateien).filter((d) => d instanceof TFile), cachedRead: async (d) => texte[d.path], process: async (d, f) => setze(d.path, f(texte[d.path])), create: async (p, t) => { if (texte[p]) throw new Error('File already exists.'); setze(p, t); return dateien[p]; } },
   workspace: { getLeavesOfType: () => blaetter, revealLeaf: async () => {}, getLeaf: () => { const l = { el: document.getElementById('app'), async setViewState() { l.view = window.app.fabrik(l); blaetter.push(l); await l.view.onOpen(); }, async openFile(d, o) { window.geoeffnet = [d.path, o]; } }; return l; } },
 };

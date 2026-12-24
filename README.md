@@ -40,7 +40,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 
 `[ ]` offen, `[/]` angefangen, `[x]` gelesen, `[>]` nochmal lesen.
 „(ab S. 9)“ reicht bis zum nächsten Kapitel, „(S. 9–32)“ ist ein fester Bereich.
-Wer ein Kapitel umbenennt, sollte den Namen auch im Leseprotokoll ändern. Sitzungen mit Seiten werden sonst über die Seiten zugeordnet.
+Kapitel am besten über „Bearbeiten“ umbenennen, dann bleibt das Leseprotokoll stimmig. Wer es in der Notiz tut, ändert den Namen auch dort.
 
 ## ISBN-Suche
 

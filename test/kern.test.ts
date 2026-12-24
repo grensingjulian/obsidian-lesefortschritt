@@ -158,3 +158,37 @@ test('Weiterlesen', () => {
   assert.equal(k.weiterlesen(k.parseBuch(k.trageEin(ROMAN, sitzung(80, 90, 30, 'Kap 3')))), null);
   assert.equal(k.weiterlesen(k.parseBuch('- [ ] ohne Seiten')), null);
 });
+
+test('Kapitel bearbeiten zieht das Protokoll nach', () => {
+  const alt = `---
+lesebuch: true
+seiten: 100
+---
+## Teil 1
+- [x] A (ab S. 1)
+- [/] B (S. 20–40)
+- [ ] C (ab S. 41)
+## Leseprotokoll
+
+- 2026-12-01 10:00 | 30 min | – | Teil 1 › A
+- 2026-12-02 10:00 | 20 min | S. 20–25 | Teil 1 › B
+- 2026-12-03 10:00 | 10 min | S. 50 | Teil 1 › C
+`;
+  const e = (id: string, titel: string, von: number | null, weg = false): k.KapitelEdit => ({ id: `Teil 1 › ${id}`, titel, von, weg });
+  const { text, ids } = k.bearbeiteKapitel(alt, [e('A', 'A | neu', 1), e('B', 'B', 22), e('C', 'C', 41, true), { id: null, titel: 'Kapitel 3', von: 60, weg: false }], new Map([['Teil 1', 'Part I']]));
+  const b = k.parseBuch(text);
+  assert.deepEqual(b.abschnitte.map((a) => [a.id, a.status, a.seiten!.von, a.seiten!.bis]),
+    [['Part I › A | neu', 'x', 1, 21], ['Part I › B', '/', 22, 40], ['Part I › Kapitel 3', ' ', 60, 100]]);
+  assert.deepEqual(b.sitzungen.map((s) => s.abschnitt), ['Part I › A | neu', 'Part I › B', 'Teil 1 › C']);
+  assert.equal(ids.get('Teil 1 › A'), 'Part I › A | neu');
+  // Ohne Änderungen bleibt die Datei Zeichen für Zeichen gleich
+  assert.equal(k.bearbeiteKapitel(alt, [e('A', 'A', 1), e('B', 'B', 20), e('C', 'C', 41)], new Map()).text, alt);
+  // Namen tauschen vermischt die Lesezeiten nicht
+  const t = k.parseBuch(k.bearbeiteKapitel(alt, [e('A', 'B', 1), e('B', 'A', 20)], new Map()).text);
+  assert.deepEqual(t.sitzungen.slice(0, 2).map((s) => s.abschnitt), ['Teil 1 › B', 'Teil 1 › A']);
+});
+
+test('Monate', () => {
+  assert.deepEqual(k.letzteMonate('2026-02-10', 3), ['2025-12', '2026-01', '2026-02']);
+  assert.deepEqual([...k.jeMonat(new Map([['2026-01-01', 5], ['2026-01-31', 6], ['2026-02-01', 1]]))], [['2026-01', 11], ['2026-02', 1]]);
+});
