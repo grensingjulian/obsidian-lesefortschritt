@@ -1,0 +1,160 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as k from '../src/kern.ts';
+
+const NOTIZ = `---
+lesebuch: true
+---
+## § 1 Prolegomena
+- [x] Einleitung (S. 1–20)
+- [/] Schrift | Tradition (S. 21-60)
+## § 7 Christologie
+- [ ] Einleitung (S. 400–409)
+- [>] Bekenntnis (1530)
+
+## Leseprotokoll
+
+- 2026-12-23 23:30 | 60 min | S. 21–30 | § 1 Prolegomena › Schrift | Tradition
+- 2026-12-24 08:00 | 30 min | S. 26–40 | § 1 Prolegomena › Schrift | Tradition
+- kaputt
+
+## Notizen
+- [ ] Exkurs
+`;
+
+test('liest Abschnitte, Seiten und Protokoll', () => {
+  const b = k.parseBuch(NOTIZ);
+  assert.deepEqual(b.abschnitte.map((a) => a.id), ['§ 1 Prolegomena › Einleitung', '§ 1 Prolegomena › Schrift | Tradition',
+    '§ 7 Christologie › Einleitung', '§ 7 Christologie › Bekenntnis (1530)', 'Notizen › Exkurs']);
+  assert.deepEqual(b.abschnitte[1]!.seiten, { von: 21, bis: 60 });
+  assert.equal(b.abschnitte[3]!.seiten, null);
+  assert.equal(b.sitzungen.length, 2);
+  assert.deepEqual(b.fehlerhaft, ['- kaputt']);
+});
+
+test('Fortschritt zählt mehrfach gelesene Seiten einmal und gewichtet nach Seiten', () => {
+  const w = k.werte(k.parseBuch(NOTIZ));
+  assert.equal(w[1]!.anteil, 0.5);
+  assert.equal(w[1]!.minuten, 90);
+  const ersatz = 70 / 3;
+  assert.ok(Math.abs(k.fortschritt(w) - (20 + 20 + ersatz) / (70 + 2 * ersatz)) < 1e-9);
+  assert.equal(k.fortschritt([]), 0);
+});
+
+test('Status ändern trifft genau eine Zeile, auch bei gleichen Titeln', () => {
+  const neu = k.setzeStatus(NOTIZ, '§ 7 Christologie › Einleitung', 'x');
+  assert.equal(neu, NOTIZ.replace('- [ ] Einleitung', '- [x] Einleitung'));
+  assert.throws(() => k.setzeStatus(NOTIZ, 'gibt es nicht', 'x'));
+});
+
+test('Sitzung landet im Protokoll und wird wieder gelesen', () => {
+  const s: k.Sitzung = { datum: '2026-12-24', zeit: '20:15', minuten: 35, seiten: { von: 400, bis: 405 }, abschnitt: '§ 7 Christologie › Einleitung' };
+  const neu = k.trageEin(NOTIZ, s);
+  assert.deepEqual(k.parseBuch(neu).sitzungen.at(-1), s);
+  assert.ok(neu.includes('\n\n## Notizen\n- [ ] Exkurs'));
+  assert.deepEqual(k.parseBuch(k.trageEin('- [ ] A', { ...s, seiten: null, abschnitt: 'A' })).sitzungen, [{ ...s, seiten: null, abschnitt: 'A' }]);
+});
+
+test('Lesezeit wird an Mitternacht geteilt', () => {
+  const s = k.parseBuch(NOTIZ).sitzungen;
+  assert.deepEqual([...k.minutenJeTag(s)], [['2026-12-23', 30], ['2026-12-24', 60]]);
+  const r = k.wochenraster(s);
+  assert.equal(r[2]![7], 30); // Mittwoch 21–24
+  assert.equal(r[3]![0], 30); // Donnerstag 0–3
+  assert.equal(r[3]![2], 30);
+});
+
+test('Intensität', () => {
+  const w = k.werte(k.parseBuch(NOTIZ))[1]!;
+  assert.equal(k.intensitaet(w, 'proSeite'), 90 / 40);
+  assert.equal(k.intensitaet(w, 'gesamt'), 90);
+  assert.deepEqual([0, 1, 26, 100, null].map((v) => k.stufe(v, 100)), [0, 1, 2, 4, 0]);
+});
+
+test('neue Notiz aus Gliederung', () => {
+  const b = k.parseBuch(k.neueNotiz('# § 1\nA (S. 1–5)\n\n- B\n# § 2\n- [ ] A'));
+  assert.deepEqual(b.abschnitte.map((a) => a.id), ['§ 1 › A', '§ 1 › B', '§ 2 › A']);
+});
+
+test('ungültige Daten werden gemeldet, Monatswechsel stimmt', () => {
+  const b = k.parseBuch('## Leseprotokoll\n- 2026-02-31 10:00 | 5 min | – | A\n- 2026-02-01 25:00 | 5 min | – | A');
+  assert.equal(b.fehlerhaft.length, 2);
+  assert.deepEqual(k.letzteTage('2026-03-01', 2), ['2026-02-28', '2026-03-01']);
+});
+
+test('Seitenkarte zählt je Seite, auch über Abschnittsgrenzen', () => {
+  const b = k.parseBuch(`## § 1
+- [ ] A (S. 1–4)
+- [ ] B (S. 5–8)
+- [ ] C
+## Leseprotokoll
+- 2026-12-01 10:00 | 40 min | S. 3–6 | § 1 › A
+- 2026-12-02 10:00 | 10 min | S. 5 | § 1 › B
+- 2026-12-03 10:00 | 8 min | – | § 1 › B
+- 2026-12-04 10:00 | 20 min | S. 8–9 | § 1 › B
+- 2026-12-05 10:00 | 7 min | – | § 1 › C`);
+  const s = k.seitenkarte(b)!;
+  assert.deepEqual(s.minuten, [0, 0, 10, 10, 22, 12, 2, 12]);
+  assert.deepEqual([s.von, s.bis, s.max, s.geschaetzt, s.ohne], [1, 8, 22, 1, 17]);
+  assert.equal(s.minuten.reduce((x, y) => x + y) + s.ohne, 85);
+  assert.deepEqual(k.laeufe([0, 0, 5]), [{ ab: 0, laenge: 2, wert: 0 }, { ab: 2, laenge: 1, wert: 5 }]);
+  assert.equal(k.abschnittZuSeite(b, 5)!.titel, 'B');
+  assert.equal(k.abschnittZuSeite(b, 99), null);
+});
+
+test('eine Ausreißerseite lässt die Karte nicht verblassen', () => {
+  const b = k.parseBuch(`- [ ] A (S. 1–100)
+## Leseprotokoll
+- 2026-12-01 10:00 | 200 min | S. 1–100 | A
+- 2026-12-01 20:00 | 300 min | S. 7 | A`);
+  assert.equal(k.seitenkarte(b)!.max, 2);
+  assert.equal(k.seitenkarte(k.parseBuch('- [ ] A')), null);
+});
+
+const ROMAN = `## Teil 1
+- [ ] Kap 1 (S. 1–20)
+- [ ] Kap 2 (S. 21–60)
+- [ ] Kap 3 (S. 61–90)
+- [ ] Anhang
+`;
+const sitzung = (von: number, bis: number, minuten: number, abschnitt: string, zeit = '10:00'): k.Sitzung =>
+  ({ datum: '2026-12-01', zeit, minuten, seiten: { von, bis }, abschnitt: `Teil 1 › ${abschnitt}` });
+const status = (t: string) => k.parseBuch(t).abschnitte.map((a) => a.status).join('');
+
+test('Sitzung über Kapitelgrenzen wird nach Seiten geteilt', () => {
+  const b = k.parseBuch(k.trageEin(ROMAN, sitzung(51, 70, 40, 'Kap 2')));
+  assert.deepEqual(k.werte(b).map((w) => w.minuten), [0, 20, 20, 0]);
+  assert.deepEqual(k.werte(b).map((w) => w.anteil), [0, 0.25, 10 / 30, 0]);
+  // Seiten hinter dem letzten Kapitel gehen nicht verloren, auch nicht bei Tippfehlern
+  assert.deepEqual([...k.verteile(b, sitzung(89, 92, 40, 'Kap 3'))], [['Teil 1 › Kap 3', { seiten: 4, minuten: 40 }]]);
+  assert.equal(k.verteile(b, sitzung(1, 999999999, 10, 'Kap 1')).size, 3);
+  // Abschnitt ohne Seiten behält alles; umbenannter Abschnitt wird über die Seiten gefunden
+  assert.deepEqual([...k.verteile(b, sitzung(1, 5, 10, 'Anhang')).keys()], ['Teil 1 › Anhang']);
+  assert.deepEqual([...k.verteile(b, sitzung(1, 5, 10, 'weg')).keys()], ['Teil 1 › Kap 1']);
+});
+
+test('gemeinsame Seite gehört dem eingetragenen Abschnitt', () => {
+  const b = k.parseBuch('- [ ] A (S. 1–10)\n- [ ] B (S. 10–20)');
+  const s = { ...sitzung(9, 11, 30, ''), abschnitt: 'A' };
+  assert.deepEqual([...k.verteile(b, s)], [['A', { seiten: 2, minuten: 20 }], ['B', { seiten: 1, minuten: 10 }]]);
+  assert.equal(k.verteile(b, { ...s, abschnitt: 'B' }).get('B')!.minuten, 20);
+});
+
+test('Buchen setzt den Status aller berührten Kapitel', () => {
+  let t = k.bucheSitzung(ROMAN, sitzung(1, 30, 60, 'Kap 1'), null);
+  assert.equal(status(t), 'x/  ');
+  t = k.bucheSitzung(t, sitzung(31, 60, 60, 'Kap 2', '11:00'), null);
+  assert.equal(status(t), 'xx  ');
+  assert.equal(status(k.bucheSitzung(t, sitzung(1, 5, 5, 'Kap 1', '12:00'), '>')), '>x  ');
+  assert.equal(status(k.bucheSitzung(ROMAN, { ...sitzung(1, 1, 5, 'Anhang'), seiten: null }, null)), '   /');
+});
+
+test('Weiterlesen', () => {
+  assert.deepEqual([k.weiterlesen(k.parseBuch(ROMAN))!.seite, k.weiterlesen(k.parseBuch(ROMAN))!.neu], [1, true]);
+  const t = k.trageEin(k.trageEin(ROMAN, sitzung(1, 20, 30, 'Kap 1', '20:00')), sitzung(61, 65, 30, 'Kap 3', '08:00'));
+  const b = k.parseBuch(t); // die spätere Uhrzeit zählt, nicht die Reihenfolge im Text
+  assert.deepEqual([k.weiterlesen(b)!.seite, k.weiterlesen(b)!.abschnitt.titel], [21, 'Kap 2']);
+  assert.deepEqual(b.abschnitte.map((a) => k.weiterIn(b, a)), [1, 21, 66, null]);
+  assert.equal(k.weiterlesen(k.parseBuch(k.trageEin(ROMAN, sitzung(80, 90, 30, 'Kap 3')))), null);
+  assert.equal(k.weiterlesen(k.parseBuch('- [ ] ohne Seiten')), null);
+});

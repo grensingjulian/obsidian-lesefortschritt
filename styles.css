@@ -1,0 +1,90 @@
+.lf {
+  --lf-0: #e7e7e7; --lf-1: #f0a09d; --lf-2: #e36d6c; --lf-3: #c73a3d; --lf-4: #8a1b22;
+  --lf-z1: #b6d5f8; --lf-z2: #6aabf1; --lf-z3: #257de0; --lf-z4: #0f4a96; --lf-blau: #257de0;
+}
+.theme-dark .lf {
+  --lf-0: #383838; --lf-1: #853236; --lf-2: #a93a3e; --lf-3: #d04848; --lf-4: #ff6a64;
+  --lf-z1: #0e3d7e; --lf-z2: #1b64be; --lf-z3: #519ced; --lf-z4: #b6d5f8; --lf-blau: #338ced;
+}
+.lf { container-type: inline-size; }
+.lf > * { max-width: 760px; margin-inline: auto; }
+.lf-leise { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.lf-kopf { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.lf-kopf select { flex: 1 1 200px; min-width: 0; }
+.lf-uhr { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--interactive-accent); border-radius: 8px; }
+.lf-uhr-text { flex: 1; min-width: 0; }
+.lf-uhr-zeit { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lf-weiter { display: flex; align-items: center; gap: 8px; }
+.lf-weiter-titel { font-weight: 600; }
+.lf-verteilung { margin: 8px 0; }
+.lf-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.lf-kachel, .lf-karte { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 12px; }
+.lf-karte { margin-bottom: 12px; }
+.lf-wert { font-size: 20px; font-weight: 600; }
+.lf-karte-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.lf-karte-kopf h3 { margin: 0; font-size: 16px; }
+
+.lf-stufe-0, .lf-zeit-0 { background: var(--lf-0); }
+.lf-stufe-1 { background: var(--lf-1); } .lf-stufe-2 { background: var(--lf-2); }
+.lf-stufe-3 { background: var(--lf-3); } .lf-stufe-4 { background: var(--lf-4); }
+.lf-zeit-1 { background: var(--lf-z1); } .lf-zeit-2 { background: var(--lf-z2); }
+.lf-zeit-3 { background: var(--lf-z3); } .lf-zeit-4 { background: var(--lf-z4); }
+
+.lf-karte-flaeche { position: relative; height: 48px; border-radius: 3px; overflow: hidden; background: var(--lf-0); touch-action: pan-y; cursor: crosshair; }
+.lf-lauf { position: absolute; top: 0; bottom: 0; min-width: 2px; }
+.lf-grenze { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--background-primary); }
+.lf-grenze-teil { width: 3px; }
+.lf-zeiger { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text-normal); }
+.lf-marken { position: relative; height: 26px; }
+.lf-tick { position: absolute; top: 2px; height: 5px; border-left: 1px solid var(--text-muted); }
+.lf-tick-teil { height: 10px; border-left-width: 2px; }
+.lf-tick span { position: absolute; top: 9px; left: -2px; white-space: nowrap; }
+.lf-ablesung { margin-top: 8px; min-height: 2.8em; line-height: 1.4; font-size: var(--font-ui-small); }
+.lf-legende { display: flex; align-items: center; gap: 3px; }
+.lf-legende span:first-child { margin-right: 5px; } .lf-legende span:last-child { margin-left: 5px; }
+.lf-feld { width: 16px; height: 10px; border-radius: 2px; }
+
+.lf-teil { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; padding-bottom: 4px; font-weight: 600; border-bottom: 1px solid var(--background-modifier-border); }
+.lf-zeile { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
+.lf-marke { width: 5px; align-self: stretch; border-radius: 3px; flex: none; }
+.lf-mitte { flex: 1; min-width: 0; padding-left: 4px; overflow-wrap: anywhere; }
+.lf button.lf-status, .lf button.lf-symbol { flex: none; width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; background: none; box-shadow: none; border: 0; color: var(--text-muted); }
+
+.lf-katalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 16px 12px; }
+.lf-buch { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lf-buch > button:last-child:not(.lf-buch-oeffnen) { height: auto; min-height: 36px; white-space: normal; }
+.lf button.lf-buch-oeffnen { flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; height: auto; padding: 0; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; }
+.lf-bild { position: relative; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--background-secondary); border: 1px solid var(--background-modifier-border); }
+.lf-bild img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lf-bild-ersatz { height: 100%; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-weight: 600; overflow-wrap: anywhere; }
+.lf-prozent { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: 4px; background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-smaller); font-weight: 600; }
+.lf-buch-name { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.lf-laeuft { padding: 8px 0; text-align: center; }
+.lf-balken { flex: none; height: 8px; border-radius: 4px; background: var(--lf-0); overflow: hidden; }
+.lf-balken > div { height: 100%; background: var(--lf-blau); }
+
+.lf-saeulen { display: flex; height: 130px; padding-top: 20px; position: relative; border-bottom: 1px solid var(--background-modifier-border); }
+.lf-saeulen::before { content: ''; position: absolute; inset: 20px 0 auto; border-top: 1px solid var(--background-modifier-border); }
+.lf-max { position: absolute; top: 0; left: 0; }
+.lf-spalte { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding: 0 1px; position: relative; }
+.lf-saeule { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--lf-blau); }
+.lf-achse { display: flex; justify-content: space-between; margin-top: 4px; }
+.lf-raster { display: grid; grid-template-columns: 26px repeat(8, 1fr); gap: 2px; align-items: center; }
+.lf-zelle { height: 24px; border-radius: 3px; }
+
+.lf-hinweis { padding: 8px 12px; border-left: 3px solid var(--text-warning); }
+.lf-tabelle { overflow-x: auto; }
+.lf-tabelle table { width: 100%; font-size: var(--font-ui-smaller); }
+.lf-tabelle td, .lf-tabelle th { padding: 4px 8px 4px 0; text-align: left; vertical-align: top; }
+.lf-tabelle td:nth-child(-n+3) { white-space: nowrap; }
+.lf-gliederung { width: 100%; }
+.lf-vorschau { margin: 8px 0; line-height: 1.6; }
+.lf-notizmarken { position: relative; height: 10px; }
+.lf-notizmarke { position: absolute; bottom: 2px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top: 7px solid var(--text-normal); }
+.lf button.lf-notiz { display: block; width: 100%; height: auto; padding: 8px 0; background: none; box-shadow: none; border: 0; border-bottom: 1px solid var(--background-modifier-border); border-radius: 0; text-align: left; white-space: normal; cursor: pointer; }
+.lf button.lf-notiz:last-of-type { margin-bottom: 0; }
+.lf-notiz-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; }
+.lf-notiz + button:not(.lf-notiz) { margin-top: 12px; }
+.lf-arten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.lf-arten button { padding: 6px 2px; min-height: 40px; }
+.lf-arten button[aria-pressed="true"] { background: var(--interactive-accent); color: var(--text-on-accent); }

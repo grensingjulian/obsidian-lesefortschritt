@@ -1,0 +1,918 @@
+import { ItemView, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, debounce, normalizePath, requestUrl, setIcon, type App, type WorkspaceLeaf } from 'obsidian';
+import * as k from './kern.ts';
+import * as isbn from './isbn.ts';
+import * as n from './notizen.ts';
+
+const ANSICHT = 'lesefortschritt';
+const ALLE = '';
+interface Uhr { pfad: string; abschnitt: string; start: number; seite: number | null }
+interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null }
+interface Geladen { datei: TFile; buch: k.Buch; werte: k.Wert[]; autor: string; isbn: string; bild: string | null; notiz: TFile | null; notizen: n.Eintrag[] }
+
+const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+const linkziel = (v: unknown) => text(v).replace(/^!?\[\[|(\|.*)?\]\]$/g, '');
+const meldung = (e: unknown) => new Notice(e instanceof Error ? e.message : String(e), 8000);
+const prozent = (n: number) => `${Math.round(n * 100)} %`;
+const komma = (n: number) => n.toLocaleString('de-AT', { maximumFractionDigits: 1 });
+
+export default class Lesefortschritt extends Plugin {
+  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null };
+  /** Pfade der zuletzt gezeichneten Bücher und Lesenotizen */
+  private eigene = new Set<string>();
+
+  async onload() {
+    this.daten = { ...this.daten, ...(await this.loadData()) };
+    this.registerView(ANSICHT, (blatt) => new Ansicht(blatt, this));
+    this.addRibbonIcon('book-open-check', 'Lesefortschritt öffnen', () => void this.oeffne());
+    this.addCommand({ id: 'oeffnen', name: 'Übersicht öffnen', callback: () => void this.oeffne() });
+    this.addCommand({ id: 'neues-buch', name: 'Neues Buch anlegen', callback: () => new NeuesBuch(this.app, this).open() });
+    this.addCommand({ id: 'notiz', name: 'Lesenotiz schreiben', callback: () => void this.schreibeNotiz().catch(meldung) });
+    this.addSettingTab(new Einstellungen(this.app, this));
+    const neu = debounce(() => this.zeichne(), 200, true);
+    // Der übrige Vault geht das Plugin nichts an: nur auf eigene Notizen reagieren.
+    this.registerEvent(this.app.metadataCache.on('changed', (d) => { if (this.betrifft(d)) neu(); }));
+    this.registerEvent(this.app.vault.on('delete', (d) => { if (this.eigene.has(d.path)) neu(); }));
+    this.registerEvent(this.app.vault.on('rename', (datei, alt) => {
+      const { uhr } = this.daten;
+      if (uhr?.pfad === alt) uhr.pfad = datei.path;
+      if (this.daten.buch === alt) this.daten.buch = datei.path;
+      if (!this.eigene.has(alt) && !(datei instanceof TFile && this.betrifft(datei))) return;
+      void this.sichere();
+      neu();
+    }));
+  }
+
+  async onExternalSettingsChange() {
+    this.daten = { ...this.daten, ...(await this.loadData()) };
+    this.zeichne();
+  }
+
+  private betrifft(d: TFile) {
+    return this.eigene.has(d.path) || this.app.metadataCache.getFileCache(d)?.frontmatter?.['lesebuch'] === true;
+  }
+
+  /** Pfad im Ordner, der bei Bedarf angelegt wird; leer heißt Hauptebene des Vaults. */
+  async imOrdner(ordner: string, name: string) {
+    const o = ordner.trim() ? normalizePath(ordner) : '';
+    if (!o || o === '/') return name;
+    if (!this.app.vault.getAbstractFileByPath(o)) await this.app.vault.createFolder(o);
+    return `${o}/${name}`;
+  }
+
+  sichere() { return this.saveData(this.daten); }
+
+  zeichne() {
+    for (const blatt of this.app.workspace.getLeavesOfType(ANSICHT)) {
+      if (blatt.view instanceof Ansicht) void blatt.view.zeichne().catch(meldung);
+    }
+  }
+
+  async oeffne() {
+    let blatt = this.app.workspace.getLeavesOfType(ANSICHT)[0];
+    if (!blatt) {
+      blatt = this.app.workspace.getLeaf('tab');
+      await blatt.setViewState({ type: ANSICHT, active: true });
+    }
+    await this.app.workspace.revealLeaf(blatt);
+  }
+
+  async ladeBuecher(): Promise<Geladen[]> {
+    const dateien = this.app.vault.getMarkdownFiles()
+      .filter((d) => this.app.metadataCache.getFileCache(d)?.frontmatter?.['lesebuch'] === true)
+      .sort((a, b) => a.basename.localeCompare(b.basename, 'de'));
+    const buecher = await Promise.all(dateien.map(async (datei) => {
+      const buch = k.parseBuch(await this.app.vault.cachedRead(datei));
+      const f = this.app.metadataCache.getFileCache(datei)?.frontmatter ?? {};
+      const pfad = linkziel(f['titelbild']);
+      const bild = pfad ? this.app.metadataCache.getFirstLinkpathDest(pfad, datei.path) : null;
+      const notiz = this.notizVon(datei);
+      return {
+        notiz, notizen: notiz ? n.parseNotizen(await this.app.vault.cachedRead(notiz)) : [],
+        datei, buch, werte: k.werte(buch), autor: text(f['autor']), isbn: text(f['isbn']),
+        bild: bild ? this.app.vault.getResourcePath(bild) : null,
+      };
+    }));
+    this.eigene = new Set(buecher.flatMap((b) => (b.notiz ? [b.datei.path, b.notiz.path] : [b.datei.path])));
+    return buecher;
+  }
+
+  async status(datei: TFile, id: string, status: k.Status) {
+    await this.app.vault.process(datei, (t) => k.setzeStatus(t, id, status));
+  }
+
+  /** Es zählt nur die Verknüpfung im Buch: So darf die Notiz umbenannt und verschoben werden. */
+  notizVon(buch: TFile): TFile | null {
+    const ziel = linkziel(this.app.metadataCache.getFileCache(buch)?.frontmatter?.['lesenotizen']);
+    const datei = ziel ? this.app.metadataCache.getFirstLinkpathDest(ziel, buch.path) : null;
+    return datei;
+  }
+
+  async speichereNotiz(buch: TFile, eintrag: n.NeuerEintrag) {
+    let datei = this.notizVon(buch);
+    if (!datei) {
+      const pfad = await this.imOrdner(this.daten.notizordner, `${buch.basename} – Lesenotizen.md`);
+      const da = this.app.vault.getAbstractFileByPath(pfad);
+      datei = da instanceof TFile ? da : await this.app.vault.create(pfad, n.neueNotizdatei(buch.path.replace(/\.md$/, ''), buch.basename));
+      await this.app.fileManager.processFrontMatter(buch, (f) => { f.lesenotizen = `[[${pfad.replace(/\.md$/, '')}]]`; });
+    }
+    await this.app.vault.process(datei, (t) => n.fuegeNotizEin(t, eintrag));
+  }
+
+  /** Für das Buch, das gerade gelesen wird, sonst für das zuletzt gewählte. */
+  async schreibeNotiz() {
+    const pfad = this.daten.uhr?.pfad ?? this.daten.buch;
+    const g = (await this.ladeBuecher()).find((b) => b.datei.path === pfad);
+    if (!g) { new Notice('Bitte zuerst ein Buch auswählen.'); return; }
+    new NotizSchreiben(this.app, this, g).open();
+  }
+
+  /** Lädt das erste brauchbare Titelbild in den Vault, damit es auch ohne Netz da ist. */
+  async holeBild(nummer: string, adressen: string[], notiz: string): Promise<string | undefined> {
+    for (const url of adressen) {
+      try {
+        const daten = (await hole(url)).arrayBuffer;
+        const art = isbn.bildart(daten);
+        if (!art) continue;
+        const pfad = await this.app.fileManager.getAvailablePathForAttachment(`Titelbild ${nummer}.${art}`, notiz);
+        return (await this.app.vault.createBinary(pfad, daten)).path;
+      } catch (e) { console.warn('Lesefortschritt: Titelbild', url, e); }
+    }
+    return undefined;
+  }
+
+  async starte(datei: TFile, abschnitt: string, seite: number | null) {
+    if (this.daten.uhr) { new Notice('Es läuft schon eine Lesezeit. Bitte zuerst beenden.'); return; }
+    // Nur der Startzeitpunkt wird gespeichert: iOS darf Obsidian inzwischen schließen.
+    this.daten.uhr = { pfad: datei.path, abschnitt, start: Date.now(), seite };
+    await this.sichere();
+    this.zeichne();
+  }
+
+  async stoppe() {
+    this.daten.uhr = null;
+    await this.sichere();
+    this.zeichne();
+  }
+}
+
+class Ansicht extends ItemView {
+  private lauf = 0;
+  private uhrText: HTMLElement | null = null;
+  private plugin: Lesefortschritt;
+
+  constructor(blatt: WorkspaceLeaf, plugin: Lesefortschritt) {
+    super(blatt);
+    this.plugin = plugin;
+  }
+  getViewType() { return ANSICHT; }
+  getDisplayText() { return 'Lesefortschritt'; }
+  override getIcon() { return 'book-open-check'; }
+
+  override async onOpen() {
+    this.registerInterval(window.setInterval(() => this.tick(), 1000));
+    await this.zeichne();
+  }
+
+  private tick() {
+    const { uhr } = this.plugin.daten;
+    if (!uhr || !this.uhrText) return;
+    const s = Math.max(0, Math.floor((Date.now() - uhr.start) / 1000));
+    const z = (n: number) => String(n).padStart(2, '0');
+    this.uhrText.setText(`${Math.floor(s / 3600)}:${z(Math.floor(s / 60) % 60)}:${z(s % 60)}`);
+  }
+
+  async zeichne() {
+    const lauf = ++this.lauf;
+    const buecher = await this.plugin.ladeBuecher();
+    if (lauf !== this.lauf) return; // inzwischen neuer gezeichnet
+    const el = this.contentEl;
+    const oben = el.scrollTop;
+    const offen = !!el.querySelector('details[open]');
+    el.empty();
+    el.addClass('lf');
+    this.uhrText = null;
+    const { daten } = this.plugin;
+    const gewaehlt = buecher.find((b) => b.datei.path === daten.buch) ?? null;
+
+    const kopf = el.createDiv({ cls: 'lf-kopf' });
+    auswahl(kopf, 'Buch', [[ALLE, 'Alle Bücher'], ...buecher.map((b): [string, string] => [b.datei.path, b.datei.basename])],
+      gewaehlt?.datei.path ?? ALLE, (v) => this.merke({ buch: v }));
+    if (gewaehlt) knopf(kopf, 'Notiz öffnen', () => void this.app.workspace.getLeaf('tab').openFile(gewaehlt.datei));
+    if (gewaehlt && !gewaehlt.isbn) knopf(kopf, 'ISBN nachtragen', () => new IsbnNachtragen(this.app, this.plugin, gewaehlt.datei).open());
+    knopf(kopf, 'Neues Buch', () => new NeuesBuch(this.app, this.plugin).open());
+
+    this.uhr(el, buecher);
+    if (!buecher.length) {
+      el.createEl('p', { text: 'Noch kein Buch. Lege eines an oder setze in einer Notiz die Eigenschaft „lesebuch“ auf wahr.' });
+      return;
+    }
+    const auswahlBuecher = gewaehlt ? [gewaehlt] : buecher;
+    const sitzungen = auswahlBuecher.flatMap((b) => b.buch.sitzungen);
+    if (!gewaehlt) this.katalog(el, buecher);
+    this.kacheln(el, gewaehlt, sitzungen);
+    if (gewaehlt) {
+      this.weiter(el, gewaehlt);
+      this.buch(el, gewaehlt);
+    }
+    this.verlauf(el, sitzungen);
+    this.raster(el, sitzungen);
+    this.protokoll(el, auswahlBuecher, offen);
+    this.tick();
+    el.scrollTop = oben;
+  }
+
+  private merke(teil: Partial<Daten>) {
+    Object.assign(this.plugin.daten, teil);
+    void this.plugin.sichere();
+    this.plugin.zeichne();
+  }
+
+  private uhr(el: HTMLElement, buecher: Geladen[]) {
+    const { uhr } = this.plugin.daten;
+    if (!uhr) return;
+    const box = el.createDiv({ cls: 'lf-uhr' });
+    const text = box.createDiv({ cls: 'lf-uhr-text' });
+    this.uhrText = text.createDiv({ cls: 'lf-uhr-zeit' });
+    text.createDiv({ cls: 'lf-leise', text: uhr.abschnitt });
+    const b = buecher.find((x) => x.datei.path === uhr.pfad);
+    if (b) {
+      knopf(box, 'Notiz', () => new NotizSchreiben(this.app, this.plugin, b).open());
+      knopf(box, 'Beenden', () => new Eintrag(this.app, this.plugin, b, uhr.abschnitt, uhr, uhr.seite ?? null).open(), true);
+    } else {
+      box.createDiv({ cls: 'lf-leise', text: 'Buchnotiz nicht gefunden' });
+      knopf(box, 'Verwerfen', () => void this.plugin.stoppe());
+    }
+  }
+
+  private kacheln(el: HTMLElement, g: Geladen | null, sitzungen: k.Sitzung[]) {
+    const heute = k.lokal(new Date()).datum;
+    const woche = k.letzteTage(heute, 7);
+    const min = k.minutenJeTag(sitzungen), seiten = k.seitenJeTag(sitzungen);
+    const mitSeiten = sitzungen.filter((s) => s.seiten);
+    const n = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
+    const reihe = el.createDiv({ cls: 'lf-kacheln' });
+    const kachel = (name: string, wert: string) => {
+      const d = reihe.createDiv({ cls: 'lf-kachel' });
+      d.createDiv({ cls: 'lf-leise', text: name });
+      d.createDiv({ cls: 'lf-wert', text: wert });
+    };
+    if (g) kachel('Fortschritt', prozent(k.fortschritt(g.werte)));
+    kachel('Heute', k.dauer(min.get(heute) ?? 0));
+    kachel('Letzte 7 Tage', k.dauer(k.summe(min, woche)));
+    kachel('Seiten in 7 Tagen', String(k.summe(seiten, woche)));
+    kachel('Tempo', n ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / n)} min/Seite` : '–');
+  }
+
+  private weiter(el: HTMLElement, g: Geladen) {
+    const w = k.weiterlesen(g.buch);
+    if (!w) return;
+    const box = el.createDiv({ cls: 'lf-karte lf-weiter' });
+    const text = box.createDiv({ cls: 'lf-uhr-text' });
+    text.createDiv({ cls: 'lf-weiter-titel', text: w.neu ? `Anfangen mit S. ${w.seite}` : `Weiterlesen ab S. ${w.seite}` });
+    text.createDiv({ cls: 'lf-leise', text: w.abschnitt.id });
+    symbol(box, 'plus', 'Weiterlesen nachtragen', () => new Eintrag(this.app, this.plugin, g, w.abschnitt.id, null, w.seite).open());
+    if (!this.plugin.daten.uhr) knopf(box, 'Lesen', () => void this.plugin.starte(g.datei, w.abschnitt.id, w.seite).catch(meldung), true);
+  }
+
+  private katalog(el: HTMLElement, buecher: Geladen[]) {
+    const { uhr, ordnung } = this.plugin.daten;
+    const karte = abschnittKarte(el, `Meine Bücher (${buecher.length})`, (rechts) =>
+      auswahl(rechts, 'Reihenfolge', [['zuletzt', 'Zuletzt gelesen'], ['titel', 'Titel'], ['fortschritt', 'Fortschritt']], ordnung,
+        (v) => this.merke({ ordnung: v as Daten['ordnung'] })));
+    const eintraege = buecher.map((b) => ({
+      b, wert: k.fortschritt(b.werte), weiter: k.weiterlesen(b.buch),
+      zuletzt: b.buch.sitzungen.reduce((m, s) => (s.datum + s.zeit > m ? s.datum + s.zeit : m), ''),
+    }));
+    // ladeBuecher liefert nach Titel; sort ist stabil, Gleichstände bleiben also alphabetisch.
+    if (ordnung === 'zuletzt') eintraege.sort((x, y) => y.zuletzt.localeCompare(x.zuletzt));
+    if (ordnung === 'fortschritt') eintraege.sort((x, y) => y.wert - x.wert);
+
+    const netz = karte.createDiv({ cls: 'lf-katalog' });
+    for (const { b, wert, weiter } of eintraege) {
+      const feld = netz.createDiv({ cls: 'lf-buch' });
+      const oeffne = feld.createEl('button', { cls: 'lf-buch-oeffnen', attr: { 'aria-label': `${b.datei.basename}, ${prozent(wert)} gelesen` } });
+      const bild = oeffne.createDiv({ cls: 'lf-bild' });
+      if (b.bild) bild.createEl('img', { attr: { src: b.bild, alt: '', loading: 'lazy' } });
+      else bild.createDiv({ cls: 'lf-bild-ersatz', text: b.datei.basename });
+      bild.createDiv({ cls: 'lf-prozent', text: prozent(wert) });
+      balken(oeffne, wert);
+      oeffne.createDiv({ cls: 'lf-buch-name', text: b.datei.basename });
+      if (b.autor) oeffne.createDiv({ cls: 'lf-leise lf-buch-autor', text: b.autor });
+      oeffne.addEventListener('click', () => this.merke({ buch: b.datei.path }));
+      if (uhr?.pfad === b.datei.path) feld.createDiv({ cls: 'lf-leise lf-laeuft', text: 'Lesezeit läuft' });
+      else if (weiter && !uhr) {
+        knopf(feld, weiter.neu ? 'Anfangen' : `Weiterlesen ab S.\u00a0${weiter.seite}`,
+          () => void this.plugin.starte(b.datei, weiter.abschnitt.id, weiter.seite).catch(meldung), true);
+      }
+    }
+  }
+
+  private buch(el: HTMLElement, g: Geladen) {
+    const { mass } = this.plugin.daten;
+    const werte = g.werte.map((w) => ({ w, v: k.intensitaet(w, mass) }));
+    const karte = k.seitenkarte(g.buch);
+    // Pro Seite gilt dieselbe Farbskala wie in der Karte, sonst hieße dasselbe Rot zweierlei.
+    const max = mass === 'proSeite' && karte ? karte.max : Math.max(0, ...werte.map((x) => x.v ?? 0));
+    const wertText = (w: k.Wert, v: number | null) =>
+      !w.minuten ? 'noch nicht gelesen'
+        : v === null ? `${k.dauer(w.minuten)}, keine Seitenangabe`
+          : mass === 'proSeite' ? `${komma(v)} min/Seite, ${k.dauer(w.minuten)}` : k.dauer(w.minuten);
+
+    if (!g.werte.length) {
+      abschnittKarte(el, 'Kapitel').createEl('p', { text: 'Die Notiz enthält noch keine Kapitel.' });
+      knopf(el, 'Kapitel eintragen', () => new KapitelErgaenzen(this.app, this.plugin, g).open(), true);
+      return;
+    }
+    if (karte) this.seitenkarte(el, g, karte);
+    this.notizen(el, g);
+
+    const liste = abschnittKarte(el, 'Kapitel', (rechts) => {
+      knopf(rechts, 'Ergänzen', () => new KapitelErgaenzen(this.app, this.plugin, g).open());
+      auswahl(rechts, 'Maß', [['proSeite', 'Minuten pro Seite'], ['gesamt', 'Minuten gesamt']], mass,
+        (v) => this.merke({ mass: v as k.Mass }));
+    });
+    if (g.buch.endeOffen) liste.createEl('p', { cls: 'lf-hinweis', text: 'Die Seitenzahl des Buchs fehlt, darum ist das Ende des letzten Kapitels unklar. Unter „Ergänzen“ kannst du z. B. „Ende 710“ eintragen.' });
+    let teil: string | null = null;
+    for (const { w, v } of werte) {
+      const a = w.abschnitt;
+      if (a.teil !== teil) {
+        teil = a.teil;
+        if (teil) {
+          const t = liste.createDiv({ cls: 'lf-teil' });
+          t.createSpan({ text: teil });
+          t.createSpan({ cls: 'lf-leise', text: prozent(k.fortschritt(g.werte.filter((x) => x.abschnitt.teil === teil))) });
+        }
+      }
+      const zeile = liste.createDiv({ cls: 'lf-zeile' });
+      const st = zeile.createEl('button', { cls: 'lf-status', attr: { 'aria-label': `${a.titel}: ${k.STATUS[a.status]}. Tippen zum Ändern` } });
+      setIcon(st, { ' ': 'circle', '/': 'circle-dot', x: 'circle-check', '>': 'rotate-ccw' }[a.status]);
+      st.addEventListener('click', () => void this.plugin.status(g.datei, a.id, k.naechsterStatus(a.status)).catch(meldung));
+      zeile.createDiv({ cls: `lf-marke lf-stufe-${k.stufe(v, max)}` });
+      const mitte = zeile.createDiv({ cls: 'lf-mitte' });
+      mitte.createDiv({ text: a.titel });
+      mitte.createDiv({
+        cls: 'lf-leise',
+        text: [a.seiten ? k.seitenText(a.seiten) : '', k.STATUS[a.status] + ((a.status === '/' || a.status === ' ') && w.anteil ? ` (${prozent(w.anteil)})` : ''),
+          w.minuten ? wertText(w, v) : '', w.zuletzt ? `zuletzt ${k.datumKurz(w.zuletzt)}` : ''].filter(Boolean).join(' · '),
+      });
+      symbol(zeile, 'plus', `Lesezeit für ${a.titel} nachtragen`, () => new Eintrag(this.app, this.plugin, g, a.id, null, k.weiterIn(g.buch, a)).open());
+      symbol(zeile, 'play', `Lesezeit für ${a.titel} starten`, () => void this.plugin.starte(g.datei, a.id, k.weiterIn(g.buch, a)).catch(meldung));
+    }
+  }
+
+  private seitenkarte(el: HTMLElement, g: Geladen, s: k.Seitenkarte) {
+    const { buch } = g;
+    const karte = abschnittKarte(el, 'Intensität je Seite');
+    const anzahl = s.minuten.length;
+    const ort = (seite: number) => `${((seite - s.von) / anzahl) * 100}%`;
+    const laeufe = k.laeufe(s.minuten);
+    const mitSeite = g.notizen.filter((e) => e.seite && e.seite >= s.von && e.seite <= s.bis);
+    if (mitSeite.length) {
+      const reihe = karte.createDiv({ cls: 'lf-notizmarken' });
+      for (const seite of new Set(mitSeite.map((e) => e.seite!))) reihe.createDiv({ cls: 'lf-notizmarke' }).style.left = `${((seite - s.von + 0.5) / anzahl) * 100}%`;
+    }
+    const flaeche = karte.createDiv({ cls: 'lf-karte-flaeche' });
+    for (const l of laeufe) {
+      if (!l.wert) continue;
+      const d = flaeche.createDiv({ cls: `lf-lauf lf-stufe-${k.stufe(l.wert, s.max)}` });
+      d.style.left = ort(s.von + l.ab);
+      d.style.width = `${(l.laenge / anzahl) * 100}%`;
+    }
+    const marken = karte.createDiv({ cls: 'lf-marken lf-leise' });
+    let teil: string | null = null, letzte = -Infinity;
+    for (const a of buch.abschnitte) {
+      if (!a.seiten || a.seiten.von > s.bis) continue;
+      const neuerTeil = a.teil !== teil;
+      teil = a.teil;
+      if (a.seiten.von > s.von) flaeche.createDiv({ cls: `lf-grenze${neuerTeil ? ' lf-grenze-teil' : ''}` }).style.left = ort(a.seiten.von);
+      const m = marken.createDiv({ cls: neuerTeil ? 'lf-tick lf-tick-teil' : 'lf-tick' });
+      m.style.left = ort(a.seiten.von);
+      const stelle = (a.seiten.von - s.von) / anzahl;
+      const kurz = /^(?:§\s*)?[\dIVX]+\b/.exec(a.teil)?.[0];
+      // Beschriftung nur, wo sie Platz hat; der volle Name steht in der Ablesezeile.
+      if (neuerTeil && kurz && stelle - letzte > 0.09 && stelle < 0.95) { m.createSpan({ text: kurz }); letzte = stelle; }
+    }
+    const zeiger = flaeche.createDiv({ cls: 'lf-zeiger' });
+    zeiger.hidden = true;
+
+    const spitze = laeufe.reduce((a, b) => (b.wert > a.wert ? b : a));
+    const spitzeSeiten = { von: s.von + spitze.ab, bis: s.von + spitze.ab + spitze.laenge - 1 };
+    const name = (seite: number) => k.abschnittZuSeite(buch, seite)?.titel ?? 'kein Abschnitt';
+    const zeile = karte.createDiv({
+      cls: 'lf-ablesung',
+      text: spitze.wert ? `Am intensivsten: ${k.seitenText(spitzeSeiten)}, ${name(spitzeSeiten.von)}, ${komma(spitze.wert)} min/Seite` : 'Noch keine Lesezeit erfasst',
+    });
+    let seite = spitze.wert ? spitzeSeiten.von : s.von;
+    const zeige = (neu: number) => {
+      seite = Math.min(s.bis, Math.max(s.von, neu));
+      const m = s.minuten[seite - s.von]!;
+      const notizen = mitSeite.filter((e) => e.seite === seite).length;
+      const text = `S. ${seite}, ${name(seite)}: ${m ? `${komma(m)} min` : 'nicht gelesen'}${notizen ? `, ${notizen} ${notizen === 1 ? 'Notiz' : 'Notizen'}` : ''}`;
+      zeile.setText(text);
+      zeiger.hidden = false;
+      zeiger.style.left = `${((seite - s.von + 0.5) / anzahl) * 100}%`;
+      flaeche.setAttribute('aria-valuenow', String(seite));
+      flaeche.setAttribute('aria-valuetext', text);
+    };
+    for (const [name, wert] of Object.entries({ role: 'slider', 'aria-label': 'Intensität je Seite', 'data-tooltip-delay': '100000', 'aria-valuemin': s.von, 'aria-valuemax': s.bis, 'aria-valuenow': seite })) flaeche.setAttribute(name, String(wert));
+    flaeche.tabIndex = 0;
+    const vonZeiger = (e: PointerEvent) => {
+      const r = flaeche.getBoundingClientRect();
+      zeige(s.von + Math.floor(((e.clientX - r.left) / r.width) * anzahl));
+    };
+    flaeche.addEventListener('pointerdown', vonZeiger);
+    flaeche.addEventListener('pointermove', vonZeiger);
+    // Wischen über die Karte soll nicht die Seitenleiste von Obsidian öffnen.
+    for (const art of ['touchstart', 'touchmove']) flaeche.addEventListener(art, (e) => e.stopPropagation(), { passive: true });
+    flaeche.addEventListener('keydown', (e) => {
+      const schritt = { ArrowRight: 1, ArrowLeft: -1, PageDown: 10, PageUp: -10 }[e.key];
+      if (!schritt) return;
+      e.preventDefault();
+      zeige(seite + schritt);
+    });
+
+    const legende = karte.createDiv({ cls: 'lf-legende lf-leise' });
+    legende.createSpan({ text: 'nicht gelesen' });
+    for (let i = 0; i <= 4; i++) legende.createSpan({ cls: `lf-feld lf-stufe-${i}` });
+    legende.createSpan({ text: s.max ? `ab ${komma(s.max * 0.75)} min/Seite` : 'am intensivsten' });
+    if (mitSeite.length) karte.createDiv({ cls: 'lf-leise', text: '▾ Lesenotiz auf dieser Seite' });
+    if (s.geschaetzt) karte.createDiv({ cls: 'lf-leise', text: `${s.geschaetzt} Sitzungen ohne Seitenangabe sind gleichmäßig auf ihren Abschnitt verteilt.` });
+    if (s.ohne) karte.createDiv({ cls: 'lf-leise', text: `${k.dauer(s.ohne)} ohne passende Seite sind nicht in der Karte.` });
+  }
+
+  private notizen(el: HTMLElement, g: Geladen) {
+    const { notiz } = g;
+    const karte = abschnittKarte(el, `Lesenotizen${g.notizen.length ? ` (${g.notizen.length})` : ''}`, (rechts) =>
+      knopf(rechts, 'Neue Notiz', () => new NotizSchreiben(this.app, this.plugin, g).open()));
+    if (!notiz) {
+      karte.createDiv({ cls: 'lf-leise', text: `Gedanken, Zitate, Fragen und Thesen mit Seitenzahl. Sie stehen in einer eigenen Notiz${this.plugin.daten.notizordner ? ` im Ordner „${this.plugin.daten.notizordner}“` : ''}.` });
+      return;
+    }
+    const zu = (zeile: number) => void this.app.workspace.getLeaf('tab').openFile(notiz, { eState: { line: zeile } }).catch(meldung);
+    const offene = g.notizen.filter((e) => e.offen);
+    // Offene Fragen zuerst, danach nach Seite; die ganze Liste steht in der Notiz.
+    for (const e of [...offene, ...g.notizen.filter((x) => !x.offen)].slice(0, 8)) {
+      const z = karte.createEl('button', { cls: 'lf-notiz' });
+      z.createDiv({ cls: 'lf-leise', text: [e.seite ? `S. ${e.seite}` : 'Ohne Seite', e.offen ? 'offene Frage' : e.art].join(' · ') });
+      z.createDiv({ cls: 'lf-notiz-text', text: e.text });
+      z.addEventListener('click', () => zu(e.zeile));
+    }
+    knopf(karte, g.notizen.length > 8 ? `Alle ${g.notizen.length} in der Notiz lesen` : 'Notiz öffnen', () => zu(0));
+  }
+
+  private verlauf(el: HTMLElement, sitzungen: k.Sitzung[]) {
+    const { menge } = this.plugin.daten;
+    const tage = k.letzteTage(k.lokal(new Date()).datum, 30);
+    const daten = menge === 'minuten' ? k.minutenJeTag(sitzungen) : k.seitenJeTag(sitzungen);
+    const text = (n: number) => (menge === 'minuten' ? k.dauer(n) : `${n} ${n === 1 ? 'Seite' : 'Seiten'}`);
+    const max = Math.max(0, ...tage.map((t) => daten.get(t) ?? 0));
+    const karte = abschnittKarte(el, 'Wie viel ich lese', (rechts) =>
+      auswahl(rechts, 'Menge', [['minuten', 'Minuten je Tag'], ['seiten', 'Seiten je Tag']], menge,
+        (v) => this.merke({ menge: v as Daten['menge'] })));
+    const flaeche = karte.createDiv({ cls: 'lf-saeulen' });
+    flaeche.createDiv({ cls: 'lf-max lf-leise', text: max ? text(max) : '' });
+    const achse = karte.createDiv({ cls: 'lf-achse lf-leise' });
+    for (const t of [tage[0]!, tage[14]!]) achse.createSpan({ text: k.datumKurz(t) });
+    achse.createSpan({ text: 'heute' });
+    const anzeige = ablesung(karte, `30 Tage: ${text(k.summe(daten, tage))}, gelesen an ${tage.filter((t) => daten.get(t)).length} Tagen`);
+    for (const t of tage) {
+      const n = daten.get(t) ?? 0;
+      const spalte = flaeche.createDiv({ cls: 'lf-spalte' });
+      const s = spalte.createDiv({ cls: 'lf-saeule' });
+      s.style.height = `${max ? (n / max) * 100 : 0}%`;
+      anzeige(spalte, `${k.datumKurz(t)} ${text(n)}`);
+    }
+  }
+
+  private raster(el: HTMLElement, sitzungen: k.Sitzung[]) {
+    const r = k.wochenraster(sitzungen);
+    const max = Math.max(...r.flat());
+    const karte = abschnittKarte(el, 'Wann ich lese');
+    const netz = karte.createDiv({ cls: 'lf-raster' });
+    netz.createDiv();
+    for (let b = 0; b < 8; b++) netz.createDiv({ cls: 'lf-leise', text: `${b * 3} h` });
+    let beste = { n: 0, text: 'Noch keine Lesezeit erfasst' };
+    const felder: [HTMLElement, string][] = [];
+    ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach((tag, i) => {
+      netz.createDiv({ cls: 'lf-leise', text: tag });
+      r[i]!.forEach((n, b) => {
+        const text = `${tag} ${b * 3}–${b * 3 + 3} Uhr: ${k.dauer(n)}`;
+        if (n > beste.n) beste = { n, text: `Am meisten: ${text}` };
+        felder.push([netz.createDiv({ cls: `lf-zelle lf-zeit-${k.stufe(n, max)}` }), text]);
+      });
+    });
+    const anzeige = ablesung(karte, beste.text);
+    for (const [f, t] of felder) anzeige(f, t);
+  }
+
+  private protokoll(el: HTMLElement, buecher: Geladen[], offen: boolean) {
+    const alle = buecher.flatMap((b) => b.buch.sitzungen.map((s) => ({ s, b })))
+      .sort((x, y) => (y.s.datum + y.s.zeit).localeCompare(x.s.datum + x.s.zeit));
+    const fremd = alle.filter(({ s, b }) => !k.verteile(b.buch, s).size).length;
+    const kaputt = buecher.reduce((n, b) => n + b.buch.fehlerhaft.length, 0);
+    if (fremd) el.createEl('p', { cls: 'lf-hinweis', text: `${fremd} Sitzungen gehören zu keinem Abschnitt (umbenannt?). Sie zählen in der Lesezeit, aber nicht in der Intensität.` });
+    if (kaputt) el.createEl('p', { cls: 'lf-hinweis', text: `${kaputt} Zeilen im Leseprotokoll sind nicht lesbar und zählen nicht mit.` });
+    const d = el.createEl('details', { cls: 'lf-karte' });
+    d.open = offen;
+    d.createEl('summary', { text: `Leseprotokoll (${alle.length})` });
+    const t = d.createDiv({ cls: 'lf-tabelle' }).createEl('table');
+    const kopf = t.createEl('tr');
+    for (const s of ['Wann', 'Dauer', 'Seiten', 'Abschnitt']) kopf.createEl('th', { text: s });
+    for (const { s, b } of alle.slice(0, 200)) {
+      const auf = [...k.verteile(b.buch, s).keys()];
+      const wo = auf.length > 1 ? auf.map((id) => b.buch.abschnitte.find((a) => a.id === id)!.titel).join(' + ') : auf[0] ?? s.abschnitt;
+      const z = t.createEl('tr');
+      for (const text of [`${k.datumKurz(s.datum)}${s.datum.slice(0, 4)} ${s.zeit}`, k.dauer(s.minuten), k.seitenText(s.seiten), wo]) z.createEl('td', { text });
+    }
+    d.createEl('p', { cls: 'lf-leise', text: `${alle.length > 200 ? 'Die letzten 200 Einträge. ' : ''}Zum Korrigieren die Zeilen in der Buchnotiz bearbeiten.` });
+  }
+}
+
+// ---------- Bausteine ----------
+
+function abschnittKarte(el: HTMLElement, titel: string, rechts?: (el: HTMLElement) => void) {
+  const karte = el.createDiv({ cls: 'lf-karte' });
+  const kopf = karte.createDiv({ cls: 'lf-karte-kopf' });
+  kopf.createEl('h3', { text: titel });
+  rechts?.(kopf);
+  return karte;
+}
+function auswahl(el: HTMLElement, name: string, werte: [string, string][], wert: string, neu: (v: string) => void) {
+  const s = el.createEl('select', { cls: 'dropdown', attr: { 'aria-label': name } });
+  for (const [v, text] of werte) s.createEl('option', { text, value: v });
+  s.value = wert;
+  s.addEventListener('change', () => neu(s.value));
+}
+function knopf(el: HTMLElement, text: string, tut: () => void, wichtig = false) {
+  el.createEl('button', { text, cls: wichtig ? 'mod-cta' : '' }).addEventListener('click', tut);
+}
+function symbol(el: HTMLElement, bild: string, name: string, tut: () => void) {
+  const b = el.createEl('button', { cls: 'lf-symbol', attr: { 'aria-label': name } });
+  setIcon(b, bild);
+  b.addEventListener('click', tut);
+}
+function balken(el: HTMLElement, wert: number) {
+  el.createDiv({ cls: 'lf-balken' }).createDiv().style.width = `${wert * 100}%`;
+}
+/** Zeile unter dem Diagramm statt Tooltip: funktioniert auch beim Antippen am iPhone. */
+function ablesung(karte: HTMLElement, standard: string) {
+  const zeile = karte.createDiv({ cls: 'lf-ablesung', text: standard });
+  return (el: HTMLElement, text: string) => {
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', text);
+    // Obsidian zeigt aria-label sonst zusätzlich als eigenen Tooltip.
+    el.setAttribute('data-tooltip-delay', '100000');
+    el.tabIndex = 0;
+    for (const e of ['pointerenter', 'focus', 'click']) el.addEventListener(e, () => zeile.setText(text));
+  };
+}
+
+// ---------- Buchdienste ----------
+
+async function hole(url: string) {
+  // requestUrl statt fetch: Die Dienste erlauben keine Anfragen aus fremden Webseiten (CORS).
+  const antwort = await Promise.race([
+    requestUrl({ url, throw: false }),
+    new Promise<never>((_, nein) => window.setTimeout(() => nein(new Error('Zeitüberschreitung')), 15000)),
+  ]);
+  if (antwort.status !== 200) throw new Error(`Antwort ${antwort.status}`);
+  return antwort;
+}
+
+async function sucheIsbn(nummer: string): Promise<isbn.BuchInfo> {
+  const { dnb, openLibrary } = isbn.adressen(nummer);
+  const [a, b] = await Promise.allSettled([
+    hole(dnb).then((r) => isbn.liesDnb(r.text)),
+    hole(openLibrary).then((r) => isbn.liesOpenLibrary(r.json, nummer)),
+  ]);
+  const info = isbn.vereine(nummer, a.status === 'fulfilled' ? a.value : null, b.status === 'fulfilled' ? b.value : null);
+  if (info) return info;
+  if (a.status === 'rejected' && b.status === 'rejected') throw new Error('Die Buchdienste sind nicht erreichbar. Besteht eine Internetverbindung?');
+  if (a.status === 'rejected' || b.status === 'rejected') throw new Error('Nicht gefunden, aber ein Buchdienst war nicht erreichbar. Versuch es später noch einmal.');
+  throw new Error('Zu dieser ISBN wurde nichts gefunden. Du kannst das Buch händisch anlegen.');
+}
+
+function isbnFeld(el: HTMLElement, gefunden: (nummer: string, info: isbn.BuchInfo) => void) {
+  let eingabe = '', laeuft = false;
+  new Setting(el).setName('ISBN').addText((t) => {
+    t.inputEl.autocomplete = 'off';
+    t.inputEl.style.minWidth = '0';
+    t.setPlaceholder('978-3-…').onChange((v) => { eingabe = v; });
+  }).addButton((b) => b.setButtonText('Suchen').onClick(async () => {
+    if (laeuft) return;
+    const nummer = isbn.isbn13(eingabe);
+    if (!nummer) return void new Notice('Diese ISBN stimmt nicht. Bitte noch einmal prüfen.');
+    laeuft = true;
+    b.setButtonText('Sucht …');
+    try { gefunden(nummer, await sucheIsbn(nummer)); } catch (e) { meldung(e); }
+    laeuft = false;
+    b.setButtonText('Suchen');
+  }));
+}
+
+/** Eingabe wie im gedruckten Inhaltsverzeichnis, darunter was daraus wird. */
+function inhaltsfeld(el: HTMLElement, setze: (v: string) => void, ergebnis: () => string) {
+  el.createEl('p', { cls: 'lf-leise', text: 'Kapitel (freiwillig): je Zeile Titel und Anfangsseite, wie im Inhaltsverzeichnis. Hauptkapitel genügen, das Ende wird berechnet. Zeilen mit # fassen Kapitel zu Teilen zusammen. Soll das Register nicht mitzählen, schreib als letzte Zeile „Ende 690“.' });
+  const feld = el.createEl('textarea', {
+    cls: 'lf-gliederung', attr: { rows: '7', 'aria-label': 'Kapitel', placeholder: 'Einleitung 9\nGotteslehre 33\nChristologie 121' },
+  });
+  const vorschau = el.createDiv({ cls: 'lf-vorschau lf-leise' });
+  const zeige = () => {
+    vorschau.empty();
+    if (!feld.value.trim()) return;
+    const inhalt = k.liesInhalt(feld.value);
+    for (const h of inhalt.hinweise) vorschau.createDiv({ cls: 'lf-hinweis', text: h });
+    const roh = ergebnis();
+    const buch = k.parseBuch(inhalt.ende ? roh.replace(/^---\n/, `---\nseiten: ${inhalt.ende}\n`) : roh);
+    const letztes = buch.abschnitte.filter((a) => a.seiten).sort((a, b) => a.seiten!.von - b.seiten!.von).at(-1);
+    for (const a of buch.abschnitte) {
+      vorschau.createDiv({ text: `${a.titel}: ${!a.seiten ? 'ohne Seite' : a === letztes && buch.endeOffen ? `ab S. ${a.seiten.von}, Ende unklar (Seitenzahl fehlt)` : k.seitenText(a.seiten)}` });
+    }
+  };
+  feld.addEventListener('input', () => { setze(feld.value); zeige(); });
+  return zeige;
+}
+
+// ---------- Dialoge ----------
+
+class Eintrag extends Modal {
+  private plugin: Lesefortschritt;
+  private g: Geladen;
+  private abschnitt: string;
+  private uhr: Uhr | null;
+  private seite: number | null;
+
+  constructor(app: App, plugin: Lesefortschritt, g: Geladen, abschnitt: string, uhr: Uhr | null, seite: number | null) {
+    super(app);
+    this.plugin = plugin; this.g = g; this.abschnitt = abschnitt; this.uhr = uhr; this.seite = seite;
+  }
+
+  override onOpen() {
+    const { uhr, g } = this;
+    this.titleEl.setText(uhr ? 'Lesezeit beenden' : 'Lesezeit nachtragen');
+    const jetzt = k.lokal(new Date(uhr?.start ?? Date.now()));
+    const a = g.buch.abschnitte.find((x) => x.id === this.abschnitt);
+    const w = {
+      datum: jetzt.datum, zeit: jetzt.zeit, von: this.seite ? String(this.seite) : '', bis: '',
+      minuten: uhr ? String(Math.max(1, Math.round((Date.now() - uhr.start) / 60000))) : '',
+      wahl: null as k.Status | null,
+    };
+    const el = this.contentEl;
+    el.createEl('p', { text: this.abschnitt });
+    const vorschlag = w.von;
+    const ganz = (x: string) => (/^\d+$/.test(x.trim()) ? Number(x) : NaN);
+    /** null = ohne Seiten, undefined = ungültig */
+    const seiten = (): k.Seiten | null | undefined => {
+      const vonLeer = !w.von.trim(), bisLeer = !w.bis.trim();
+      // Nur der unveränderte Vorschlag steht da: Es wurde keine Seite angegeben.
+      if (bisLeer && (vonLeer || w.von === vorschlag)) return null;
+      const von = ganz(vonLeer ? w.bis : w.von), bis = ganz(bisLeer ? w.von : w.bis);
+      return von >= 1 && von <= bis ? { von, bis } : undefined;
+    };
+    const sitzung = (s: k.Seiten | null): k.Sitzung =>
+      ({ datum: w.datum, zeit: w.zeit, minuten: ganz(w.minuten), seiten: s, abschnitt: this.abschnitt });
+    const feld = (name: string, typ: string, wert: string, setze: (v: string) => void, hinweis = '') =>
+      new Setting(el).setName(name).addText((t) => {
+        t.inputEl.type = typ;
+        if (typ === 'number') t.inputEl.inputMode = 'numeric';
+        t.setPlaceholder(hinweis).setValue(wert).onChange((v) => { setze(v); zeigeVerteilung(); });
+      });
+    feld('Datum', 'date', w.datum, (v) => { w.datum = v; });
+    feld('Beginn', 'time', w.zeit, (v) => { w.zeit = v; });
+    feld('Minuten', 'number', w.minuten, (v) => { w.minuten = v; });
+    feld('Von Seite', 'number', w.von, (v) => { w.von = v; }, a?.seiten ? String(a.seiten.von) : 'optional');
+    feld('Bis Seite', 'number', '', (v) => { w.bis = v; }, a?.seiten ? String(a.seiten.bis) : 'optional');
+    const verteilung = el.createDiv({ cls: 'lf-verteilung' });
+    const zeigeVerteilung = () => {
+      const s = seiten();
+      const auf = s && ganz(w.minuten) >= 1 ? [...k.verteile(g.buch, sitzung(s))] : [];
+      verteilung.empty();
+      if (auf.length < 2) return;
+      verteilung.createDiv({ text: 'Wird nach Seiten aufgeteilt:' });
+      for (const [id, x] of auf) {
+        verteilung.createDiv({ cls: 'lf-leise', text: `${g.buch.abschnitte.find((y) => y.id === id)!.titel}: ${x.seiten} ${x.seiten === 1 ? 'Seite' : 'Seiten'}, ${k.dauer(x.minuten)}` });
+      }
+    };
+    if (a) new Setting(el).setName('Status').addDropdown((d) => d
+      .addOptions({ auto: 'automatisch', '/': k.STATUS['/'], x: k.STATUS.x, '>': k.STATUS['>'] })
+      .setValue('auto').onChange((v) => { w.wahl = v === 'auto' ? null : (v as k.Status); }));
+
+    let laeuft = false;
+    const sichern = async () => {
+      if (laeuft) return;
+      const minuten = ganz(w.minuten);
+      if (Number.isNaN(k.zeitpunkt(w.datum, w.zeit))) return void new Notice('Bitte Datum und Beginn angeben.');
+      if (!(minuten >= 1 && minuten <= 1440)) return void new Notice('Bitte 1 bis 1440 Minuten angeben.');
+      const s = seiten();
+      if (s === undefined) return void new Notice('Die Seitenangabe passt nicht.');
+      laeuft = true;
+      try {
+        await this.app.vault.process(g.datei, (t) => k.bucheSitzung(t, sitzung(s), w.wahl));
+        if (uhr) await this.plugin.stoppe();
+        this.close();
+      } catch (e) { meldung(e); } finally { laeuft = false; }
+    };
+    const unten = new Setting(el);
+    if (uhr) unten.addButton((b) => b.setButtonText('Verwerfen').onClick(() => { void this.plugin.stoppe(); this.close(); }));
+    unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => void sichern()));
+  }
+  override onClose() { this.contentEl.empty(); }
+}
+
+class NeuesBuch extends Modal {
+  private plugin: Lesefortschritt;
+  constructor(app: App, plugin: Lesefortschritt) { super(app); this.plugin = plugin; }
+
+  override onOpen() {
+    this.titleEl.setText('Neues Buch');
+    const w = { titel: '', autor: '', seiten: '', gliederung: '' };
+    let fund: { nummer: string; cover: string[] } | null = null;
+    let laeuft = false;
+    const el = this.contentEl;
+    let neuRechnen = () => {};
+    const setzer: Partial<Record<keyof typeof w, (v: string) => void>> = {};
+    isbnFeld(el, (nummer, info) => {
+      fund = { nummer, cover: info.cover };
+      setzer.titel?.(info.titel);
+      setzer.autor?.(info.autor);
+      setzer.seiten?.(info.seiten ? String(info.seiten) : '');
+      if (!info.seiten) new Notice('Gefunden, aber ohne Seitenzahl. Bitte selbst eintragen.');
+    });
+    const feld = (name: string, art: 'titel' | 'autor' | 'seiten') => new Setting(el).setName(name).addText((t) => {
+      if (art === 'seiten') { t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric'; }
+      t.onChange((v) => { w[art] = v; neuRechnen(); });
+      setzer[art] = (v) => { w[art] = v; t.setValue(v); neuRechnen(); };
+    });
+    feld('Titel', 'titel');
+    feld('Autor', 'autor');
+    feld('Seiten', 'seiten');
+    const zeige = inhaltsfeld(el, (v) => { w.gliederung = v; }, () => k.neueNotiz(w.gliederung, { seiten: Number(w.seiten) || null }));
+    neuRechnen = zeige;
+    new Setting(el).addButton((b) => b.setButtonText('Anlegen').setCta().onClick(async () => {
+      if (laeuft) return;
+      const name = w.titel.replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '').trim().slice(0, 120).trim();
+      if (!name) return void new Notice('Bitte einen Titel angeben.');
+      const seiten = k.liesInhalt(w.gliederung).ende ?? (w.seiten.trim() ? Number(w.seiten) : null);
+      if (seiten !== null && !(Number.isInteger(seiten) && seiten >= 1 && seiten <= 9999)) return void new Notice('Die Seitenzahl passt nicht.');
+      const pfad = await this.plugin.imOrdner(this.plugin.daten.buchordner, `${name}.md`);
+      if (this.app.vault.getAbstractFileByPath(pfad)) return void new Notice(`Es gibt schon eine Notiz „${name}“. Bitte den Titel ändern.`);
+      laeuft = true;
+      b.setButtonText('Legt an …');
+      try {
+        const titelbild = fund ? await this.plugin.holeBild(fund.nummer, fund.cover, pfad) : undefined;
+        const datei = await this.app.vault.create(pfad, k.neueNotiz(w.gliederung, { autor: w.autor.trim(), isbn: fund?.nummer, seiten, titelbild }));
+        if (fund && !titelbild) new Notice('Kein Titelbild gefunden. Du kannst in der Notiz unter „titelbild“ ein eigenes Bild eintragen.');
+        this.plugin.daten.buch = datei.path;
+        await this.plugin.sichere();
+        this.close();
+        await this.plugin.oeffne();
+        this.plugin.zeichne();
+      } catch (e) { meldung(e); b.setButtonText('Anlegen'); } finally { laeuft = false; }
+    }));
+  }
+  override onClose() { this.contentEl.empty(); }
+}
+
+/** Ergänzt Autor, Seitenzahl und Titelbild bei einem schon angelegten Buch; die Abschnitte bleiben unberührt. */
+class IsbnNachtragen extends Modal {
+  private plugin: Lesefortschritt;
+  private datei: TFile;
+  constructor(app: App, plugin: Lesefortschritt, datei: TFile) { super(app); this.plugin = plugin; this.datei = datei; }
+
+  override onOpen() {
+    this.titleEl.setText('ISBN nachtragen');
+    const fund = this.contentEl.createDiv();
+    isbnFeld(this.contentEl, (nummer, info) => {
+      fund.empty();
+      fund.createEl('p', { text: [info.titel, info.autor, info.seiten ? `${info.seiten} Seiten` : ''].filter(Boolean).join(' · ') });
+      let laeuft = false;
+      new Setting(fund).addButton((b) => b.setButtonText('Übernehmen').setCta().onClick(async () => {
+        if (laeuft) return;
+        laeuft = true;
+        b.setButtonText('Übernimmt …');
+        try {
+          const bild = await this.plugin.holeBild(nummer, info.cover, this.datei.path);
+          await this.app.fileManager.processFrontMatter(this.datei, (f) => {
+            f.isbn = nummer;
+            if (info.autor) f.autor ??= info.autor;
+            if (info.seiten) f.seiten ??= info.seiten;
+            if (bild) f.titelbild = bild;
+          });
+          if (!bild) new Notice('Kein Titelbild gefunden.');
+          this.close();
+        } catch (e) { meldung(e); b.setButtonText('Übernehmen'); } finally { laeuft = false; }
+      }));
+    });
+  }
+  override onClose() { this.contentEl.empty(); }
+}
+
+class KapitelErgaenzen extends Modal {
+  private plugin: Lesefortschritt;
+  private g: Geladen;
+  constructor(app: App, plugin: Lesefortschritt, g: Geladen) { super(app); this.plugin = plugin; this.g = g; }
+
+  override onOpen() {
+    this.titleEl.setText('Kapitel ergänzen');
+    let eingabe = '', roh = '', laeuft = false;
+    const el = this.contentEl;
+    void this.app.vault.cachedRead(this.g.datei).then((t) => { roh = t; }).catch(meldung);
+    inhaltsfeld(el, (v) => { eingabe = v; }, () => k.ergaenzeKapitel(roh, eingabe));
+    new Setting(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(async () => {
+      const inhalt = k.liesInhalt(eingabe);
+      if (laeuft || (!inhalt.zeilen.length && !inhalt.ende)) return;
+      laeuft = true;
+      try {
+        if (inhalt.zeilen.length) await this.app.vault.process(this.g.datei, (t) => k.ergaenzeKapitel(t, eingabe));
+        if (inhalt.ende) await this.app.fileManager.processFrontMatter(this.g.datei, (f) => { f.seiten = inhalt.ende; });
+        this.close();
+        this.plugin.zeichne();
+      } catch (e) { meldung(e); } finally { laeuft = false; }
+    }));
+  }
+  override onClose() { this.contentEl.empty(); }
+}
+
+class NotizSchreiben extends Modal {
+  private plugin: Lesefortschritt;
+  private g: Geladen;
+  constructor(app: App, plugin: Lesefortschritt, g: Geladen) { super(app); this.plugin = plugin; this.g = g; }
+
+  override onOpen() {
+    const { g, plugin } = this;
+    const { uhr, entwurf } = plugin.daten;
+    this.titleEl.setText('Lesenotiz');
+    const el = this.contentEl;
+    let art: n.Art = 'Gedanke', laeuft = false;
+    const start = (uhr?.pfad === g.datei.path ? uhr.seite : null) ?? k.weiterlesen(g.buch)?.seite ?? null;
+    let seite = start ? String(start) : '';
+
+    const reihe = el.createDiv({ cls: 'lf-arten', attr: { role: 'group', 'aria-label': 'Art' } });
+    const hinweise: Record<n.Art, string> = {
+      Gedanke: 'Was fällt dir auf?', Zitat: 'Wortlaut abtippen oder einfügen', Frage: 'Was ist dir unklar?', These: 'Was behauptet der Autor hier?',
+    };
+    const knoepfe = n.ARTEN.map((a) => {
+      const b = reihe.createEl('button', { text: a });
+      b.addEventListener('click', () => { art = a; zeige(); feld.focus(); });
+      return b;
+    });
+    const kapitel = () => (/^\d+$/.test(seite) ? k.abschnittZuSeite(g.buch, Number(seite))?.titel ?? '' : '');
+    new Setting(el).setName('Seite').addText((t) => {
+      t.inputEl.type = 'number';
+      t.inputEl.inputMode = 'numeric';
+      t.setPlaceholder('optional').setValue(seite).onChange((v) => { seite = v.trim(); zeige(); });
+    });
+    const ort = el.createDiv({ cls: 'lf-leise' });
+    const feld = el.createEl('textarea', { cls: 'lf-gliederung', attr: { rows: '7', 'aria-label': 'Notiz' } });
+    // Entwurf sichern: iOS kann Obsidian mitten im Schreiben beenden, und ein Tipp daneben schließt den Dialog.
+    if (entwurf?.pfad === g.datei.path) feld.value = entwurf.text;
+    const sichere = debounce(() => void plugin.sichere(), 500);
+    feld.addEventListener('input', () => {
+      plugin.daten.entwurf = feld.value ? { pfad: g.datei.path, text: feld.value } : null;
+      sichere();
+    });
+    const zeige = () => {
+      knoepfe.forEach((b, i) => b.setAttribute('aria-pressed', String(n.ARTEN[i] === art)));
+      ort.setText(kapitel());
+      feld.placeholder = hinweise[art];
+    };
+    zeige();
+
+    const speichern = async (weiter: boolean) => {
+      if (laeuft) return;
+      if (!feld.value.trim()) return void new Notice('Die Notiz ist leer.');
+      if (seite && !(/^\d+$/.test(seite) && Number(seite) >= 1)) return void new Notice('Die Seite passt nicht.');
+      laeuft = true;
+      try {
+        const autor = g.autor.split(',')[0]!.trim();
+        await plugin.speichereNotiz(g.datei, {
+          seite: seite ? Number(seite) : null, art, kapitel: kapitel(), text: feld.value,
+          datum: k.lokal(new Date()).datum, quelle: [autor, g.datei.basename].filter(Boolean).join(', '),
+        });
+        plugin.daten.entwurf = null;
+        await plugin.sichere();
+        if (weiter) { feld.value = ''; feld.focus(); new Notice('Gespeichert.'); } else this.close();
+      } catch (e) { meldung(e); } finally { laeuft = false; }
+    };
+    new Setting(el)
+      .addButton((b) => b.setButtonText('Speichern und nächste').onClick(() => void speichern(true)))
+      .addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => void speichern(false)));
+    feld.focus();
+  }
+  override onClose() { this.contentEl.empty(); }
+}
+
+class Einstellungen extends PluginSettingTab {
+  private plugin: Lesefortschritt;
+  constructor(app: App, plugin: Lesefortschritt) { super(app, plugin); this.plugin = plugin; }
+
+  display() {
+    const { containerEl: el, plugin } = this;
+    el.empty();
+    const ordner = (name: string, art: 'buchordner' | 'notizordner') => new Setting(el).setName(name)
+      .setDesc('Gilt für neue Notizen. Leer heißt Hauptebene. Vorhandene darfst du frei verschieben und umbenennen.')
+      .addText((t) => t.setValue(plugin.daten[art]).onChange((v) => { plugin.daten[art] = v.trim(); void plugin.sichere(); }));
+    ordner('Ordner für Bücher', 'buchordner');
+    ordner('Ordner für Lesenotizen', 'notizordner');
+  }
+}

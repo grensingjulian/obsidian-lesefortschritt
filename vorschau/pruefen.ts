@@ -1,0 +1,169 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { beispiel } from './beispiel.ts';
+import { lokal, parseBuch } from '../src/kern.ts';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const text = beispiel(lokal(new Date()).datum);
+writeFileSync('Beispiel-Dogmatik.md', text);
+const browser = await chromium.launch();
+await Promise.all(['light', 'dark'].map(async (thema) => {
+  const s = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  s.setDefaultTimeout(5000);
+  const fehler: string[] = [];
+  s.on('pageerror', (e: Error) => fehler.push(e.message));
+  await s.route('http://test/', (r: any) => r.fulfill({ contentType: 'text/html', body: `<meta charset=utf8><style>
+  *{box-sizing:border-box} body{margin:0;font:15px system-ui;color:var(--t);background:var(--b);--font-ui-smaller:12px;--font-ui-small:13px;--interactive-accent:#7c5cdb;--text-warning:#c80}
+  .theme-light{--t:#222;--b:#fff;--background-primary:#fff;--background-secondary:#f3f3f3;--text-on-accent:#fff;--text-normal:#222;--text-muted:#666;--background-modifier-border:#ddd} .theme-dark{--t:#ddd;--b:#1e1e1e;--background-primary:#1e1e1e;--background-secondary:#2a2a2a;--text-on-accent:#fff;--text-normal:#ddd;--text-muted:#aaa;--background-modifier-border:#3a3a3a}
+  body.theme-dark{color-scheme:dark} button{color:inherit;font:inherit;padding:6px 12px} select,input{font:inherit;padding:5px} #app{padding:12px}
+  .modal{position:fixed;inset:60px 12px auto;background:var(--b);border:1px solid #888;border-radius:10px;padding:16px;z-index:9} .setting{display:flex;justify-content:space-between;margin:8px 0}
+  ${readFileSync('styles.css', 'utf8')}</style><body class="theme-${thema}"><div id=app></div>` }));
+  await s.goto('http://test/');
+  await s.addScriptTag({ path: 'vorschau/bundle.js' });
+  await s.evaluate(async (t: string) => { const w = window as any; w.setze('Beispiel-Dogmatik.md', t); await w.starte(); }, text);
+  await s.getByLabel('Buch', { exact: true }).selectOption('Beispiel-Dogmatik.md');
+  await s.locator('.lf-karte-flaeche').waitFor();
+  assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390, 'kein Querscrollen');
+  await s.screenshot({ path: `vorschau/${thema}.png`, fullPage: true });
+  const notiz = () => s.evaluate(() => (window as any).texte['Beispiel-Dogmatik.md']);
+
+  // Karte antippen: Mitte des Buchs (S. 1–710) ist S. 356
+  const f = (await s.locator('.lf-karte-flaeche').boundingBox())!;
+  await s.mouse.click(f.x + f.width * (355.5 / 710), f.y + 20);
+  assert.match(await s.locator('.lf-ablesung').first().innerText(), /^S\. 35[567], 4\.2 Zwei-Naturen-Lehre: \d/);
+  await s.keyboard.press('PageDown');
+  assert.match(await s.locator('.lf-ablesung').first().innerText(), /^S\. 36[567], 4\.2/);
+  // Weiterlesen über eine Kapitelgrenze (6.3 endet auf S. 640)
+  await s.getByText('Weiterlesen ab S. 613').waitFor();
+  await s.getByText('Lesen', { exact: true }).click();
+  await s.getByText('Beenden', { exact: true }).click();
+  assert.equal(await s.getByLabel('Von Seite').inputValue(), '613');
+  await s.evaluate(() => document.querySelector('.modal')!.remove());
+  // Notizen beim Lesen: Seite vorbelegt, Entwurf überlebt das Schließen, zweite Notiz wird davor einsortiert
+  await s.locator('.lf-uhr').getByText('Notiz', { exact: true }).click();
+  assert.equal(await s.getByLabel('Seite', { exact: true }).inputValue(), '613');
+  await s.getByLabel('Notiz', { exact: true }).fill('Wie verhält sich das zu Luther?');
+  await s.evaluate(() => document.querySelector('.modal')!.remove());
+  await s.locator('.lf-uhr').getByText('Notiz', { exact: true }).click();
+  assert.equal(await s.getByLabel('Notiz', { exact: true }).inputValue(), 'Wie verhält sich das zu Luther?');
+  await s.getByText('Frage', { exact: true }).click();
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/notiz.png' });
+  await s.getByText('Speichern und nächste').click();
+  await s.waitForFunction(() => (document.querySelector('[aria-label=Notiz]') as HTMLTextAreaElement).value === '');
+  await s.getByText('Zitat', { exact: true }).click();
+  await s.getByLabel('Seite', { exact: true }).fill('357');
+  await s.getByLabel('Notiz', { exact: true }).fill('Wahrer Gott und wahrer Mensch.');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.getByText('Lesenotizen (2)').waitFor();
+  const [nt, bt] = await s.evaluate(() => [(window as any).texte['Lesenotizen/Beispiel-Dogmatik – Lesenotizen.md'], (window as any).texte['Beispiel-Dogmatik.md']]);
+  assert.ok(nt.startsWith('---\nbuch: "[[Beispiel-Dogmatik]]"') && nt.indexOf('## S. 357 · Zitat · 4.2 Zwei-Naturen-Lehre') < nt.indexOf('## S. 613 · Frage · 6.3 Abendmahl') && nt.includes('(Beispiel-Dogmatik, S. 357)'));
+  assert.match(bt, /lesenotizen: "\[\[Lesenotizen\/Beispiel-Dogmatik – Lesenotizen\]\]"/);
+  assert.equal(await s.locator('.lf-notizmarke').count(), 2);
+  await s.getByText('Wahrer Gott und wahrer Mensch.').click();
+  assert.equal((await s.evaluate(() => (window as any).geoeffnet))[1].eState.line, nt.split('\n').findIndex((z: string) => z.startsWith('## S. 357')));
+  await s.screenshot({ path: `vorschau/buch-${thema}.png`, fullPage: true });
+  await s.getByText('Beenden', { exact: true }).click();
+  await s.getByLabel('Minuten', { exact: true }).fill('38');
+  await s.getByLabel('Bis Seite').fill('650');
+  assert.match(await s.locator('.lf-verteilung').innerText(), /6\.3 Abendmahl: 28 Seiten, 28 min\s+7\.1 Tod und Auferstehung: 10 Seiten, 10 min/);
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/dialog.png' });
+  await s.getByText('Speichern').click();
+  await s.getByText('Weiterlesen ab S. 651').waitFor();
+  await s.getByLabel(/^6\.3 Abendmahl: gelesen/).waitFor(); // 597–640 jetzt vollständig
+  await s.getByLabel(/^7\.1 .*: angefangen/).waitFor();
+  // Status antippen
+  await s.getByLabel(/^3\.2 Sünde: offen/).click();
+  await s.getByLabel(/^3\.2 Sünde: angefangen/).waitFor();
+  // Uhr starten, Obsidian "neu starten", beenden
+  await s.getByLabel('Lesezeit für 3.2 Sünde starten').click();
+  await s.locator('.lf-uhr').waitFor();
+  await s.evaluate(async () => { const d = JSON.parse(localStorage.getItem('d')!); d.uhr.start -= 42 * 60000; localStorage.setItem('d', JSON.stringify(d)); await (window as any).plugin.onExternalSettingsChange(); });
+  await s.waitForFunction(() => document.querySelector('.lf-uhr-zeit')?.textContent?.startsWith('0:42'));
+  await s.getByText('Beenden', { exact: true }).click();
+  assert.equal(await s.getByLabel('Minuten', { exact: true }).inputValue(), '42');
+  await s.getByLabel('Von Seite').fill('280'); await s.getByLabel('Bis Seite').fill('270');
+  await s.getByText('Speichern').click();
+  assert.deepEqual(await s.evaluate(() => (window as any).hinweise.at(-1)), 'Die Seitenangabe passt nicht.');
+  await s.getByLabel('Von Seite').fill('261');
+  await s.getByText('Speichern').click();
+  await s.locator('.lf-uhr').waitFor({ state: 'detached' });
+  const n = parseBuch(await notiz()).sitzungen.at(-1)!;
+  assert.deepEqual([n.minuten, n.seiten, n.abschnitt], [42, { von: 261, bis: 270 }, '§ 3 Schöpfung und Mensch › 3.2 Sünde']);
+  await s.getByText('gelesen an 18 Tagen').waitFor();
+  // Umschalten, neues Buch, Übersicht
+  await s.getByLabel('Maß').selectOption('gesamt');
+  await s.getByLabel('Menge').selectOption('seiten');
+  await s.getByText(/30 Tage: \d+ Seiten/).waitFor();
+  // Falsche ISBN, Buchdienste offline, dann Treffer mit Titelbild
+  const hinweis = (text: string) => s.waitForFunction((x: string) => (window as any).hinweise.at(-1)?.includes(x), text);
+  await s.getByText('Neues Buch', { exact: true }).click();
+  await s.getByLabel('ISBN').fill('978-3-16-148410-1');
+  await s.getByText('Suchen').click();
+  await hinweis('stimmt nicht');
+  await s.getByLabel('ISBN').fill('978-3-16-148410-0');
+  await s.evaluate(() => { (window as any).antworten = { 'services.dnb': 'aus', 'openlibrary.org': 'aus' }; });
+  await s.getByText('Suchen').click();
+  await hinweis('nicht erreichbar');
+  await s.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 300; c.height = 450;
+    const x = c.getContext('2d')!; x.fillStyle = '#27455c'; x.fillRect(0, 0, 300, 450); x.fillStyle = '#e8dcc0'; x.font = '32px serif'; x.fillText('Beispiel-Cover', 45, 200);
+    const f = (tag: string, c: string, v: string) => `<datafield tag="${tag}"><subfield code="${c}">${v}</subfield></datafield>`;
+    (window as any).antworten = { 'services.dnb': `<record type="Bibliographic">${f('100', 'a', 'Muster, Eva')}${f('245', 'a', 'Einführung: Theologie')}${f('300', 'a', 'XII, 320 S.')}</record>`,
+      'covers.openlibrary': { bild: c.toDataURL('image/png').split(',')[1] } };
+  });
+  await s.getByText('Suchen').click();
+  await s.waitForFunction(() => (document.querySelector('[aria-label=Seiten]') as HTMLInputElement)?.value === '320');
+  await s.getByText('Anlegen').click();
+  await s.getByText('Anfangen mit S. 1').waitFor();
+  assert.match(await s.evaluate(() => (window as any).texte['Bücher/Einführung Theologie.md']), /autor: "Muster, Eva"\nisbn: "9783161484100"\nseiten: 320\ntitelbild: "Titelbild 9783161484100.png"\n---[\s\S]*Ganzes Buch \(ab S\. 1\)/);
+  // Andere Notizen im Vault lösen kein Neuzeichnen aus
+  await s.waitForTimeout(500);
+  await s.evaluate(() => { (document.querySelector('.lf') as any).firstChild.merker = 1; (window as any).setze('Tagebuch.md', '---\ntitel: "x"\n---\n- [ ] Einkaufen'); });
+  await s.waitForTimeout(400);
+  assert.equal(await s.evaluate(() => (document.querySelector('.lf') as any).firstChild.merker), 1);
+  // Gleicher Titel wird nicht überschrieben
+  await s.getByText('Neues Buch', { exact: true }).click();
+  await s.getByLabel('Titel').fill('Einführung: Theologie');
+  await s.getByText('Anlegen').click();
+  await hinweis('Es gibt schon eine Notiz');
+  await s.getByLabel('Titel').fill('Ethik: Band 1');
+  await s.getByLabel('Kapitel', { exact: true }).fill('# Teil 1\nEinleitung ..... 9\nGotteslehre 33');
+  await s.getByText('Gotteslehre: ab S. 33, Ende unklar').waitFor();
+  await s.getByLabel('Seiten', { exact: true }).fill('120');
+  await s.getByText('Einleitung: S. 9–32').waitFor();
+  await s.getByText('Gotteslehre: S. 33–120').waitFor();
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/neu.png' });
+  await s.getByText('Anlegen').click();
+  await s.getByText('Noch keine Lesezeit erfasst').first().waitFor();
+  // Später ein Unterkapitel ergänzen
+  await s.getByText('Ergänzen', { exact: true }).click();
+  await s.getByLabel('Kapitel', { exact: true }).fill('Trinität 60\nEnde 110');
+  await s.getByText('Trinität: S. 60–110').waitFor();
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.getByText('S. 60–110 · offen').waitFor();
+  await s.getByText('S. 33–59 · offen').waitFor();
+  // ISBN nachtragen lässt die Abschnitte in Ruhe
+  const vorher = (await s.evaluate(() => (window as any).texte['Bücher/Ethik Band 1.md'])).split('---')[2];
+  await s.getByText('ISBN nachtragen', { exact: true }).click();
+  await s.getByLabel('ISBN').fill('3-16-148410-X');
+  await s.getByText('Suchen').click();
+  await s.getByText('Übernehmen').click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  const danach = await s.evaluate(() => (window as any).texte['Bücher/Ethik Band 1.md']);
+  assert.equal(danach.split('---')[2], vorher);
+  assert.match(danach, /titelbild/);
+  // Katalog
+  await s.getByLabel('Buch', { exact: true }).selectOption('');
+  await s.locator('.lf-buch').nth(2).waitFor();
+  assert.equal(await s.locator('.lf-buch img').count(), 2);
+  assert.match(await s.locator('.lf-buch').first().innerText(), /Beispiel-Dogmatik/);
+  assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
+  await s.screenshot({ path: `vorschau/katalog-${thema}.png` });
+  await s.getByLabel('Reihenfolge').selectOption('titel');
+  await s.locator('.lf-buch', { hasText: 'Einführung' }).getByText('Anfangen').click();
+  await s.getByText('Lesezeit läuft').waitFor();
+  assert.equal(await s.locator('.lf-buch .mod-cta').count(), 0);
+  assert.deepEqual(fehler, []);
+  console.log(thema, 'ok');
+}));
+await browser.close();

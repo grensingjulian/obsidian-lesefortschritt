@@ -1,0 +1,424 @@
+// Reine Logik ohne Obsidian: Buchnotiz lesen, ändern, auswerten.
+
+export type Status = ' ' | '/' | 'x' | '>';
+export const STATUS: Record<Status, string> = {
+  ' ': 'offen', '/': 'angefangen', x: 'gelesen', '>': 'nochmal lesen',
+};
+const FOLGE: Status[] = [' ', '/', 'x', '>'];
+export const naechsterStatus = (s: Status): Status => FOLGE[(FOLGE.indexOf(s) + 1) % FOLGE.length]!;
+
+export interface Seiten { von: number; bis: number }
+export interface Abschnitt {
+  id: string; titel: string; teil: string; status: Status; seiten: Seiten | null; zeile: number;
+}
+export interface Sitzung {
+  datum: string; zeit: string; minuten: number; seiten: Seiten | null; abschnitt: string;
+}
+export interface Buch {
+  abschnitte: Abschnitt[]; sitzungen: Sitzung[]; fehlerhaft: string[];
+  /** Seitenzahl aus den Eigenschaften der Notiz */
+  gesamt: number | null;
+  /** Das Ende des letzten Kapitels ist geschätzt, weil die Seitenzahl des Buchs fehlt. */
+  endeOffen: boolean;
+}
+
+export const PROTOKOLL = 'Leseprotokoll';
+const AUFGABE = /^(\s*[-*+] \[)(.)(\]\s+)(.*)$/;
+// „(S. 9–32)“ ist ein fester Bereich, „(ab S. 9)“ reicht bis zum nächsten Kapitel.
+const SEITEN = /\s*\((ab\s+)?(?:S|pp?)\.\s*(\d+)(?:\s*[–—-]\s*(\d+))?\)\s*$/i;
+const SITZUNG = /^\s*[-*+] (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \| (\d+) min \| (?:S\. (\d+)(?:[–—-](\d+))?|–|-) \| (.+)$/;
+
+const zwei = (n: number) => String(n).padStart(2, '0');
+export const seitenzahl = (s: Seiten | null) => (s ? s.bis - s.von + 1 : 0);
+export const seitenText = (s: Seiten | null) => (!s ? '–' : s.von === s.bis ? `S. ${s.von}` : `S. ${s.von}–${s.bis}`);
+
+function bereich(von: string | undefined, bis: string | undefined): Seiten | null {
+  if (von === undefined) return null;
+  const a = Number(von), b = Number(bis ?? von);
+  return b >= a ? { von: a, bis: b } : null;
+}
+
+/** Datum und Uhrzeit als Zahl, bewusst ohne Zeitzone: Es zählt, was auf der Uhr stand. */
+export function zeitpunkt(datum: string, zeit: string): number {
+  const ms = Date.parse(`${datum}T${zeit}:00Z`);
+  // Date.parse rollt z. B. den 31. Februar je nach Umgebung weiter, statt ihn abzulehnen.
+  return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== datum ? NaN : ms;
+}
+
+export function parseBuch(text: string): Buch {
+  const buch: Buch = { abschnitte: [], sitzungen: [], fehlerhaft: [], gesamt: null, endeOffen: false };
+  const nurAnfang: Abschnitt[] = [];
+  const zeilen = text.split(/\r?\n/);
+  const gesehen = new Map<string, number>();
+  let teil = '', zaun = false, protokollEbene = 0, i = 0;
+  if (zeilen[0] === '---') {
+    const ende = zeilen.indexOf('---', 1);
+    if (ende > 0) {
+      i = ende + 1;
+      const n = zeilen.slice(1, ende).map((z) => /^seiten:\s*["']?(\d+)["']?\s*$/.exec(z)?.[1]).find(Boolean);
+      if (n) buch.gesamt = Number(n);
+    }
+  }
+  for (; i < zeilen.length; i++) {
+    const z = zeilen[i]!;
+    if (/^\s*(```|~~~)/.test(z)) { zaun = !zaun; continue; }
+    if (zaun) continue;
+    const h = /^(#{1,6})\s+(.*?)\s*$/.exec(z);
+    if (h) {
+      const ebene = h[1]!.length;
+      if (h[2] === PROTOKOLL) protokollEbene = ebene;
+      else if (!protokollEbene || ebene <= protokollEbene) { protokollEbene = 0; teil = h[2]!; }
+      continue;
+    }
+    if (protokollEbene) {
+      const s = SITZUNG.exec(z);
+      if (s && !Number.isNaN(zeitpunkt(s[1]!, s[2]!)) && Number(s[3]) > 0 && Number(s[3]) <= 1440) {
+        buch.sitzungen.push({
+          datum: s[1]!, zeit: s[2]!, minuten: Number(s[3]), seiten: bereich(s[4], s[5]), abschnitt: s[6]!.trim(),
+        });
+      } else if (/^\s*[-*+] /.test(z)) buch.fehlerhaft.push(z.trim());
+      continue;
+    }
+    const a = AUFGABE.exec(z);
+    if (!a) continue;
+    const p = SEITEN.exec(a[4]!);
+    const titel = a[4]!.replace(SEITEN, '').trim();
+    if (!titel) continue;
+    const basis = teil ? `${teil} › ${titel}` : titel;
+    const n = (gesehen.get(basis) ?? 0) + 1;
+    gesehen.set(basis, n);
+    const zeichen = a[2] === 'X' ? 'x' : a[2]!;
+    buch.abschnitte.push({
+      id: n > 1 ? `${basis} #${n}` : basis, titel, teil, zeile: i,
+      status: (zeichen in STATUS ? zeichen : ' ') as Status,
+      seiten: p ? bereich(p[2], p[3]) : null,
+    });
+    if (p?.[1] && !p[3]) nurAnfang.push(buch.abschnitte.at(-1)!);
+  }
+  const anfaenge = buch.abschnitte.flatMap((a) => a.seiten?.von ?? []).sort((a, b) => a - b);
+  for (const a of nurAnfang) {
+    const von = a.seiten!.von;
+    const naechster = anfaenge.find((x) => x > von);
+    if (naechster) a.seiten = { von, bis: naechster - 1 };
+    else {
+      buch.endeOffen = !(buch.gesamt && buch.gesamt >= von);
+      // Ohne Seitenzahl des Buchs reicht das letzte Kapitel so weit, wie schon gelesen wurde.
+      const bis = buch.endeOffen ? buch.sitzungen.reduce((m, s) => Math.max(m, s.seiten?.bis ?? 0), von) : buch.gesamt!;
+      a.seiten = { von, bis };
+    }
+  }
+  return buch;
+}
+
+/** Sucht den Abschnitt frisch im Text: Die Notiz kann inzwischen geändert worden sein. */
+export function setzeStatus(text: string, id: string, status: Status): string {
+  const a = parseBuch(text).abschnitte.find((x) => x.id === id);
+  if (!a) throw new Error(`Abschnitt nicht gefunden: ${id}`);
+  const zeilen = text.split('\n');
+  zeilen[a.zeile] = zeilen[a.zeile]!.replace(AUFGABE, (_, v, _s, n, r) => v + status + n + r);
+  return zeilen.join('\n');
+}
+
+export function trageEin(text: string, s: Sitzung): string {
+  const eintrag = `- ${s.datum} ${s.zeit} | ${s.minuten} min | ${seitenText(s.seiten)} | ${s.abschnitt}`;
+  const zeilen = text.split('\n');
+  const kopf = new RegExp(`^(#{1,6})\\s+${PROTOKOLL}\\s*$`);
+  const start = zeilen.findIndex((z) => kopf.test(z));
+  if (start < 0) return `${text.trimEnd()}\n\n## ${PROTOKOLL}\n\n${eintrag}\n`;
+  let ende = start + 1;
+  while (ende < zeilen.length && !/^#{1,6}\s/.test(zeilen[ende]!)) ende++;
+  let ziel = ende;
+  while (ziel > start + 1 && !zeilen[ziel - 1]!.trim()) ziel--;
+  zeilen.splice(ziel, 0, ...(ziel === start + 1 ? ['', eintrag] : [eintrag]));
+  const neu = zeilen.join('\n');
+  return neu.endsWith('\n') ? neu : `${neu}\n`;
+}
+
+export interface Buchdaten { autor?: string; isbn?: string; seiten?: number | null; titelbild?: string }
+
+export function neueNotiz(gliederung: string, daten: Buchdaten = {}): string {
+  // JSON-Zeichenketten sind gültiges YAML; so stören Doppelpunkte und Anführungszeichen nicht.
+  const felder = Object.entries(daten).filter(([, v]) => v).map(([n, v]) => `${n}: ${JSON.stringify(v)}`);
+  const zeilen = ['---', 'lesebuch: true', ...felder, '---', ''];
+  const inhalt = liesInhalt(gliederung);
+  if (inhalt.zeilen.length) zeilen.push(...inhalt.zeilen.map(alsZeile));
+  else if (daten.seiten) zeilen.push(GANZES);
+  return `${zeilen.join('\n').replace(/\n{3,}/g, '\n\n')}\n\n## ${PROTOKOLL}\n`;
+}
+
+// ---------- Inhaltsverzeichnis ----------
+
+const GANZES = '- [ ] Ganzes Buch (ab S. 1)';
+interface Inhaltszeile { teil: boolean; titel: string; von: number | null; fest: string }
+export interface Inhalt { zeilen: Inhaltszeile[]; ende: number | null; hinweise: string[] }
+
+/** Liest abgetippte oder eingefügte Inhaltsverzeichnisse: „Christologie ..... 301“. */
+export function liesInhalt(text: string): Inhalt {
+  const r: Inhalt = { zeilen: [], ende: null, hinweise: [] };
+  let letzte = 0;
+  for (const roh of text.split(/\r?\n/)) {
+    const z = roh.trim().replace(/^[-*+]\s+(\[.\]\s+)?/, '');
+    if (!z) continue;
+    if (z.startsWith('#')) { r.zeilen.push({ teil: true, titel: z.replace(/^#+\s*/, ''), von: null, fest: '' }); continue; }
+    const p = SEITEN.exec(z);
+    const m = /^(.*\p{L}.*?)[\s.…·_,]+(\d{1,4})$/u.exec(z.replace(/,?\s+S\.\s*(\d+)$/, ' $1'));
+    const von = p ? Number(p[2]) : m ? Number(m[2]) : null;
+    const titel = p ? z.replace(SEITEN, '') : m ? m[1]!.trim() : z;
+    if (/^ende$/i.test(titel) && von) { r.ende = von; continue; }
+    if (von === null) r.hinweise.push(`„${titel}“ hat keine Seitenzahl.`);
+    else if (von < letzte) r.hinweise.push(`„${titel}“ beginnt vor dem Kapitel darüber (S. ${von}). Stimmt die Zahl?`);
+    if (von) letzte = von;
+    r.zeilen.push({ teil: false, titel, von, fest: p?.[3] ? `(S. ${p[2]}–${p[3]})` : '' });
+  }
+  return r;
+}
+
+const alsZeile = (z: Inhaltszeile) => (z.teil ? `\n## ${z.titel}\n` : `- [ ] ${z.titel}${z.fest ? ` ${z.fest}` : z.von ? ` (ab S. ${z.von})` : ''}`);
+
+/** Ergänzt Kapitel in einer bestehenden Notiz an der richtigen Stelle. Vorhandenes bleibt unberührt. */
+export function ergaenzeKapitel(text: string, eingabe: string): string {
+  const { zeilen: neu } = liesInhalt(eingabe);
+  const buch = parseBuch(text);
+  const nurGanzes = buch.abschnitte.length === 1 && buch.abschnitte[0]!.titel === 'Ganzes Buch';
+  let zeilen = text.split('\n');
+  if (!buch.abschnitte.length || nurGanzes) {
+    const block = neu.map(alsZeile);
+    const erste = Math.min(...neu.flatMap((z) => z.von ?? []));
+    // Schon Gelesenes vor dem ersten Kapitel (Vorwort) soll zugeordnet bleiben.
+    if (buch.sitzungen.some((s) => s.seiten && s.seiten.von < erste) && Number.isFinite(erste)) block.unshift('- [ ] Vorspann (ab S. 1)');
+    const ort = nurGanzes ? buch.abschnitte[0]!.zeile : zeilen.findIndex((z) => new RegExp(`^#{1,6}\\s+${PROTOKOLL}\\s*$`).test(z));
+    if (ort < 0) return `${text.trimEnd()}\n\n${block.join('\n').trim()}\n`;
+    zeilen.splice(ort, nurGanzes ? 1 : 0, ...block.join('\n').split('\n'), ...(nurGanzes ? [] : ['']));
+    return zeilen.join('\n').replace(/\n{3,}/g, '\n\n');
+  }
+  for (const z of neu) {
+    if (z.teil) continue;
+    const da = parseBuch(zeilen.join('\n')).abschnitte;
+    if (da.some((a) => a.titel === z.titel && (!z.von || a.seiten?.von === z.von))) continue;
+    const davor = z.von ? da.filter((a) => a.seiten && a.seiten.von <= z.von!).sort((a, b) => a.seiten!.von - b.seiten!.von).at(-1) : da.at(-1);
+    zeilen.splice(davor ? davor.zeile + 1 : da[0]!.zeile, 0, alsZeile(z));
+  }
+  return zeilen.join('\n');
+}
+
+// ---------- Auswertung ----------
+
+export interface Wert {
+  abschnitt: Abschnitt; minuten: number; sitzungen: number; zuletzt: string; gewicht: number; anteil: number;
+}
+
+function anteil(a: Abschnitt, sitzungen: Sitzung[]): number {
+  if (a.status === 'x' || a.status === '>') return 1;
+  if (!a.seiten) return 0;
+  // Doppelt gelesene Seiten zählen für den Fortschritt nur einmal.
+  const gelesen = new Set<number>();
+  for (const s of sitzungen) {
+    if (!s.seiten) continue;
+    for (let p = Math.max(s.seiten.von, a.seiten.von); p <= Math.min(s.seiten.bis, a.seiten.bis); p++) gelesen.add(p);
+  }
+  return gelesen.size / seitenzahl(a.seiten);
+}
+
+/**
+ * Verteilt eine Sitzung nach Seiten auf die Abschnitte. Eine Seite gehört zuerst dem Abschnitt,
+ * bei dem die Sitzung eingetragen ist, sonst dem, in dessen Bereich sie liegt.
+ * Seiten außerhalb aller Abschnitte bleiben beim eingetragenen Abschnitt.
+ */
+export function verteile(buch: Buch, s: Sitzung): Map<string, { seiten: number; minuten: number }> {
+  const eigen = buch.abschnitte.find((a) => a.id === s.abschnitt);
+  const r = new Map<string, { seiten: number; minuten: number }>();
+  if (!s.seiten || (eigen && !eigen.seiten)) {
+    if (eigen) r.set(eigen.id, { seiten: seitenzahl(s.seiten), minuten: s.minuten });
+    return r;
+  }
+  const je = s.minuten / seitenzahl(s.seiten);
+  const gib = (id: string | undefined, n: number) => {
+    if (!id || n <= 0) return;
+    const x = r.get(id) ?? { seiten: 0, minuten: 0 };
+    r.set(id, { seiten: x.seiten + n, minuten: x.minuten + n * je });
+  };
+  const b = buch.abschnitte.flatMap((a) => a.seiten ?? []);
+  const von = Math.max(s.seiten.von, b.reduce((m, x) => Math.min(m, x.von), Infinity));
+  const bis = Math.min(s.seiten.bis, b.reduce((m, x) => Math.max(m, x.bis), 0));
+  for (let p = von; p <= bis; p++) {
+    const inEigen = eigen?.seiten && eigen.seiten.von <= p && p <= eigen.seiten.bis;
+    gib((inEigen ? eigen : abschnittZuSeite(buch, p) ?? eigen)?.id, 1);
+  }
+  gib(eigen?.id, seitenzahl(s.seiten) - Math.max(0, bis - von + 1));
+  return r;
+}
+
+export function werte(buch: Buch): Wert[] {
+  const mit = buch.abschnitte.filter((a) => a.seiten);
+  // Abschnitte ohne Seitenangabe zählen so viel wie ein durchschnittlicher.
+  const ersatz = mit.length ? mit.reduce((n, a) => n + seitenzahl(a.seiten), 0) / mit.length : 1;
+  const verteilt = buch.sitzungen.map((s) => ({ s, auf: verteile(buch, s) }));
+  return buch.abschnitte.map((a) => {
+    const eigene = verteilt.filter((x) => x.auf.has(a.id));
+    return {
+      abschnitt: a, sitzungen: eigene.length,
+      minuten: eigene.reduce((n, x) => n + x.auf.get(a.id)!.minuten, 0),
+      zuletzt: eigene.reduce((m, { s }) => (s.datum > m ? s.datum : m), ''),
+      gewicht: a.seiten ? seitenzahl(a.seiten) : ersatz,
+      anteil: anteil(a, buch.sitzungen),
+    };
+  });
+}
+
+/**
+ * Trägt eine Sitzung ein und setzt den Status aller berührten Abschnitte: ganz gelesen oder angefangen.
+ * „gelesen“ und „nochmal lesen“ bleiben stehen. `wahl` gilt für den eingetragenen Abschnitt und geht vor.
+ */
+export function bucheSitzung(text: string, s: Sitzung, wahl: Status | null): string {
+  let neu = trageEin(text, s);
+  const buch = parseBuch(neu);
+  for (const id of verteile(buch, s).keys()) {
+    const a = buch.abschnitte.find((x) => x.id === id)!;
+    if (a.status === ' ' || a.status === '/') neu = setzeStatus(neu, id, anteil(a, buch.sitzungen) === 1 ? 'x' : '/');
+  }
+  return wahl ? setzeStatus(neu, s.abschnitt, wahl) : neu;
+}
+
+// ---------- Lesezeichen ----------
+
+const letzteSitzung = (sitzungen: Sitzung[]) => sitzungen.reduce<Sitzung | null>(
+  (l, s) => (s.seiten && (!l || s.datum + s.zeit >= l.datum + l.zeit) ? s : l), null);
+
+/** Nächste Seite nach der letzten Sitzung im Buch; null am Ende oder ohne Seitenangaben. */
+export function weiterlesen(buch: Buch): { seite: number; abschnitt: Abschnitt; neu: boolean } | null {
+  const mit = buch.abschnitte.filter((a) => a.seiten).sort((a, b) => a.seiten!.von - b.seiten!.von);
+  const letzte = letzteSitzung(buch.sitzungen);
+  const seite = letzte ? letzte.seiten!.bis + 1 : mit[0]?.seiten!.von;
+  if (seite === undefined) return null;
+  const hier = abschnittZuSeite(buch, seite);
+  if (hier) return { seite, abschnitt: hier, neu: !letzte };
+  const danach = mit.find((a) => a.seiten!.von > seite);
+  return danach ? { seite: danach.seiten!.von, abschnitt: danach, neu: !letzte } : null;
+}
+
+/** Wo es innerhalb eines Abschnitts weitergeht; nach dessen Ende wieder am Anfang. */
+export function weiterIn(buch: Buch, a: Abschnitt): number | null {
+  if (!a.seiten) return null;
+  const { von, bis } = a.seiten;
+  const letzte = letzteSitzung(buch.sitzungen.filter((s) => s.seiten && s.seiten.von <= bis && s.seiten.bis >= von));
+  return letzte && letzte.seiten!.bis < bis ? letzte.seiten!.bis + 1 : von;
+}
+
+export function fortschritt(w: Wert[]): number {
+  const summe = w.reduce((n, x) => n + x.gewicht, 0);
+  return summe ? w.reduce((n, x) => n + x.gewicht * x.anteil, 0) / summe : 0;
+}
+
+export type Mass = 'proSeite' | 'gesamt';
+/** null heißt: gelesen, aber ohne Seitenangabe nicht pro Seite berechenbar. */
+export function intensitaet(w: Wert, mass: Mass): number | null {
+  if (mass === 'gesamt' || !w.minuten) return w.minuten;
+  return w.abschnitt.seiten ? w.minuten / seitenzahl(w.abschnitt.seiten) : null;
+}
+/** 0 = nicht gelesen, 1 bis 4 = Viertel des höchsten Werts. */
+export const stufe = (v: number | null, max: number) => (!v || !max ? 0 : Math.min(4, Math.ceil((v / max) * 4)));
+
+/** Teilt eine Sitzung an Mitternacht. */
+export function minutenJeTag(sitzungen: Sitzung[]): Map<string, number> {
+  const tage = new Map<string, number>();
+  for (const s of sitzungen) {
+    const start = zeitpunkt(s.datum, s.zeit);
+    for (let m = 0; m < s.minuten; m++) {
+      const tag = new Date(start + m * 60000).toISOString().slice(0, 10);
+      tage.set(tag, (tage.get(tag) ?? 0) + 1);
+    }
+  }
+  return tage;
+}
+
+/** Seiten zählen am Tag des Beginns. */
+export function seitenJeTag(sitzungen: Sitzung[]): Map<string, number> {
+  const tage = new Map<string, number>();
+  for (const s of sitzungen) if (s.seiten) tage.set(s.datum, (tage.get(s.datum) ?? 0) + seitenzahl(s.seiten));
+  return tage;
+}
+
+/** [Wochentag ab Montag][3-Stunden-Block] = Minuten */
+export function wochenraster(sitzungen: Sitzung[]): number[][] {
+  const raster = Array.from({ length: 7 }, () => new Array<number>(8).fill(0));
+  for (const s of sitzungen) {
+    const start = zeitpunkt(s.datum, s.zeit);
+    for (let m = 0; m < s.minuten; m++) {
+      const d = new Date(start + m * 60000);
+      raster[(d.getUTCDay() + 6) % 7]![Math.floor(d.getUTCHours() / 3)]!++;
+    }
+  }
+  return raster;
+}
+
+export const lokal = (d: Date) => ({
+  datum: `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`,
+  zeit: `${zwei(d.getHours())}:${zwei(d.getMinutes())}`,
+});
+export function letzteTage(heute: string, n: number): string[] {
+  const t = zeitpunkt(heute, '00:00');
+  return Array.from({ length: n }, (_, i) => new Date(t - (n - 1 - i) * 864e5).toISOString().slice(0, 10));
+}
+export const summe = (m: Map<string, number>, tage: string[]) => tage.reduce((n, t) => n + (m.get(t) ?? 0), 0);
+export function dauer(minuten: number): string {
+  const m = Math.round(minuten);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+export const datumKurz = (d: string) => (d ? `${Number(d.slice(8))}.${Number(d.slice(5, 7))}.` : '–');
+
+// ---------- Karte je Seite ----------
+
+export interface Seitenkarte {
+  von: number; bis: number;
+  /** Minuten je Seite, Index 0 = Seite `von`. */
+  minuten: number[];
+  /** Wert, ab dem die höchste Stufe gilt. */
+  max: number;
+  /** Sitzungen ohne Seitenangabe, deren Zeit gleichmäßig auf den Abschnitt verteilt wurde. */
+  geschaetzt: number;
+  /** Minuten, die keiner Seite der Karte zugeordnet werden können. */
+  ohne: number;
+}
+
+/** null, wenn weder Abschnitte noch Sitzungen Seiten nennen. */
+export function seitenkarte(buch: Buch): Seitenkarte | null {
+  const ausAbschnitten = buch.abschnitte.flatMap((a) => a.seiten ?? []);
+  const alle = ausAbschnitten.length ? ausAbschnitten : buch.sitzungen.flatMap((s) => s.seiten ?? []);
+  if (!alle.length) return null;
+  const von = alle.reduce((m, s) => Math.min(m, s.von), Infinity);
+  // Obergrenze, damit ein Tippfehler wie „S. 1–9999999“ nicht die Ansicht lahmlegt.
+  const bis = Math.min(von + 9999, alle.reduce((m, s) => Math.max(m, s.bis), 0));
+  const minuten = new Array<number>(bis - von + 1).fill(0);
+  const seitenVon = new Map(buch.abschnitte.map((a) => [a.id, a.seiten]));
+  let geschaetzt = 0, ohne = 0;
+  for (const s of buch.sitzungen) {
+    const b = s.seiten ?? seitenVon.get(s.abschnitt) ?? null;
+    if (!b) { ohne += s.minuten; continue; }
+    if (!s.seiten) geschaetzt++;
+    const je = s.minuten / seitenzahl(b);
+    const a = Math.max(b.von, von), e = Math.min(b.bis, bis);
+    for (let p = a; p <= e; p++) minuten[p - von]! += je;
+    ohne += je * (seitenzahl(b) - Math.max(0, e - a + 1));
+  }
+  // 95. Perzentil statt Höchstwert: Eine einzelne Ausreißerseite soll nicht den Rest verblassen lassen.
+  const gelesen = minuten.filter((m) => m > 0).sort((x, y) => x - y);
+  const max = gelesen.length ? gelesen[Math.ceil(gelesen.length * 0.95) - 1]! : 0;
+  return { von, bis, minuten, max, geschaetzt, ohne: Math.round(ohne) };
+}
+
+/** Fasst benachbarte Seiten mit gleichem Wert zusammen. */
+export function laeufe(werte: number[]): { ab: number; laenge: number; wert: number }[] {
+  const r: { ab: number; laenge: number; wert: number }[] = [];
+  werte.forEach((wert, i) => {
+    const l = r.at(-1);
+    if (l && Math.abs(l.wert - wert) < 1e-9) l.laenge++;
+    else r.push({ ab: i, laenge: 1, wert });
+  });
+  return r;
+}
+
+/** Abschnitt zu einer Seite; bei gemeinsamer Seite der später beginnende. */
+export const abschnittZuSeite = (buch: Buch, seite: number) =>
+  buch.abschnitte.reduce<Abschnitt | null>((treffer, a) =>
+    a.seiten && a.seiten.von <= seite && seite <= a.seiten.bis && (!treffer || a.seiten.von >= treffer.seiten!.von) ? a : treffer, null);

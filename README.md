@@ -1,1 +1,65 @@
-# obsidian-lesefortschritt
+# Lesefortschritt für Obsidian
+
+Bücher in beliebiger Reihenfolge lesen und sehen, wann, wie viel und welche Teile wie intensiv.
+
+> Früher Prototyp. Vor dem ersten Einsatz den Vault sichern.
+
+## Installieren mit BRAT (iPhone, iPad, Computer)
+
+1. In Obsidian unter Einstellungen > Community-Plugins das Plugin **BRAT** installieren und einschalten.
+2. In den Einstellungen von BRAT „Add beta plugin“ wählen und `grensingjulian/obsidian-lesefortschritt` eintragen.
+3. Unter Community-Plugins „Lesefortschritt“ einschalten.
+
+Zum Ausprobieren [Beispiel-Dogmatik.md](Beispiel-Dogmatik.md) in den Vault legen (erfundene Lesedaten).
+
+Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](https://github.com/grensingjulian/obsidian-lesefortschritt/releases/latest) nach `DeinVault/.obsidian/plugins/lesefortschritt/` kopieren.
+
+## Neben dem übrigen Vault
+
+- Ein Buch ist jede Notiz mit der Eigenschaft `lesebuch: true`, egal in welchem Ordner. Andere Notizen werden nicht verändert.
+- Neue Bücher kommen nach `Bücher`, Lesenotizen nach `Lesenotizen` (beides einstellbar). Danach darf man sie verschieben.
+  Dabei in Obsidian unter „Dateien und Links“ das automatische Aktualisieren interner Links eingeschaltet lassen.
+- Titelbilder liegen dort, wo Obsidian auch sonst Anhänge ablegt.
+- Kapitel und offene Fragen sind Aufgaben (`- [ ]`). Wer Aufgaben vaultweit sammelt (Tasks, Dataview), schließt dort diese beiden Ordner aus.
+
+## Buchnotiz
+
+    ---
+    lesebuch: true
+    autor: "Muster, Eva"
+    isbn: "9783161484100"
+    seiten: 710
+    titelbild: "Titelbild 9783161484100.jpg"
+    ---
+    ## Teil 1
+    - [ ] Einleitung (ab S. 9)
+    - [ ] Gotteslehre (ab S. 33)
+
+    ## Leseprotokoll
+    - 2026-12-24 20:15 | 35 min | S. 9–20 | Teil 1 › Einleitung
+
+`[ ]` offen, `[/]` angefangen, `[x]` gelesen, `[>]` nochmal lesen.
+„(ab S. 9)“ reicht bis zum nächsten Kapitel, „(S. 9–32)“ ist ein fester Bereich.
+Wer ein Kapitel umbenennt, sollte den Namen auch im Leseprotokoll ändern. Sitzungen mit Seiten werden sonst über die Seiten zugeordnet.
+
+## ISBN-Suche
+
+Fragt nur nach Tippen auf „Suchen“ die Deutsche Nationalbibliothek und Open Library, Titelbilder kommen beim Anlegen von dort. Übertragen wird die ISBN, sonst nichts aus dem Vault. Kein Konto nötig.
+
+## Rechenweise
+
+- Fortschritt: nach Seiten gewichtet. Angefangene Kapitel zählen mit den protokollierten Seiten, doppelt gelesene nur einmal.
+- Mehrere Kapitel am Stück: Eine Sitzung wird nach Seiten aufgeteilt. Im Protokoll bleibt eine Zeile.
+- Status „automatisch“: Sind alle Seiten eines Kapitels protokolliert, gilt es als gelesen, sonst als angefangen.
+- Weiterlesen: die Seite nach der zuletzt protokollierten Sitzung.
+- Karte je Seite: Die Minuten verteilen sich gleichmäßig auf die eingetragenen Seiten, ohne Seitenangabe auf das ganze Kapitel. Die dunkelste Stufe richtet sich nach dem 95. Perzentil.
+
+## Entwickeln
+
+    npm ci
+    npm test
+    npm run build
+
+Für eine neue Version die Nummer in `manifest.json` erhöhen und auf `main` pushen, das Release entsteht von selbst.
+
+`vorschau/` testet die Oberfläche im Browser gegen eine Nachbildung der Obsidian-Schnittstelle. Dafür muss Playwright vorhanden sein: `npm run vorschau`.

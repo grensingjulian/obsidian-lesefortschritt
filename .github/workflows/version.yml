@@ -1,0 +1,28 @@
+name: Version veröffentlichen
+# Baut und testet jeden Stand. Steht in manifest.json eine neue Versionsnummer, entsteht dazu ein Release, das BRAT installiert.
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: version
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Release anlegen, falls die Version neu ist
+        run: |
+          version=$(node -p "require('./manifest.json').version")
+          if gh release view "$version" >/dev/null 2>&1; then echo "Version $version gibt es schon."; exit 0; fi
+          gh release create "$version" main.js manifest.json styles.css --target "$GITHUB_SHA" --title "$version" --generate-notes

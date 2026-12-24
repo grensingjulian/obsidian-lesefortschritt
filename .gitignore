@@ -1,0 +1,5 @@
+node_modules/
+main.js
+vorschau/bundle.js
+vorschau/*.png
+vorschau/*.jpg
