@@ -9,6 +9,7 @@ import { gleichesZiel, setzeTermin, setzeZiel } from './leseplan.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './main.ts';
 import { istZitat, Weitergeben, zitatstelle } from './weitergeben.ts';
+import { werkzahl } from './quelle.ts';
 import { mitFundstelle } from './zitate.ts';
 import { abschnittKarte, auswahl, balken, kacheln, knopf, kopiere, loeschknopf, meldung, prozent, rang, saeulen, symbol } from './bausteine.ts';
 
@@ -395,7 +396,7 @@ export function startzeilen(el: HTMLElement, plugin: Lesefortschritt, buecher: G
   const monat = Number(heute.slice(5, 7));
   if (monat === 1 || monat === 12) {
     const j = String(Number(heute.slice(0, 4)) - (monat === 1 ? 1 : 0)), x = r.jahr(buecher, j);
-    if (x.minuten || x.fertig.length) hinweis('sparkles', `Mein Lesejahr ${j}`, [tageText(x.tage), k.dauer(x.minuten), x.fertig.length ? `${x.fertig.length === 1 ? '1 Buch' : `${x.fertig.length} Bücher`} fertig` : ''].filter(Boolean).join(', '), 'jahr');
+    if (x.minuten || x.fertig.length) hinweis('sparkles', `Mein Lesejahr ${j}`, [tageText(x.tage), k.dauer(x.minuten), x.fertig.length ? `${werkzahl(x.fertig.map((y) => y.b))} fertig` : ''].filter(Boolean).join(', '), 'jahr');
   }
   for (const ziel of plugin.planung.ziele) {
     const { ist } = r.zielstand(ziel, buecher, heute);
@@ -545,7 +546,9 @@ export function jahresAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher:
   auswahl(el.createDiv({ cls: 'lf-kopf' }), 'Jahr', jahre.map((x): [string, string] => [x, `Mein Lesejahr ${x}`]), j, (v) => { plugin.jahr = v; plugin.zeichne(); });
   const x = r.jahr(buecher, j);
   const kachel = kacheln(el);
-  kachel('Bücher fertig', String(x.fertig.length));
+  const aufsaetze = x.fertig.filter((y) => y.b.quelle.werkart).length;
+  kachel('Bücher fertig', String(x.fertig.length - aufsaetze));
+  if (aufsaetze) kachel('Aufsätze fertig', String(aufsaetze));
   kachel('Lesezeit', k.dauer(x.minuten));
   kachel('Gelesene Seiten', x.seiten.toLocaleString('de-AT'));
   kachel('Lesetage', String(x.tage));

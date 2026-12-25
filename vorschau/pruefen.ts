@@ -40,6 +40,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
     await s.locator('.lf-kapitel', { hasText: kapitel }).click();
     await s.getByText('Lesezeit nachtragen', { exact: true }).locator('visible=true').click();
   };
+  const suchen = () => s.getByText('Suchen', { exact: true }).locator('visible=true').first().click();
   const mehr = () => s.locator('summary', { hasText: 'Mehr angeben' }).click();
   await s.locator('.lf-reiter').waitFor();
   await s.waitForTimeout(400); // Der übernommene Leseplan löst noch ein Neuzeichnen aus
@@ -163,11 +164,11 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Falsche ISBN, Buchdienste offline, dann Treffer mit Titelbild
   await oeffneNeues();
   await s.getByLabel('ISBN').fill('978-3-16-148410-1');
-  await s.getByText('Suchen').click();
+  await suchen();
   await hinweis('stimmt nicht');
   await s.getByLabel('ISBN').fill('978-3-16-148410-0');
   await s.evaluate(() => { (window as any).antworten = { 'services.dnb': 'aus', 'openlibrary.org': 'aus' }; });
-  await s.getByText('Suchen').click();
+  await suchen();
   await hinweis('nicht erreichbar');
   await s.evaluate(() => {
     const c = document.createElement('canvas'); c.width = 300; c.height = 450;
@@ -176,7 +177,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
     (window as any).antworten = { 'services.dnb': `<record type="Bibliographic">${f('100', 'a', 'Muster, Eva')}${f('245', 'a', 'Einführung: Theologie')}${f('250', 'a', '2. Aufl.')}<datafield tag="264"><subfield code="a">Tübingen</subfield><subfield code="b">Mohr Siebeck</subfield><subfield code="c">2021</subfield></datafield>${f('300', 'a', 'XII, 320 S.')}</record>`,
       'covers.openlibrary': { bild: c.toDataURL('image/png').split(',')[1] } };
   });
-  await s.getByText('Suchen').click();
+  await suchen();
   await s.waitForFunction(() => (document.querySelector('[aria-label=Seiten]') as HTMLInputElement)?.value === '320');
   await s.getByText('Anlegen').click();
   await s.getByText('Ab S. 1 lesen').waitFor();
@@ -335,7 +336,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByLabel('Kapiteltitel').nth(3).fill('Kapitel 3');
   await s.getByLabel('Anfangsseite').nth(3).fill('90');
   await s.getByLabel('ISBN').fill('3-16-148410-X');
-  await s.getByText('Suchen').click();
+  await suchen();
   await hinweis('Gefunden');
   if (thema === 'light') await s.screenshot({ path: 'vorschau/bearbeiten.png' });
   await s.getByText('Speichern', { exact: true }).click();
@@ -406,7 +407,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await zuBereich('Statistik');
   await s.getByText('Themen im Verlauf').waitFor();
   const rang = (karte: string) => s.locator('.lf-karte', { hasText: karte }).locator('.lf-rang').allInnerTexts();
-  assert.deepEqual((await rang('Lesezeit je Thema')).map((x: string) => x.replace(/\s+/g, ' ').trim()), ['Theologie 17 h 25 min', 'Biografie 2 h', 'Ethik 20 min']);
+  assert.deepEqual((await rang('Lesezeit je Thema')).map((x: string) => x.replace(/\s+/g, '')), ['Theologie17h25min', 'Biografie2h', 'Ethik20min']);
   await s.getByLabel('Biografie, 10/2026: 1 h 30 min').click();
   await s.locator('.lf-ablesung', { hasText: 'Biografie, 10/2026' }).waitFor();
   assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -607,7 +608,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await reiter('Buch');
   await s.getByText('Bearbeiten', { exact: true }).click();
   await s.locator('summary', { hasText: 'Quellenangabe' }).click();
-  await s.getByLabel('Verlag').fill('Mohr Siebeck');
+  await s.getByLabel('Verlag', { exact: true }).fill('Mohr Siebeck');
   if (thema === 'light') await s.screenshot({ path: 'vorschau/quelle.png' });
   await s.getByText('Speichern', { exact: true }).click();
   await s.waitForFunction(() => (window as any).texte['Beispiel-Dogmatik.md'].includes('verlag: "Mohr Siebeck"'));
@@ -804,8 +805,8 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Vorhandene ISBN beim Anlegen
   await oeffneNeues();
   await s.getByLabel('ISBN').fill('978-3-16-148410-0');
-  await s.getByText('Suchen', { exact: true }).click();
-  await s.getByText('Dieses Buch gibt es schon: „Einführung: Theologie“.').waitFor();
+  await suchen();
+  await s.getByText('Das gibt es schon: „Einführung: Theologie“.').waitFor();
   if (thema === 'light') await s.screenshot({ path: 'vorschau/isbn-doppelt.png' });
   await s.getByLabel('Titel', { exact: true }).fill('Zweites Exemplar');
   await s.getByText('Trotzdem anlegen').click();
@@ -896,7 +897,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await oeffneNeues();
   await s.getByLabel('ISBN').fill('978-3-406-72780-1');
   for (const name of ['Kochtagebuch', 'Was ist Logik?']) {
-    await s.getByText('Suchen', { exact: true }).click();
+    await suchen();
     await s.getByText('Welches ist es?').waitFor();
     if (thema === 'light' && name === 'Kochtagebuch') await s.screenshot({ path: 'vorschau/isbn-wahl.png' });
     await s.locator('.lf-isbnwahl button', { hasText: name }).click();
@@ -915,6 +916,78 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Speichern', { exact: true }).click();
   await s.locator('.modal').waitFor({ state: 'detached' });
   assert.doesNotMatch(await s.evaluate(() => (window as any).texte['Bücher/Logik.md']), /titel:/);
+  // Aufsatz über die DOI: Crossref kennt sie nicht, doi.org schon
+  await s.evaluate(() => { (window as any).antworten = { 'doi.org/10.1628/': { type: 'article-journal', title: 'Gnade: Was ist das?', author: [{ family: 'Muster', given: 'Eva' }], 'container-title': 'Zeitschrift für Theologie', volume: '102', issue: '3', page: '123-145', issued: { 'date-parts': [[2005]] } } }; });
+  await oeffneNeues();
+  await s.getByLabel('Art', { exact: true }).selectOption('Aufsatz');
+  assert.deepEqual([await s.getByLabel('ISBN').isVisible(), await s.getByLabel('Format').isVisible(), await s.getByLabel('Kapitel', { exact: true }).isVisible(), await s.getByLabel('Zeitschrift').isVisible()], [false, false, false, true]);
+  await s.getByLabel('DOI').fill('https://doi.org/10.1628/zthk-2005-0012');
+  await suchen();
+  await hinweis('Gefunden: Gnade: Was ist das?');
+  assert.match(await s.evaluate(() => JSON.stringify((window as any).kopfzeilen)), /doi\.org\/10\.1628\/zthk-2005-0012":\{"Accept":"application\/vnd\.citationstyles\.csl\+json"/);
+  assert.equal(await s.getByLabel('Seiten (von–bis)').inputValue(), '123–145');
+  await s.screenshot({ path: `vorschau/aufsatz-${thema}.png` });
+  await s.getByText('Anlegen', { exact: true }).click();
+  await s.getByText('Ab S. 123 lesen').waitFor();
+  const gnade = () => s.evaluate(() => (window as any).texte['Bücher/Gnade Was ist das.md'] as string);
+  const neuer = await gnade();
+  for (const x of ['titel: "Gnade: Was ist das?"', 'werkart: "Aufsatz"', 'doi: "10.1628/zthk-2005-0012"', 'seiten: 145', '- [ ] Ganzer Aufsatz (S. 123–145)']) assert.ok(neuer.includes(`\n${x}\n`), `${x} fehlt in ${neuer}`);
+  await reiter('Buch');
+  await s.getByText('Zeitschrift für Theologie 102', { exact: true }).waitFor();
+  await s.getByText('Weitergeben', { exact: true }).click();
+  await s.getByText('Muster, Eva: Gnade: Was ist das?, in: Zeitschrift für Theologie 102 (2005), Heft 3, S. 123–145', { exact: true }).waitFor();
+  await zu();
+  // Seiten ändern, dann als Beitrag in einem Sammelband führen
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  assert.equal(await s.getByLabel('Titel', { exact: true }).inputValue(), 'Gnade: Was ist das?');
+  await s.getByLabel('Seiten (von–bis)').fill('123-150');
+  await s.getByLabel('Art', { exact: true }).selectOption('Beitrag');
+  await s.getByLabel('Titel des Sammelbands').fill('Gott und Mensch');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await s.getByText('Gott und Mensch', { exact: true }).waitFor();
+  assert.match(await gnade(), /seiten: 150[\s\S]*Ganzer Aufsatz \(S\. 123–150\)/);
+  assert.doesNotMatch(await gnade(), /zeitschrift|heft/);
+  // Zweite DOI: Vom ersten Aufsatz bleibt nichts stehen, selbst Getipptes schon. Danach ergänzt die ISBN nur den Band
+  await s.evaluate(() => { (window as any).antworten = {
+    'crossref.org/works/10.1000%2Feins': { message: { type: 'journal-article', title: ['Eins'], subtitle: ['Eine Studie'], author: [{ family: 'Alt', given: 'Anna' }], 'container-title': ['ZThK'], volume: '1', issue: '2', page: '1-20', issued: { 'date-parts': [[1999]] } } },
+    'crossref.org/works/10.1000%2Fzwei': { message: { type: 'book-chapter', title: ['Zwei &amp; <i>drei</i>'], page: '21-40' } },
+    'doi.org/10.1000/html': '<!DOCTYPE html><title>Verlag</title>',
+    'services.dnb': '<record type="Bibliographic"><datafield tag="700"><subfield code="a">Beispiel, Max</subfield><subfield code="4">edt</subfield></datafield><datafield tag="245"><subfield code="a">Gott und Mensch</subfield><subfield code="b">eine Einführung</subfield></datafield><datafield tag="264"><subfield code="a">Tübingen</subfield><subfield code="b">Mohr Siebeck</subfield><subfield code="c">2011</subfield></datafield></record>' }; });
+  await oeffneNeues();
+  await s.getByLabel('Art', { exact: true }).selectOption('Aufsatz');
+  const doiFeld = s.getByLabel('DOI', { exact: true }), sucheDoi = () => s.locator('.setting-item', { has: doiFeld }).getByText('Suchen', { exact: true }).click();
+  await doiFeld.fill('10.1000/html');
+  await sucheDoi();
+  await hinweis('Zu dieser DOI wurde nichts gefunden');
+  await doiFeld.fill('10.1000/eins');
+  await sucheDoi();
+  await hinweis('Gefunden: Eins');
+  assert.equal(await s.getByLabel('Untertitel', { exact: true }).inputValue(), 'Eine Studie');
+  await s.getByLabel('Jahr', { exact: true }).fill('2000');
+  await doiFeld.fill('10.1000/zwei');
+  await sucheDoi();
+  await hinweis('Gefunden: Zwei & drei');
+  await s.getByLabel('ISBN', { exact: true }).fill('978-3-16-148410-0');
+  await s.locator('.setting-item', { has: s.getByLabel('ISBN', { exact: true }) }).getByText('Suchen', { exact: true }).click();
+  await s.waitForFunction(() => (document.querySelector('[aria-label="Titel des Sammelbands"]') as HTMLInputElement).value === 'Gott und Mensch. Eine Einführung');
+  assert.deepEqual(await Promise.all(['Titel', 'Autor', 'Untertitel', 'Seiten (von–bis)', 'Herausgeber', 'Jahr'].map((x) => s.getByLabel(x, { exact: true }).inputValue())), ['Zwei & drei', '', '', '21–40', 'Beispiel, Max', '2011']);
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/beitrag.png' });
+  await s.getByText('Anlegen', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  const zwei = await s.evaluate(() => (window as any).texte['Bücher/Zwei & drei.md'] as string);
+  assert.match(zwei, /\nwerkart: "Beitrag"\n/);
+  assert.doesNotMatch(zwei, /Alt, Anna|ZThK|untertitel|\ntitel|jahrgang|heft/);
+  // Ein eigenes „herausgeber“ an einem Buch überlebt das Bearbeiten
+  await s.evaluate(() => (window as any).setze('Eigen.md', '---\nlesebuch: true\nseiten: 100\nherausgeber: "Selbst, Ich"\n---\n- [ ] Eins (ab S. 1)'));
+  await s.evaluate(() => { const p = (window as any).plugin; p.daten.buch = 'Eigen.md'; p.zeichne(); });
+  await reiter('Buch');
+  await s.locator('.lf-held-titel', { hasText: 'Eigen' }).waitFor();
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  await s.getByLabel('Autor', { exact: true }).fill('Muster, Eva');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await s.evaluate(() => (window as any).texte['Eigen.md']), /herausgeber: "Selbst, Ich"[\s\S]*autor: "Muster, Eva"/);
   assert.deepEqual(fehler, []);
   console.log(thema, 'ok');
 }));

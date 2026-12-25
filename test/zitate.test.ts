@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { zusammenfassung } from '../src/ausgabe.ts';
 import { findeNotizen, fuegeNotizEin, neueNotizdatei, parseNotizen } from '../src/notizen.ts';
-import type { Quelle } from '../src/quelle.ts';
+import { OHNE_ANGABEN, type Quelle } from '../src/quelle.ts';
 import { fundstelle, literatur, zitatblatt, zitattext, type Zitatstelle } from '../src/zitate.ts';
 
-const q = (x: Partial<Quelle> = {}): Quelle => ({ titel: 'Grundriss', autor: 'Muster, Eva', isbn: '', auflage: '2. Aufl.', ort: 'Tübingen', verlag: 'Mohr Siebeck', jahr: '2005', ...x });
+const q = (x: Partial<Quelle> = {}): Quelle => ({ titel: 'Grundriss', autor: 'Muster, Eva', ...OHNE_ANGABEN, isbn: '', doi: '', werkart: '', auflage: '2. Aufl.', ort: 'Tübingen', verlag: 'Mohr Siebeck', jahr: '2005', ...x });
 const z = (x: Partial<Zitatstelle> = {}): Zitatstelle => ({ text: 'Wahrer Gott.', seite: 357, einheit: '', quelle: q(), ...x });
 
 test('Fundstelle, voll und kurz', () => {
