@@ -94,6 +94,10 @@ export const seitenzahl = (s: Seiten | null) => (s ? s.bis - s.von + 1 : 0);
 const mitEinheit = (s: string, e: Einheit) => (e === '%' ? `${s} %` : `${e || 'S.'} ${s}`);
 /** „S. 9“, „9 %“ oder „Nr. 9“ */
 export const ort = (n: number, einheit: Einheit = '') => mitEinheit(zahlText(n), einheit);
+/** Nur für die Anzeige: Zahl und Einheit trennen sich nicht am Zeilenende. In die Notiz gehören gewöhnliche Leerzeichen. */
+const fest = (s: string) => s.replace(/ /g, '\u00a0');
+export const ortFest = (n: number, einheit: Einheit = '') => fest(ort(n, einheit));
+export const seitenFest = (s: Seiten | null) => fest(seitenText(s));
 const spanne = (von: number, bis: number, einheit: Einheit) => mitEinheit(von === bis ? zahlText(von) : `${zahlText(von)}–${zahlText(bis)}`, einheit);
 export const seitenText = (s: Seiten | null) => (s ? spanne(s.von, s.bis, s.einheit ?? '') : '–');
 
@@ -184,8 +188,8 @@ export function parseBuch(text: string): Buch {
     else if (naechster) a.seiten = { ...a.seiten!, bis: naechster - 1 };
     else {
       buch.endeOffen = !(buch.gesamt && buch.gesamt >= von);
-      // Ohne Seitenzahl des Buchs reicht das letzte Kapitel so weit, wie schon gelesen wurde.
-      const bis = buch.endeOffen ? buch.sitzungen.reduce((m, s) => Math.max(m, s.seiten?.bis ?? 0), von) : buch.gesamt!;
+      // Ohne Seitenzahl des Buchs geht das letzte Kapitel immer eine Seite weiter als gelesen, sonst wäre es nach der ersten Lesezeit fertig.
+      const bis = buch.endeOffen ? buch.sitzungen.reduce((m, s) => Math.max(m, (s.seiten?.bis ?? 0) + 1), von) : buch.gesamt!;
       a.seiten = { ...a.seiten!, bis };
     }
   }
@@ -248,7 +252,7 @@ export function neueNotiz(gliederung: string, daten: Buchdaten = {}): string {
   const zeilen = ['---', 'lesebuch: true', ...felder, '---', ''];
   const inhalt = liesInhalt(gliederung, einheit);
   if (inhalt.zeilen.length) zeilen.push(...inhalt.zeilen.map((z) => alsZeile(z, einheit)));
-  else if (seiten || einheit === '%') zeilen.push(`- [ ] ${GANZES} (ab ${ort(1, einheit)})`);
+  else zeilen.push(`- [ ] ${GANZES} (ab ${ort(1, einheit)})`);
   return `${zeilen.join('\n').replace(/\n{3,}/g, '\n\n')}\n\n## ${PROTOKOLL}\n`;
 }
 
@@ -661,8 +665,8 @@ export function jeMonat(tage: Map<string, number>): Map<string, number> {
 export const summe = (m: Map<string, number>, tage: string[]) => tage.reduce((n, t) => n + (m.get(t) ?? 0), 0);
 export function dauer(minuten: number): string {
   const m = Math.round(minuten);
-  if (m < 60) return `${m} min`;
-  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+  if (m < 60) return fest(`${m} min`);
+  return fest(`${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 }
 /** Stand der Uhr: „24:18“, ab einer Stunde „1:24:18“. */
 export function uhrzeit(ms: number): string {
