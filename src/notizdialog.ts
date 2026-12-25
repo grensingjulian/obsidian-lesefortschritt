@@ -27,7 +27,7 @@ export class NotizSchreiben extends Modal {
     const { einheit, roemisch } = g.buch;
     this.titleEl.setText('Lesenotiz');
     let art: n.Art = this.start.art ?? 'Gedanke', laeuft = false;
-    const start = (uhr?.pfad === g.datei.path ? uhr.seite : null) ?? k.weiterlesen(g.buch)?.seite ?? null;
+    const start = (uhr?.pfad === g.datei.path ? uhr.seite : null) ?? k.lesezeichen(g.buch);
     let seite = start ? k.zahlText(start) : '', bibel = '';
     let stichworte: string[] = [], bilder: string[] = [];
 

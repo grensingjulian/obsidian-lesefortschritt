@@ -157,8 +157,10 @@ test('Weiterlesen', () => {
   const b = k.parseBuch(t); // die spätere Uhrzeit zählt, nicht die Reihenfolge im Text
   assert.deepEqual([k.weiterlesen(b)!.seite, k.weiterlesen(b)!.abschnitt.titel], [21, 'Kap 2']);
   assert.deepEqual(b.abschnitte.map((a) => k.weiterIn(b, a)), [1, 21, 66, null]);
-  assert.equal(k.weiterlesen(k.parseBuch(k.trageEin(ROMAN, sitzung(80, 90, 30, 'Kap 3')))), null);
-  assert.equal(k.weiterlesen(k.parseBuch('- [ ] ohne Seiten')), null);
+  // Am Ende des Buchs geht es zu dem, was noch offen ist
+  const ende = k.weiterlesen(k.parseBuch(k.trageEin(ROMAN, sitzung(80, 90, 30, 'Kap 3'))))!;
+  assert.deepEqual([ende.seite, ende.abschnitt.titel, ende.neu], [null, 'Anhang', false]);
+  assert.deepEqual([k.weiterlesen(k.parseBuch('- [ ] ohne Seiten'))!.seite, k.weiterlesen(k.parseBuch('- [x] ohne Seiten'))], [null, null]);
 });
 
 test('Kapitel bearbeiten zieht das Protokoll nach', () => {
@@ -278,8 +280,8 @@ test('E-Book in Prozent: anlegen, buchen, umbenennen, nicht als Seiten zählen',
 });
 
 test('Lesestatus', () => {
-  const s = [am(4, 1, 2, 'A')];
-  assert.deepEqual(k.lesestand('', '', [], 0), { stand: 'Will ich lesen', vonHand: false, fertig: '' });
+  const s = k.parseBuch(k.trageEin('- [x] A (S. 1–9)', am(4, 1, 2, 'A'))), leer = k.parseBuch('- [ ] A');
+  assert.deepEqual(k.lesestand('', '', leer, 0), { stand: 'Will ich lesen', vonHand: false, fertig: '' });
   assert.equal(k.lesestand('Will ich lesen', '', s, 0.1).stand, 'Lese ich');
   assert.deepEqual(k.lesestand('', '', s, 1), { stand: 'Fertig', vonHand: false, fertig: '2026-12-04' });
   assert.deepEqual(k.lesestand('Fertig', '2026-12-09', s, 0.4), { stand: 'Fertig', vonHand: true, fertig: '2026-12-09' });
