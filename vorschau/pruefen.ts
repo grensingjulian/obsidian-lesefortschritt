@@ -264,8 +264,50 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Statistik über alle Bücher
   await s.getByLabel('Buch', { exact: true }).selectOption('#statistik');
   await s.getByText('Lesezeit je Buch').waitFor();
+  await s.getByText('Noch keine Themen vergeben').waitFor();
+  assert.equal(await s.getByLabel('Thema', { exact: true }).count(), 0);
+  // Themen vergeben: antippen, eintippen, abwählen
+  const vergib = async (buch: string, tut: () => Promise<void>) => {
+    await s.getByLabel('Buch', { exact: true }).selectOption({ label: buch });
+    await s.getByText('Bearbeiten', { exact: true }).click();
+    await tut();
+    await s.getByText('Speichern', { exact: true }).click();
+    await s.waitForFunction(() => !document.querySelector('.modal'));
+  };
+  const chip = (name: string) => s.locator('.lf-themen').getByText(name, { exact: true });
+  await vergib('Beispiel-Dogmatik', async () => {
+    await chip('Theologie').click();
+    await chip('Roman').click();
+    await chip('Roman').click();
+    assert.equal(await s.getByLabel('Themen').inputValue(), 'Theologie');
+    if (thema === 'light') await s.screenshot({ path: 'vorschau/themen.png' });
+  });
+  assert.match(await notiz(), /themen: \["Theologie"\]/);
+  await vergib('Ethik neu', async () => { await s.getByLabel('Themen').fill('theologie, #Ethik,, Ethik'); });
+  await s.evaluate(() => { const w = window as any; w.setze('Leben.md', `---\nlesebuch: true\nthemen: "Biografie"\nseiten: 200\n---\n- [ ] Jugend (ab S. 1)\n\n## Leseprotokoll\n- 2026-10-04 20:00 | 90 min | S. 1–30 | Jugend\n- 2026-12-20 20:00 | 30 min | S. 31–40 | Jugend`); });
+  await s.getByLabel('Buch', { exact: true }).selectOption('#statistik');
+  await s.getByText('Themen im Verlauf').waitFor();
+  const rang = (karte: string) => s.locator('.lf-karte', { hasText: karte }).locator('.lf-rang').allInnerTexts();
+  assert.deepEqual((await rang('Lesezeit je Thema')).map((x: string) => x.replace(/\s+/g, ' ').trim()), ['Theologie 17 h 25 min', 'Biografie 2 h', 'Ethik 20 min']);
+  await s.getByLabel('Biografie, 10/2026: 1 h 30 min').click();
+  await s.locator('.lf-ablesung', { hasText: 'Biografie, 10/2026' }).waitFor();
+  assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
+  await s.screenshot({ path: `vorschau/themen-${thema}.png`, fullPage: true });
+  await s.locator('.lf-rang', { hasText: 'Biografie' }).click();
+  await s.waitForFunction(() => /0 von 1[\s\S]*Lesezeit gesamt\s+2 h\s/.test((document.querySelector('.lf-kacheln') as HTMLElement)?.innerText));
+  assert.equal((await rang('Lesezeit je Buch')).length, 1);
+  assert.equal((await rang('Lesezeit je Thema')).length, 3);
+  await s.getByLabel('Buch', { exact: true }).selectOption('');
+  await s.getByText('Meine Bücher (1)').waitFor();
+  await s.getByLabel('Thema', { exact: true }).selectOption('#ohne');
+  await s.getByText('Meine Bücher (3)').waitFor();
+  await s.getByLabel('Thema', { exact: true }).selectOption('');
+  await s.evaluate(() => (window as any).setze('Leben.md', '')); // zählt ab hier nicht mehr mit
+  await s.getByText('Meine Bücher (5)').waitFor();
+  await s.getByLabel('Buch', { exact: true }).selectOption('#statistik');
+  await s.getByText('Lesezeit je Buch').waitFor();
   assert.match(await s.locator('.lf-kacheln').innerText(), /0 von 5[\s\S]*Lesezeit gesamt\s+17 h 25 min/);
-  assert.deepEqual(await s.locator('.lf-rang-name').allInnerTexts(), ['Beispiel-Dogmatik', 'Ethik neu']);
+  assert.deepEqual(await s.locator('.lf-karte', { hasText: 'Lesezeit je Buch' }).locator('.lf-rang-name').allInnerTexts(), ['Beispiel-Dogmatik', 'Ethik neu']);
   await s.getByLabel('Verlauf').selectOption('monate');
   await s.getByText(/12 Monate: /).last().waitFor();
   assert.equal(await s.locator('.lf-spalte').count(), 12);

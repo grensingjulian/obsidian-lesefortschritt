@@ -208,3 +208,15 @@ test('Uhr mit Pausen und Nachfrage', () => {
   assert.equal(k.zuLang({ ...u, bestaetigt: 180 * min }, 1300 * min), false);
   assert.equal(k.gelaufen(u, 0), 0); // verstellte Geräteuhr
 });
+
+test('Themen lesen, vereinheitlichen und zuordnen', () => {
+  assert.deepEqual(k.liesThemen('Theologie, #Biografie;; theologie,  Neue   Zeit '), ['Theologie', 'Biografie', 'Neue Zeit']);
+  assert.deepEqual(k.liesThemen(['A, B', 7, null]), ['A', 'B', '7']);
+  assert.deepEqual(k.liesThemen(undefined), []);
+  assert.deepEqual(k.gleicheSchreibweise([['theologie'], ['Theologie', 'Ethik'], ['Theologie'], []]), [['Theologie'], ['Theologie', 'Ethik'], ['Theologie'], []]);
+  const s = (minuten: number): k.Sitzung => ({ datum: '2026-12-24', zeit: '20:00', minuten, seiten: null, abschnitt: 'x' });
+  const r = k.jeThema([{ themen: ['A', 'B'], sitzungen: [s(10)] }, { themen: ['A'], sitzungen: [s(5)] }, { themen: [], sitzungen: [s(3)] }]);
+  assert.deepEqual([...r].map(([t, x]) => [t, x.reduce((n, y) => n + y.minuten, 0)]), [['A', 15], ['B', 10], [k.OHNE_THEMA, 3]]);
+  assert.match(k.neueNotiz('', { themen: ['A', 'B: C'] }), /themen: \["A","B: C"\]/);
+  assert.doesNotMatch(k.neueNotiz('', { themen: [] }), /themen/);
+});

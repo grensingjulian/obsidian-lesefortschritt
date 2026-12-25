@@ -29,6 +29,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
     autor: "Muster, Eva"
     isbn: "9783161484100"
     seiten: 710
+    themen: ["Theologie", "Dogmatik"]
     titelbild: "Titelbild 9783161484100.jpg"
     ---
     ## Teil 1
@@ -61,6 +62,7 @@ Beim Anlegen und Ergänzen gibt es „Inhaltsverzeichnis scannen“. Das Ergebni
 - Mehrere Kapitel am Stück: Eine Sitzung wird nach Seiten aufgeteilt. Im Protokoll bleibt eine Zeile.
 - Status „automatisch“: Sind alle Seiten eines Kapitels protokolliert, gilt es als gelesen, sonst als angefangen.
 - Lesezeit: läuft weiter, wenn die App geschlossen ist. Pausen werden abgezogen. Nach drei Stunden fragt das Plugin nach, ob noch gelesen wird.
+- Themen: frei wählbar. Ein Buch mit mehreren Themen zählt in der Statistik bei jedem ganz. Groß- und Kleinschreibung ist egal.
 - Weiterlesen: die Seite nach der zuletzt protokollierten Sitzung.
 - Karte je Seite: Die Minuten verteilen sich gleichmäßig auf die eingetragenen Seiten, ohne Seitenangabe auf das ganze Kapitel. Die dunkelste Stufe richtet sich nach dem 95. Perzentil.
 

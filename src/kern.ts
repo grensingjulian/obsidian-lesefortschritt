@@ -134,11 +134,11 @@ export function trageEin(text: string, s: Sitzung): string {
   return neu.endsWith('\n') ? neu : `${neu}\n`;
 }
 
-export interface Buchdaten { autor?: string; isbn?: string; seiten?: number | null; titelbild?: string }
+export interface Buchdaten { autor?: string; isbn?: string; seiten?: number | null; titelbild?: string; themen?: string[] }
 
 export function neueNotiz(gliederung: string, daten: Buchdaten = {}): string {
   // JSON-Zeichenketten sind gültiges YAML; so stören Doppelpunkte und Anführungszeichen nicht.
-  const felder = Object.entries(daten).filter(([, v]) => v).map(([n, v]) => `${n}: ${JSON.stringify(v)}`);
+  const felder = Object.entries(daten).filter(([, v]) => (Array.isArray(v) ? v.length : v)).map(([n, v]) => `${n}: ${JSON.stringify(v)}`);
   const zeilen = ['---', 'lesebuch: true', ...felder, '---', ''];
   const inhalt = liesInhalt(gliederung);
   if (inhalt.zeilen.length) zeilen.push(...inhalt.zeilen.map(alsZeile));
@@ -320,6 +320,38 @@ export function bucheSitzung(text: string, s: Sitzung, wahl: Status | null): str
     if (a.status === ' ' || a.status === '/') neu = setzeStatus(neu, id, anteil(a, buch.sitzungen) === 1 ? 'x' : '/');
   }
   return wahl ? setzeStatus(neu, s.abschnitt, wahl) : neu;
+}
+
+// ---------- Themen ----------
+
+/** Aus der Eigenschaft „themen“ (Liste oder Text mit Kommas) oder dem Eingabefeld. Doppelte fallen weg, auch bei anderer Großschreibung. */
+export function liesThemen(v: unknown): string[] {
+  const roh = (Array.isArray(v) ? v : [v]).flatMap((x) => (typeof x === 'string' || typeof x === 'number' ? String(x).split(/[,;\n]/) : []));
+  const r = new Map<string, string>();
+  for (const x of roh) {
+    const name = x.replace(/^[\s#]+/, '').replace(/\s+/g, ' ').trim();
+    if (name && !r.has(name.toLowerCase())) r.set(name.toLowerCase(), name);
+  }
+  return [...r.values()];
+}
+
+/** „theologie“ und „Theologie“ sind dasselbe Thema. Es gilt die häufigste Schreibweise, bei Gleichstand die erste. */
+export function gleicheSchreibweise(listen: string[][]): string[][] {
+  const zahl = new Map<string, number>(), beste = new Map<string, string>();
+  for (const x of listen.flat()) zahl.set(x, (zahl.get(x) ?? 0) + 1);
+  for (const [x, n] of zahl) {
+    const b = beste.get(x.toLowerCase());
+    if (!b || n > zahl.get(b)!) beste.set(x.toLowerCase(), x);
+  }
+  return listen.map((l) => l.map((x) => beste.get(x.toLowerCase())!));
+}
+
+export const OHNE_THEMA = '#ohne'; // Themen beginnen nie mit #
+/** Sitzungen je Thema. Ein Buch mit mehreren Themen zählt bei jedem ganz. */
+export function jeThema(buecher: { themen: string[]; sitzungen: Sitzung[] }[]): Map<string, Sitzung[]> {
+  const r = new Map<string, Sitzung[]>();
+  for (const b of buecher) for (const t of b.themen.length ? b.themen : [OHNE_THEMA]) r.set(t, [...(r.get(t) ?? []), ...b.sitzungen]);
+  return r;
 }
 
 // ---------- Uhr ----------
