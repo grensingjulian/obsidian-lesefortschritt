@@ -1,8 +1,28 @@
 // Quellenangaben und BibTeX, reine Logik.
 
-export interface Verlagsangaben { untertitel?: string; auflage: string; ort: string; verlag: string; jahr: string }
-export const VERLAGSFELDER: [keyof Verlagsangaben, string][] = [['untertitel', 'Untertitel'], ['auflage', 'Auflage'], ['ort', 'Ort'], ['verlag', 'Verlag'], ['jahr', 'Jahr']];
-export interface Quelle extends Verlagsangaben { titel: string; autor: string; isbn: string }
+import { bereich, liesZahl, seitenText, zahlText } from './kern.ts';
+
+/** Leer heißt Buch. „Aufsatz“ steht in einer Zeitschrift, „Beitrag“ in einem Sammelband. */
+export type Werkart = '' | 'Aufsatz' | 'Beitrag';
+export const WERKARTEN: [Werkart, string][] = [['', 'Buch'], ['Aufsatz', 'Aufsatz in einer Zeitschrift'], ['Beitrag', 'Beitrag in einem Sammelband']];
+export interface Verlagsangaben { untertitel?: string; auflage: string; ort: string; verlag: string; jahr: string; zeitschrift: string; jahrgang: string; heft: string; sammelband: string; herausgeber: string; seitenspanne: string }
+/** Reihenfolge wie in den Dialogen, mit den Werkarten, für die das Feld gilt. */
+export const VERLAGSFELDER: [keyof Verlagsangaben, string, Werkart[]][] = [
+  ['untertitel', 'Untertitel', ['', 'Aufsatz', 'Beitrag']],
+  ['zeitschrift', 'Zeitschrift', ['Aufsatz']], ['jahrgang', 'Jahrgang', ['Aufsatz']], ['heft', 'Heft', ['Aufsatz']],
+  ['sammelband', 'Titel des Sammelbands', ['Beitrag']], ['herausgeber', 'Herausgeber', ['Beitrag']],
+  ['seitenspanne', 'Seiten (von–bis)', ['Aufsatz', 'Beitrag']],
+  ['auflage', 'Auflage', ['', 'Beitrag']], ['ort', 'Ort', ['', 'Beitrag']], ['verlag', 'Verlag', ['', 'Beitrag']], ['jahr', 'Jahr', ['', 'Aufsatz', 'Beitrag']],
+];
+export const OHNE_ANGABEN = Object.fromEntries(VERLAGSFELDER.map(([x]) => [x, ''])) as unknown as Verlagsangaben;
+/** Was die ISBN eines Sammelbands über einen Beitrag darin sagt */
+export const BANDFELDER: (keyof Verlagsangaben)[] = ['sammelband', 'herausgeber', 'auflage', 'ort', 'verlag', 'jahr'];
+export interface Quelle extends Verlagsangaben { titel: string; autor: string; isbn: string; doi: string; werkart: Werkart }
+
+/** Aus den Eigenschaften der Notiz. Wer nur „zeitschrift“ einträgt, meint einen Aufsatz. */
+export const liesWerkart = (art: string, q: Verlagsangaben): Werkart =>
+  WERKARTEN.find(([x]) => x && x === art)?.[0] ?? (q.zeitschrift ? 'Aufsatz' : q.sammelband ? 'Beitrag' : '');
+
 
 // ---------- Titel ----------
 
@@ -21,18 +41,55 @@ export const nachSuche = (jetzt: string, gefunden: string, vorige: string, start
 
 // ---------- Quellenangabe ----------
 
-/** „Einführung. Ein Lehrbuch“, nach „?“ und „!“ ohne Punkt */
-const mitUntertitel = (q: Quelle, trenner: string) => (q.untertitel ? `${q.titel}${/[?!.:]$/.test(q.titel) ? '' : trenner} ${q.untertitel}` : q.titel);
+/** „Einführung. Ein Lehrbuch“, nach „?“ und „!“ ohne Punkt. Steht der Untertitel schon im Titel, kommt er nicht noch einmal. */
+export const mitUntertitel = (q: { titel: string; untertitel?: string }, trenner = '.') =>
+  (q.untertitel && !q.titel.toLowerCase().endsWith(q.untertitel.toLowerCase()) ? `${q.titel}${/[?!.:]$/.test(q.titel) ? '' : trenner} ${q.untertitel}` : q.titel);
 
-/** „Popper, Karl R.: Logik der Forschung, 11. Aufl., Tübingen: Mohr Siebeck 2005“ */
+/** „123-145“, „S. 123–145“ oder „123“; null, wenn es keine Seiten sind („e0123“). */
+export function liesSpanne(text: string): { von: number; bis: number } | null {
+  const m = /^(?:S\.|pp?\.)?\s*(\d+|[ivxlcdm]+)(?:\s*[–—-]+\s*(\d+|[ivxlcdm]+))?$/i.exec(text.trim());
+  const von = m ? liesZahl(m[1]!) : NaN, bis = m?.[2] ? liesZahl(m[2]) : von;
+  return Number.isNaN(von) || Number.isNaN(bis) || bis > 9999 ? null : bereich(von, bis, '');
+}
+const spanneText = (text: string) => { const s = liesSpanne(text); return s ? seitenText(s) : text && `S. ${text}`; };
+
+/**
+ * „Popper, Karl R.: Logik der Forschung, 11. Aufl., Tübingen: Mohr Siebeck 2005“
+ * „Muster, Eva: Gnade, in: ZThK 102 (2005), Heft 3, S. 123–145“
+ * „Muster, Eva: Gnade, in: Beispiel, Max (Hg.): Gott und Mensch, Tübingen: Mohr Siebeck 2005, S. 123–145“
+ */
 export function zitation(q: Quelle): string {
   const verlag = [[q.ort, q.verlag].filter(Boolean).join(': '), q.jahr].filter(Boolean).join(' ');
-  return [q.autor ? `${q.autor}: ${mitUntertitel(q, '.')}` : mitUntertitel(q, '.'), q.auflage, verlag].filter(Boolean).join(', ');
+  const mitAutor = [q.autor, mitUntertitel(q)].filter(Boolean).join(': '), seiten = spanneText(q.seitenspanne);
+  if (q.werkart === 'Aufsatz') {
+    const wo = [q.zeitschrift, q.jahrgang, q.jahr && `(${q.jahr})`].filter(Boolean).join(' ');
+    return [mitAutor, wo && `in: ${wo}`, q.heft && `Heft ${q.heft}`, seiten].filter(Boolean).join(', ');
+  }
+  if (q.werkart === 'Beitrag') {
+    const hg = q.herausgeber && `${ohneHg(q.herausgeber)} (Hg.)`, wo = [hg, q.sammelband].filter(Boolean).join(': ');
+    return [mitAutor, wo && `in: ${wo}`, q.auflage, verlag, seiten].filter(Boolean).join(', ');
+  }
+  return [mitAutor, q.auflage, verlag].filter(Boolean).join(', ');
 }
+
+/** Was für eine brauchbare Angabe mindestens fehlt. */
+export const fehlendes = (q: Quelle): string => (q.jahr || (q.werkart === 'Aufsatz' ? q.zeitschrift : q.werkart ? q.sammelband : q.verlag) ? ''
+  : `${q.werkart === 'Aufsatz' ? 'Zeitschrift' : q.werkart ? 'Sammelband' : 'Verlag'} und Jahr fehlen`);
+
+/** „3 Bücher, 1 Aufsatz“ */
+export function werkzahl(werke: { quelle: { werkart: Werkart } }[]): string {
+  const a = werke.filter((x) => x.quelle.werkart).length, b = werke.length - a;
+  return [b || !a ? (b === 1 ? '1 Buch' : `${b} Bücher`) : '', a ? (a === 1 ? '1 Aufsatz' : `${a} Aufsätze`) : ''].filter(Boolean).join(', ');
+}
+
+/** Hängt die zitierte Seite an. Bei Aufsätzen steht davor schon, wo sie zu finden sind: „S. 123–145, hier S. 130“. */
+export const mitSeite = (q: Quelle, seite: string) => [zitation(q), seite && `${q.werkart && q.seitenspanne ? 'hier ' : ''}${seite}`].filter(Boolean).join(', ');
 
 // ---------- Namen ----------
 
 const HERAUSGEBER = /\s*(?:\((?:Hg|Hgg|Hrsg|Hrg|eds?)\.?\)|,?\s(?:Hg|Hgg|Hrsg|Hrg)\.?(?=\s*(?:;|$)))/gi;
+/** Im Feld „Herausgeber“ steht „(Hg.)“ manchmal schon, manchmal nicht. */
+export const ohneHg = (namen: string) => namen.replace(HERAUSGEBER, '').replace(/^\s*(?:hg|hrsg|herausgegeben)\.?\s+(?:v\.|von)\s+/i, '').trim();
 export const istHerausgeber = (autor: string) => autor.search(HERAUSGEBER) >= 0;
 const WEITERE = /,?\s+(?:u\.\s?a\.|et\s+al\.?)\s*$/i;
 export const mitWeiteren = (autor: string) => WEITERE.test(autor.replace(HERAUSGEBER, ''));
@@ -53,7 +110,7 @@ function getrennt(text: string): string[] {
 
 /** Namen einzeln, ohne „(Hg.)“. „Muster, Eva“ ist eine Person, „Eva Muster, Max Beispiel“ sind zwei. */
 export function personen(autor: string): string[] {
-  const text = autor.replace(HERAUSGEBER, '').replace(WEITERE, '');
+  const text = ohneHg(autor).replace(WEITERE, '');
   if (text.includes(';')) return text.split(';').map((x) => x.trim()).filter(Boolean).flatMap(getrennt);
   return getrennt(text).flatMap((x) => {
     const teile = x.split(',').map((y) => y.trim()).filter(Boolean);
@@ -99,10 +156,14 @@ export function bibtex(quellen: Quelle[]): string {
     // „11. Aufl.“ → 11, aber „3., durchgesehene Auflage“ bleibt Text.
     const auflage = /^(\d+)\.?\s*(?:Aufl\.?|Auflage)?$/i.exec(q.auflage)?.[1] ?? q.auflage;
     // Doppelte Klammern: Sonst zerlegt BibTeX „Benedikt XVI.“ in Vor- und Nachnamen.
-    const wer = namen.map((x) => (istEigenname(x) ? `{${maskiert(x)}}` : maskiert(x))).join(' and ');
-    const felder = { title: mitUntertitel(q, ':'), edition: auflage, address: q.ort, publisher: q.verlag, year: q.jahr, isbn: q.isbn };
-    const zeilen = Object.entries(felder).filter(([, v]) => v).map(([f, v]) => `  ${f} = {${maskiert(v)}}`);
-    if (wer) zeilen.unshift(`  ${istHerausgeber(q.autor) ? 'editor' : 'author'} = {${wer}}`);
-    return `@book{${schluessel},\n${zeilen.join(',\n')}\n}\n`;
+    const wer = (x: string[]) => x.map((y) => (istEigenname(y) ? `{${maskiert(y)}}` : maskiert(y))).join(' and ');
+    const s = liesSpanne(q.seitenspanne), pages = s ? (s.von === s.bis ? zahlText(s.von) : `${zahlText(s.von)}--${zahlText(s.bis)}`) : q.seitenspanne;
+    const title = mitUntertitel(q, ':'), verlag = { edition: auflage, address: q.ort, publisher: q.verlag, year: q.jahr };
+    const [typ, felder]: [string, Record<string, string>] = q.werkart === 'Aufsatz' ? ['article', { title, journal: q.zeitschrift, volume: q.jahrgang, number: q.heft, pages, year: q.jahr, doi: q.doi }]
+      : q.werkart ? ['incollection', { title, editor: wer(personen(q.herausgeber)), booktitle: q.sammelband, pages, ...verlag, isbn: q.isbn, doi: q.doi }]
+      : ['book', { title, ...verlag, isbn: q.isbn, doi: q.doi }];
+    const zeilen = Object.entries(felder).filter(([, v]) => v).map(([f, v]) => `  ${f} = {${f === 'editor' ? v : maskiert(v)}}`);
+    if (namen.length) zeilen.unshift(`  ${!q.werkart && istHerausgeber(q.autor) ? 'editor' : 'author'} = {${wer(namen)}}`);
+    return `@${typ}{${schluessel},\n${zeilen.join(',\n')}\n}\n`;
   }).join('\n');
 }

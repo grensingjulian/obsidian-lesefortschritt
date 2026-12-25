@@ -9,6 +9,7 @@ import { gleichesZiel, setzeTermin, setzeZiel } from './leseplan.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './main.ts';
 import { istZitat, Weitergeben, zitatstelle } from './weitergeben.ts';
+import { werkzahl } from './quelle.ts';
 import { mitFundstelle } from './zitate.ts';
 import { abschnittKarte, auswahl, balken, bildknopf, kacheln, knopf, kopiere, loeschknopf, meldung, prozent, rang, saeulen, symbol } from './bausteine.ts';
 
@@ -553,7 +554,9 @@ export function jahresAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher:
   auswahl(el.createDiv({ cls: 'lf-kopf' }), 'Jahr', jahre.map((x): [string, string] => [x, `Mein Lesejahr ${x}`]), j, (v) => { plugin.jahr = v; plugin.zeichne(); });
   const x = r.jahr(buecher, j);
   const kachel = kacheln(el);
-  kachel('Bücher fertig', String(x.fertig.length));
+  const aufsaetze = x.fertig.filter((y) => y.b.quelle.werkart).length;
+  kachel('Bücher fertig', String(x.fertig.length - aufsaetze));
+  if (aufsaetze) kachel('Aufsätze fertig', String(aufsaetze));
   kachel('Lesezeit', k.dauer(x.minuten));
   kachel('Gelesene Seiten', x.seiten.toLocaleString('de-AT'));
   kachel('Lesetage', String(x.tage));
@@ -566,7 +569,7 @@ export function jahresAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher:
     x.minuten ? `Am meisten: ${MONATE[bester]}, ${k.dauer(x.monate[bester]!)}` : 'Keine Lesezeit erfasst');
   const zu = (g: Geladen) => () => plugin.merke({ buch: g.datei.path });
   if (x.fertig.length) {
-    const karte = abschnittKarte(el, `Fertig gelesen (${x.fertig.length})`);
+    const karte = abschnittKarte(el, `Fertig gelesen (${aufsaetze ? werkzahl(x.fertig.map((y) => y.b)) : x.fertig.length})`);
     for (const { b: g, am } of x.fertig) {
       // Bewertung und Fazit gehören zu dem Durchgang, der an diesem Tag endete.
       const { bewertung, fazit } = g.frueher.find((y) => y.fertig === am) ?? g;

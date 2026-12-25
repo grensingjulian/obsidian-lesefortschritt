@@ -14,7 +14,7 @@
 .lf-leise { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .lf-kopf { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .lf-kopf select { flex: 1 1 200px; min-width: 0; }
-.lf [hidden] { display: none; }
+.lf [hidden], .lf-dialog [hidden] { display: none; }
 /* Ein Finger braucht 44 Punkte. */
 .is-mobile :where(.lf) :is(button, select):where(:not(.lf-tag)) { min-height: 44px; }
 /* Platz für die schwebende Leiste, die Obsidian am Handy über den Inhalt legt. */

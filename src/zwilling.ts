@@ -1,20 +1,23 @@
 // Erkennt Buchnotizen, die vermutlich dasselbe Buch meinen, reine Logik.
 import { bucheSitzung, parseBuch, seitenText, type Buch, type Sitzung } from './kern.ts';
 import { isbn13 } from './isbn.ts';
+import type { Quelle } from './quelle.ts';
 import { wann } from './zeit.ts';
 
 const schluessel = (s: Sitzung) => [wann(s), s.minuten, seitenText(s.seiten), s.abschnitt].join('|');
 export const gleicheIsbn = (a: string, b: string) => !!a && !!b && (isbn13(a) ?? a) === (isbn13(b) ?? b);
 
 /** Paare mit gleicher ISBN, gleicher Kapitelliste samt Seiten oder mindestens zwei gemeinsamen Lesezeiten. */
-export function zwillinge<B extends { isbn: string; buch: Buch }>(buecher: B[]): [B, B][] {
+export function zwillinge<B extends { isbn: string; buch: Buch; quelle?: Pick<Quelle, 'werkart' | 'seitenspanne'> }>(buecher: B[]): [B, B][] {
   const punkte = new Map<string, number>();
   const zaehle = (werte: (b: B) => Iterable<string>, gewicht: number) => {
     const je = new Map<string, number[]>();
     buecher.forEach((b, i) => { for (const w of new Set(werte(b))) je.set(w, [...(je.get(w) ?? []), i]); });
     for (const x of je.values()) x.forEach((a, i) => { for (const b of x.slice(i + 1)) punkte.set(`${a},${b}`, (punkte.get(`${a},${b}`) ?? 0) + gewicht); });
   };
-  zaehle((b) => (b.isbn ? [isbn13(b.isbn) ?? b.isbn] : []), 2);
+  // Beiträge aus demselben Sammelband teilen sich die ISBN, aber nicht die Seiten.
+  const stelle = ({ quelle: q }: B) => (q?.werkart ? q.seitenspanne : 'Buch');
+  zaehle((b) => (b.isbn && stelle(b) ? [`${isbn13(b.isbn) ?? b.isbn} ${stelle(b)}`] : []), 2);
   // „Ganzes Buch“ oder „Kapitel 1, Kapitel 2“ ohne Seiten allein sagt nichts, zusammen mit einer gemeinsamen Lesezeit schon.
   const kapitel = (b: B) => b.buch.abschnitte.map((a) => `${a.id} ${a.seiten?.von ?? ''}`).join('\n');
   const eindeutig = (b: B) => b.buch.abschnitte.length > 1 && b.buch.abschnitte.some((a) => a.seiten);

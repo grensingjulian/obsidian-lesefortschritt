@@ -81,12 +81,13 @@ export class Setting {
   addButton(f) { const e = this.controlEl.createEl('button'); const b = { buttonEl: e, setButtonText(t) { e.textContent = t; return b; }, setCta() { e.className = 'mod-cta'; return b; }, setDisabled(v) { e.disabled = v; return b; }, setWarning() { e.className = 'mod-warning'; return b; }, onClick(g) { e.addEventListener('click', g); return b; } }; f(b); return this; }
   addToggle(f) { this.settingEl.addClass('mod-toggle'); const e = this.controlEl.createDiv({ cls: 'checkbox-container' }); const t = { setValue(v) { e.classList.toggle('is-enabled', v); return t; }, onChange(g) { e.addEventListener('click', () => g(e.classList.toggle('is-enabled'))); return t; } }; f(t); return this; }
 }
-export const requestUrl = async ({ url }) => {
+export const requestUrl = async ({ url, headers }) => {
   (window.anfragen ??= []).push(url);
+  if (headers) (window.kopfzeilen ??= {})[url] = headers;
   const a = Object.entries(window.antworten ?? {}).find(([teil]) => url.includes(teil))?.[1];
   if (!a) return { status: 404, text: '', json: null, arrayBuffer: new ArrayBuffer(0) };
   if (a === 'aus') throw new Error('offline');
-  return { status: 200, text: typeof a === 'string' ? a : '', json: a, arrayBuffer: a.bild ? Uint8Array.from(atob(a.bild), (c) => c.charCodeAt(0)).buffer : new ArrayBuffer(0) };
+  return { status: 200, text: typeof a === 'string' ? a : JSON.stringify(a), json: a, arrayBuffer: a.bild ? Uint8Array.from(atob(a.bild), (c) => c.charCodeAt(0)).buffer : new ArrayBuffer(0) };
 };
 const bilder = (window.bilder = {});
 const texte = (window.texte = {}), dateien = {};

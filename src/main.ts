@@ -11,7 +11,8 @@ import { markenName } from './lernen.ts';
 import type { Fundstelle } from './zitate.ts';
 import { FotoLesen } from './foto.ts';
 import { NotizSchreiben } from './notizdialog.ts';
-import { VERLAGSFELDER, buchtitel, dateiname, nachSuche, titelfeld, type Quelle, type Verlagsangaben } from './quelle.ts';
+import { BANDFELDER, buchtitel, dateiname, liesSpanne, liesWerkart, mitUntertitel, nachSuche, OHNE_ANGABEN, ohneHg, titelfeld, VERLAGSFELDER, WERKARTEN, type Quelle, type Verlagsangaben, type Werkart } from './quelle.ts';
+import * as doi from './doi.ts';
 import { Weitergeben } from './weitergeben.ts';
 import { Vergleichen } from './doppelt.ts';
 import { PLANDATEI, parsePlan, uebernimm, vereinePlaene, type Planung } from './leseplan.ts';
@@ -282,6 +283,7 @@ export default class Lesefortschritt extends Plugin {
       const pfad = linkziel(f['titelbild']);
       const bild = pfad ? this.app.metadataCache.getFirstLinkpathDest(pfad, datei.path) : null;
       const notiz = this.notizVon(datei);
+      const verlag = Object.fromEntries(VERLAGSFELDER.map(([x]) => [x, text(f[x])])) as unknown as Verlagsangaben;
       const { stand, vonHand, fertig } = k.lesestand(text(f['lesestatus']), text(f['fertig']), buch, k.fortschritt(werte));
       const frueher = buch.runden.slice(0, -1);
       const bewertung = Math.round(Number(f['bewertung']) || 0);
@@ -291,7 +293,8 @@ export default class Lesefortschritt extends Plugin {
         format: (buch.einheit ? text(f['format']) || 'Randnummern' : 'Buch') as k.Format,
         notiz, notizen: (notiz && await this.versuche(notiz, unlesbar, async () => this.geleseneNotizen.lies(notiz.path, await this.app.vault.cachedRead(notiz)))) ?? [],
         datei, titel, buch, werte, autor: text(f['autor']), isbn: text(f['isbn']),
-        quelle: { titel, untertitel: text(f['untertitel']), autor: text(f['autor']), isbn: text(f['isbn']), auflage: text(f['auflage']), ort: text(f['ort']), verlag: text(f['verlag']), jahr: text(f['jahr']) }, themen: k.liesThemen(f['themen']),
+        quelle: { ...verlag, titel, autor: text(f['autor']), isbn: text(f['isbn']), doi: doi.liesDoi(text(f['doi'])) ?? text(f['doi']), werkart: liesWerkart(text(f['werkart']), verlag) },
+        themen: k.liesThemen(f['themen']),
         bild: bild ? this.app.vault.getResourcePath(bild) : null,
       };
     })));
@@ -826,8 +829,11 @@ class Ansicht extends ItemView {
       standKarte(el, plugin, g);
       const angaben = abschnittKarte(el, 'Angaben');
       const { quelle: q } = g;
-      for (const [name, wert] of [['Autor', g.autor], ['Themen', g.themen.join(', ')], ['Format', g.format === 'Buch' ? 'Gedrucktes Buch' : g.format], [einheit ? 'Letzte Nummer' : 'Seiten', g.buch.gesamt && einheit !== '%' ? String(g.buch.gesamt) : ''],
-        ['Untertitel', q.untertitel], ['ISBN', g.isbn], ['Auflage', q.auflage], ['Verlag', [q.ort, q.verlag].filter(Boolean).join(': ')], ['Jahr', q.jahr]] as const) {
+      const mitSpanne = q.werkart && q.seitenspanne;
+      for (const [name, wert] of [['Art', q.werkart && WERKARTEN.find(([x]) => x === q.werkart)![1]], ['Autor', g.autor], ['Themen', g.themen.join(', ')], ['Format', q.werkart ? '' : g.format === 'Buch' ? 'Gedrucktes Buch' : g.format],
+        ['Untertitel', q.untertitel], ['Zeitschrift', [q.zeitschrift, q.jahrgang].filter(Boolean).join(' ')], ['Heft', q.heft], ['Sammelband', q.sammelband], ['Herausgeber', q.werkart ? ohneHg(q.herausgeber) : ''],
+        [einheit ? 'Letzte Nummer' : 'Seiten', mitSpanne ? q.seitenspanne : g.buch.gesamt && einheit !== '%' ? String(g.buch.gesamt) : ''],
+        ['ISBN', g.isbn], ['DOI', q.doi], ['Auflage', q.auflage], ['Verlag', [q.ort, q.verlag].filter(Boolean).join(': ')], ['Jahr', q.jahr]] as const) {
         if (!wert) continue;
         const z = angaben.createDiv({ cls: 'lf-angabe' });
         z.createSpan({ cls: 'lf-leise', text: name });
@@ -850,9 +856,12 @@ class Ansicht extends ItemView {
       kachel('Letzte 7 Tage', sieben, g.buch.einheit ? '' : seitenwort(k.summe(seiten, woche)));
       return;
     }
+    const fertige = (name: string, x: Geladen[]) => kachel(name, String(x.filter((b) => b.stand === 'Fertig' || b.fertige.length).length), `von ${x.length}`);
+    const aufsaetze = buecher.filter((b) => b.quelle.werkart);
     kachel('Letzte 7 Tage', sieben, `heute ${tag}`);
     kachel('Lesezeit gesamt', k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)), seitenwort(n));
-    kachel('Bücher fertig', String(buecher.filter((b) => b.stand === 'Fertig' || b.fertige.length).length), `von ${buecher.length}`);
+    fertige('Bücher fertig', buecher.filter((b) => !b.quelle.werkart));
+    if (aufsaetze.length) fertige('Aufsätze fertig', aufsaetze);
     kachel('Tempo', n ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / n)}\u00a0min` : '–', 'je Seite');
   }
 
@@ -967,7 +976,7 @@ class Ansicht extends ItemView {
         symbol(feld.createDiv({ cls: 'lf-buch-start' }), 'play', `${b.titel}: ${weiter.neu ? 'Anfangen' : 'Weiterlesen'}${weiter.seite ? ` ab ${k.ortFest(weiter.seite, b.buch.einheit)}` : ''}`,
           () => void plugin.starte(b.datei, weiter.abschnitt.id, weiter.seite).catch(meldung));
       }
-      return { b, feld, text: `${b.titel} ${b.autor}`.toLowerCase() };
+      return { b, feld, text: `${b.titel} ${b.datei.basename} ${b.autor}`.toLowerCase() };
     });
     // Am Ende eines langen Regals fände sie niemand, dort genügt das Plus oben.
     if (!viele) {
@@ -1221,10 +1230,10 @@ class Ansicht extends ItemView {
 
 // ---------- Buchdienste ----------
 
-async function hole(url: string) {
+async function hole(url: string, kopf?: Record<string, string>) {
   // requestUrl statt fetch: Die Dienste erlauben keine Anfragen aus fremden Webseiten (CORS).
   const antwort = await Promise.race([
-    requestUrl({ url, throw: false }),
+    requestUrl({ url, throw: false, ...(kopf ? { headers: kopf } : {}) }),
     new Promise<never>((_, nein) => window.setTimeout(() => nein(new Error('Zeitüberschreitung')), 15000)),
   ]);
   if (antwort.status !== 200) throw new Error(`Antwort ${antwort.status}`);
@@ -1244,25 +1253,41 @@ async function sucheIsbn(nummer: string): Promise<isbn.BuchInfo[]> {
   throw new Error('Zu dieser ISBN wurde nichts gefunden. Du kannst das Buch händisch anlegen.');
 }
 
-function isbnFeld(el: HTMLElement, gefunden: (nummer: string, info: isbn.BuchInfo) => void, wert = '') {
+/** Erst Crossref, dann der Dienst, bei dem die DOI eingetragen ist. */
+async function sucheDoi(nummer: string): Promise<doi.DoiInfo[]> {
+  const { crossref, doi: direkt } = doi.adressen(nummer);
+  let grund = '';
+  for (const lies of [() => hole(crossref), () => hole(direkt, { Accept: doi.CSL })]) {
+    try {
+      const info = doi.liesAntwort((await lies()).text);
+      grund = '';
+      if (info) return [info];
+    } catch (e) { grund = e instanceof Error ? e.message : ''; }
+  }
+  // 429 heißt nur: gerade zu viele Anfragen.
+  throw new Error(/^Antwort 4(?!29)/.test(grund) || !grund ? 'Zu dieser DOI wurde nichts gefunden. Du kannst die Angaben händisch eintragen.' : 'Die Suche ist nicht erreichbar. Besteht eine Internetverbindung?');
+}
+
+/** Zeile mit Eingabe und „Suchen“. Zurück kommt, was gerade im Feld steht, und das Ein- und Ausblenden. */
+function suchfeld<T extends { titel: string; autor: string; verlag: string; jahr: string }>(el: HTMLElement, name: string, platzhalter: string, wert: string, pruefe: (text: string) => string | null, suche: (nummer: string) => Promise<T[]>, gefunden: (nummer: string, info: T) => void) {
   let eingabe = wert, laeuft = false;
-  new Setting(el).setName('ISBN').addText((t) => {
+  const zeile = new Setting(el).setName(name).addText((t) => {
     t.inputEl.autocomplete = 'off';
     t.inputEl.addClass('lf-isbn');
-    t.setPlaceholder('978-3-…').setValue(wert).onChange((v) => { eingabe = v; });
+    t.setPlaceholder(platzhalter).setValue(wert).onChange((v) => { eingabe = v; });
   }).addButton((b) => b.setButtonText('Suchen').onClick(async () => {
     if (laeuft) return;
-    const nummer = isbn.isbn13(eingabe);
-    if (!nummer) return void new Notice('Diese ISBN stimmt nicht. Bitte noch einmal prüfen.');
+    const nummer = pruefe(eingabe);
+    if (!nummer) return void new Notice(`Diese ${name} stimmt nicht. Bitte noch einmal prüfen.`);
     laeuft = true;
     b.setButtonText('Sucht …');
     wahl.empty();
     try {
-      const buecher = await sucheIsbn(nummer);
-      if (buecher.length === 1) gefunden(nummer, buecher[0]!);
+      const werke = await suche(nummer);
+      if (werke.length === 1) gefunden(nummer, werke[0]!);
       else {
-        wahl.createDiv({ cls: 'lf-leise', text: 'Zu dieser ISBN gibt es mehrere Bücher. Welches ist es?' });
-        for (const x of buecher) {
+        wahl.createDiv({ cls: 'lf-leise', text: `Zu dieser ${name} gibt es mehrere Bücher. Welches ist es?` });
+        for (const x of werke) {
           const z = knopf(wahl, '', () => { wahl.empty(); gefunden(nummer, x); });
           z.createDiv({ text: x.titel });
           z.createDiv({ cls: 'lf-leise', text: [x.autor, [x.verlag, x.jahr].filter(Boolean).join(' ')].filter(Boolean).join(' · ') });
@@ -1271,27 +1296,48 @@ function isbnFeld(el: HTMLElement, gefunden: (nummer: string, info: isbn.BuchInf
     } catch (e) { meldung(e); }
     laeuft = false;
     b.setButtonText('Suchen');
-  }));
+  })).settingEl;
   const wahl = el.createDiv({ cls: 'lf-isbnwahl', attr: { role: 'status' } });
+  return { zeige: (an: boolean) => { zeile.hidden = wahl.hidden = !an; }, wert: () => eingabe };
 }
+const isbnFeld = (el: HTMLElement, gefunden: (nummer: string, info: isbn.BuchInfo) => void, wert = '') => suchfeld(el, 'ISBN', '978-3-…', wert, isbn.isbn13, sucheIsbn, gefunden);
+const doiFeld = (el: HTMLElement, gefunden: (nummer: string, info: doi.DoiInfo) => void, wert = '') => suchfeld(el, 'DOI', '10.…', wert, doi.liesDoi, sucheDoi, gefunden);
+/** Zur ISBN gehört der Sammelband, nicht der Beitrag darin. */
+const alsBand = (info: isbn.BuchInfo): Partial<Verlagsangaben> => ({ ...info, sammelband: mitUntertitel(info), herausgeber: ohneHg(info.autor) });
 
-/** Eingeklappte Felder für die Quellenangabe. */
-function quellenfelder(el: HTMLElement, start: Verlagsangaben) {
-  const w = { ...start };
-  let gesucht: Partial<Verlagsangaben> = {};
+/** Was in den Feldern steht, auch in gerade verborgenen, und was davon aus der letzten Suche stammt. */
+interface Quellenstand { w: Record<keyof Verlagsangaben, string>; gesucht: Partial<Verlagsangaben> }
+/** Eingeklappte Felder für die Quellenangabe, passend zur Art des Werks. `oben` füllt den Anfang der Klappe. */
+function quellenfelder(el: HTMLElement, start: Verlagsangaben, { stand, geaendert = () => {}, oben }: { stand?: Quellenstand; geaendert?: () => void; oben?: (el: HTMLElement) => void } = {}) {
+  const w = { ...Object.fromEntries(VERLAGSFELDER.map(([x]) => [x, start[x] ?? ''])), ...stand?.w } as Quellenstand['w'];
+  const gesucht = { ...stand?.gesucht };
+  let werkart: Werkart = '';
   const box = el.createEl('details', { cls: 'lf-quellenfelder' });
   box.createEl('summary', { text: 'Quellenangabe' });
-  const felder = VERLAGSFELDER.map(([art, name]) => {
+  oben?.(box);
+  const felder = VERLAGSFELDER.map(([art, name, arten]) => {
     let feld!: HTMLInputElement;
-    new Setting(box).setName(name).addText((t) => { feld = t.inputEl; t.setValue(w[art] ?? '').onChange((v) => { w[art] = v; }); });
-    return { art, feld };
+    const zeile = new Setting(box).setName(name).addText((t) => { feld = t.inputEl; t.setValue(w[art]).onChange((v) => { w[art] = v; geaendert(); }); }).settingEl;
+    return { art, feld, zeile, arten };
   });
   return {
-    setze: (info: Verlagsangaben) => {
-      for (const { art, feld } of felder) feld.value = w[art] = nachSuche(w[art] ?? '', info[art] ?? '', gesucht[art] ?? '', start[art] ?? '');
-      gesucht = info;
+    zeige: (art: Werkart) => {
+      werkart = art;
+      // Bei Aufsätzen gehören Zeitschrift und Seiten zum Nötigsten.
+      if (art) box.open = true;
+      for (const x of felder) x.zeile.hidden = !x.arten.includes(art);
     },
-    werte: () => Object.fromEntries(VERLAGSFELDER.map(([art]) => [art, (w[art] ?? '').trim()])) as unknown as Verlagsangaben,
+    /** `nur`: Felder, über die diese Suche etwas aussagt. In ihnen bleibt nichts vom vorigen Fund stehen. */
+    setze: (info: Partial<Verlagsangaben>, nur: (keyof Verlagsangaben)[] = VERLAGSFELDER.map(([x]) => x)) => {
+      for (const { art, feld } of felder) {
+        if (!nur.includes(art)) continue;
+        feld.value = w[art] = nachSuche(w[art], info[art] ?? '', gesucht[art] ?? '', start[art] ?? '');
+        gesucht[art] = info[art];
+      }
+      geaendert();
+    },
+    stand: (): Quellenstand => ({ w, gesucht }),
+    werte: () => Object.fromEntries(felder.map(({ art, arten }) => [art, arten.includes(werkart) ? w[art].trim() : ''])) as unknown as Verlagsangaben,
   };
 }
 const AUTOR = 'Muster, Eva; Beispiel, Max';
@@ -1526,41 +1572,64 @@ class Eintrag extends Modal {
   override onClose() { this.contentEl.empty(); }
 }
 
-interface Buchentwurf { w: { titel: string; autor: string; seiten: string; gliederung: string }; fund: { nummer: string; cover: string[] } | null; format: k.Format; themen: string[]; quelle: Verlagsangaben }
+interface Buchentwurf { w: { titel: string; autor: string; seiten: string; gliederung: string }; fund: { nummer: string; cover: string[] } | null; format: k.Format; themen: string[]; quelle: Quellenstand; werkart: Werkart; doi: string; autorGesucht: string }
 class NeuesBuch extends Modal {
   private plugin: Lesefortschritt;
   constructor(app: App, plugin: Lesefortschritt) { super(app); this.plugin = plugin; }
 
   override onOpen() {
-    this.titleEl.setText('Neues Buch');
+    this.titleEl.setText('Neues Buch oder Aufsatz');
     const alt = this.app.loadLocalStorage(ENTWURF_BUCH) as Buchentwurf | null;
     const w = { titel: '', autor: '', seiten: '', gliederung: '', ...alt?.w };
     let fund = alt?.fund ?? null;
     let laeuft = false;
     const el = this.contentEl;
+    el.addClass('lf-dialog');
     if (alt) entwurfZeile(el, () => { merker.verwirf(); el.empty(); this.onOpen(); });
     let neuRechnen = () => {};
     const setzer: Partial<Record<keyof typeof w, (v: string) => void>> = {};
-    let vorhanden: Geladen[] = [];
+    let vorhanden: Geladen[] = [], autorGesucht = alt?.autorGesucht ?? '';
+    let werkart: Werkart = alt?.werkart ?? '', format: k.Format = alt?.format ?? 'Buch';
     const pruefeVorhanden = () => {
-      vorhanden = fund ? this.plugin.geladen.filter((b) => gleicheIsbn(b.isbn, fund!.nummer)) : [];
-      schonDa.setText(vorhanden.length ? `Dieses Buch gibt es schon: „${vorhanden[0]!.titel}“.` : '');
+      const nummer = werkart && doi.liesDoi(doiZeile.wert())?.toLowerCase();
+      vorhanden = this.plugin.geladen.filter((b) => (nummer ? b.quelle.doi.toLowerCase() === nummer : !werkart && !b.quelle.werkart && fund && gleicheIsbn(b.isbn, fund.nummer)));
+      schonDa.setText(vorhanden.length ? `Das gibt es schon: „${vorhanden[0]!.titel}“.` : '');
       anlegen.setButtonText(vorhanden.length ? 'Trotzdem anlegen' : 'Anlegen');
     };
-    isbnFeld(el, (nummer, info) => {
+    // Ein Feld für beides, damit der Dialog für ein gewöhnliches Buch nicht länger wird.
+    let zeigeWahl!: (v: string) => unknown;
+    new Setting(el).setName('Art').addDropdown((d) => {
+      zeigeWahl = (v) => d.setValue(v);
+      d.addOptions({ Buch: 'Gedrucktes Buch', 'E-Book': 'E-Book (in Prozent)', Hörbuch: 'Hörbuch (in Prozent)', Randnummern: 'Dokument mit Randnummern', ...Object.fromEntries(WERKARTEN.filter(([x]) => x)) }).setValue(werkart || format)
+        .onChange((v) => { werkart = WERKARTEN.find(([x]) => x === v)?.[0] ?? ''; if (!werkart) format = v as k.Format; zeigeArt(); });
+    });
+    const setzeAutor = (autor: string) => { setzer.autor?.(nachSuche(w.autor, autor, autorGesucht, '')); autorGesucht = autor; };
+    const isbnZeile = isbnFeld(el, (nummer, info) => {
       fund = { nummer, cover: info.cover };
+      if (werkart) { quelle.setze(alsBand(info), BANDFELDER); merker.sichere(); return; }
       pruefeVorhanden();
       setzer.titel?.(info.titel);
-      setzer.autor?.(info.autor);
+      setzeAutor(info.autor);
       setzer.seiten?.(info.seiten ? String(info.seiten) : '');
       quelle.setze(info);
       merker.sichere();
       if (!info.seiten) new Notice('Gefunden, aber ohne Seitenzahl. Bitte selbst eintragen.');
     }, fund?.nummer);
+    const doiZeile = doiFeld(el, (_, info) => {
+      ({ werkart } = info);
+      zeigeWahl(werkart || format);
+      setzer.titel?.(info.titel);
+      setzeAutor(info.autor);
+      quelle.setze(info);
+      fund = info.isbn && werkart !== 'Aufsatz' ? { nummer: info.isbn, cover: isbn.cover(info.isbn) } : null;
+      zeigeArt();
+      merker.sichere();
+      new Notice(`Gefunden: ${info.titel}`);
+    }, alt?.doi);
     const schonDa = el.createDiv({ cls: 'lf-hinweis', attr: { role: 'status' } });
     let anlegen!: { setButtonText(text: string): unknown };
-    let format: k.Format = alt?.format ?? 'Buch', seitenFeld: HTMLElement | null = null;
-    const einheit = () => k.einheitVon(format);
+    let seitenFeld: HTMLElement | null = null;
+    const einheit = () => (werkart ? '' : k.einheitVon(format));
     const feld = (name: string, art: 'titel' | 'autor') => new Setting(el).setName(name).addText((t) => {
       if (art === 'autor') t.setPlaceholder(AUTOR);
       t.setValue(w[art]).onChange((v) => { w[art] = v; neuRechnen(); });
@@ -1568,37 +1637,51 @@ class NeuesBuch extends Modal {
     });
     feld('Titel', 'titel');
     feld('Autor', 'autor');
-    new Setting(el).setName('Format').addDropdown((d) => d.addOptions({ Buch: 'Gedrucktes Buch', 'E-Book': 'E-Book (in Prozent)', Hörbuch: 'Hörbuch (in Prozent)', Randnummern: 'Dokument mit Randnummern' }).setValue(format)
-      .onChange((v) => { format = v as k.Format; zeigeSeitenfeld(); neuRechnen(); }));
     seitenFeld = el.createDiv();
     const seitenZeile = new Setting(seitenFeld);
     const seitenName = (name: string) => { seitenZeile.setName(name); };
-    const zeigeSeitenfeld = () => { seitenFeld!.hidden = einheit() === '%'; seitenName(einheit() ? 'Letzte Nummer' : 'Seiten'); };
     seitenZeile.addText((t) => {
       t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric';
       t.setValue(w.seiten).onChange((v) => { w.seiten = v; neuRechnen(); });
       setzer.seiten = (v) => { w.seiten = v; t.setValue(v); neuRechnen(); };
     });
-    zeigeSeitenfeld();
     let themen = alt?.themen ?? [];
     begriffe(el, 'Themen', 'Theologie, Biografie', [...this.plugin.themen, ...VORSCHLAEGE], themen, (v) => { themen = v; });
-    const quelle = quellenfelder(el, alt?.quelle ?? { auflage: '', ort: '', verlag: '', jahr: '' });
-    const zeige = inhaltsfeld(this.plugin, el, (v) => { w.gliederung = v; merker.sichere(); }, () => k.neueNotiz(w.gliederung, { seiten: Number(w.seiten) || null, format }), einheit, () => Number(w.seiten) || null, w.gliederung);
+    const quelle = quellenfelder(el, OHNE_ANGABEN, { stand: alt?.quelle, geaendert: () => neuRechnen() });
+    const spanne = () => (werkart ? liesSpanne(quelle.werte().seitenspanne) : null);
+    // Einen Aufsatz liest man meist am Stück, die Abschnitte erscheinen erst auf Wunsch.
+    let abschnitte = false;
+    const oeffnen = knopf(el, 'Abschnitte eintragen', () => { abschnitte = true; zeigeArt(); });
+    const kapitel = el.createDiv();
+    const letzte = () => (werkart ? Math.max(0, spanne()?.bis ?? 0) : Number(w.seiten)) || null;
+    const zeige = inhaltsfeld(this.plugin, kapitel, (v) => { w.gliederung = v; merker.sichere(); }, () => k.neueNotiz(w.gliederung, { seiten: letzte(), format: werkart ? 'Buch' : format }, spanne()), einheit, letzte, w.gliederung);
     neuRechnen = zeige;
+    const zeigeArt = () => {
+      isbnZeile.zeige(werkart !== 'Aufsatz');
+      doiZeile.zeige(!!werkart);
+      seitenFeld!.hidden = !!werkart || einheit() === '%';
+      seitenName(einheit() ? 'Letzte Nummer' : 'Seiten');
+      kapitel.hidden = !!werkart && !abschnitte && !w.gliederung.trim();
+      oeffnen.hidden = !kapitel.hidden;
+      quelle.zeige(werkart);
+      pruefeVorhanden();
+      neuRechnen();
+    };
     new Setting(el.createDiv({ cls: 'lf-fuss' })).addButton((b) => (anlegen = b).setButtonText('Anlegen').setCta().onClick(async () => {
       if (laeuft) return;
       const name = dateiname(w.titel);
       if (!name) return void new Notice('Bitte einen Titel angeben.');
-      const seiten = einheit() === '%' ? null : k.liesInhalt(w.gliederung, einheit()).ende ?? (w.seiten.trim() ? Number(w.seiten) : null);
+      const seiten = einheit() === '%' || werkart ? null : k.liesInhalt(w.gliederung, einheit()).ende ?? (w.seiten.trim() ? Number(w.seiten) : null);
       if (seiten !== null && !(Number.isInteger(seiten) && seiten >= 1 && seiten <= 9999)) return void new Notice('Die Seitenzahl passt nicht.');
       laeuft = true;
       b.setButtonText('Legt an …');
       try {
         const pfad = await this.plugin.imOrdner(this.plugin.daten.buchordner, `${name}.md`);
         if (this.app.vault.getAbstractFileByPath(pfad)) throw new Error(`Es gibt schon eine Notiz „${name}“. Bitte den Titel ändern.`);
-        const titelbild = fund ? await this.plugin.holeBild(fund.nummer, fund.cover, pfad) : undefined;
-        const datei = await this.app.vault.create(pfad, k.neueNotiz(w.gliederung, { titel: titelfeld(w.titel), autor: w.autor.trim(), isbn: fund?.nummer, seiten, titelbild, themen, format, ...quelle.werte() }));
-        if (fund && !titelbild) new Notice('Kein Titelbild gefunden. Du kannst in der Notiz unter „titelbild“ ein eigenes Bild eintragen.');
+        const titelbild = fund && werkart !== 'Aufsatz' ? await this.plugin.holeBild(fund.nummer, fund.cover, pfad) : undefined;
+        const datei = await this.app.vault.create(pfad, k.neueNotiz(kapitel.hidden ? '' : w.gliederung, { titel: titelfeld(w.titel), autor: w.autor.trim(), isbn: werkart === 'Aufsatz' ? '' : fund?.nummer, seiten, titelbild, themen,
+          format: werkart ? 'Buch' : format, werkart, doi: doi.liesDoi(doiZeile.wert()) ?? doiZeile.wert().trim(), ...quelle.werte() }, spanne()));
+        if (fund && !werkart && !titelbild) new Notice('Kein Titelbild gefunden. Du kannst in der Notiz unter „titelbild“ ein eigenes Bild eintragen.');
         Object.assign(this.plugin, { lesen: false, reiter: 'kapitel' });
         this.plugin.daten.buch = datei.path;
         // Wer bewusst ein zweites anlegt, soll nicht danach gefragt werden.
@@ -1611,10 +1694,10 @@ class NeuesBuch extends Modal {
       } catch (e) { meldung(e); b.setButtonText(vorhanden.length ? 'Trotzdem anlegen' : 'Anlegen'); } finally { laeuft = false; }
     }));
     const merker = entwurf<Buchentwurf>(this.app, el, ENTWURF_BUCH, () => {
-      const x = { w, fund, format, themen, quelle: quelle.werte() };
-      return fund || themen.length || [...Object.values(w), ...Object.values(x.quelle)].some((v) => v.trim()) ? x : null;
+      const x = { w, fund, format, themen, quelle: quelle.stand(), werkart, doi: doiZeile.wert(), autorGesucht };
+      return fund || themen.length || [x.doi, ...Object.values(w), ...Object.values(x.quelle.w)].some((v) => v.trim()) ? x : null;
     });
-    if (alt) { pruefeVorhanden(); zeige(); }
+    zeigeArt();
   }
   override onClose() { this.contentEl.empty(); }
 }
@@ -1636,6 +1719,8 @@ class Bearbeiten extends Modal {
     const { g, plugin } = this;
     this.titleEl.setText('Buch bearbeiten');
     const el = this.contentEl;
+    el.addClass('lf-dialog');
+    let { werkart } = g.quelle;
     const w = { titel: g.titel, autor: g.autor, seiten: g.buch.gesamt ? String(g.buch.gesamt) : '' };
     let fund: { nummer: string; cover: string[] } | null = null;
     let laeuft = false;
@@ -1646,15 +1731,16 @@ class Bearbeiten extends Modal {
       if (art === 'autor') t.setPlaceholder(AUTOR);
       t.setValue(w[art]).onChange((v) => { w[art] = v; });
       setzer[art] = (v) => { w[art] = v; t.setValue(v); };
-    });
+    }).settingEl;
     feld('Titel', 'titel');
     feld('Autor', 'autor');
     const { einheit } = g.buch;
-    if (einheit !== '%') feld(einheit ? 'Letzte Nummer' : 'Seiten', 'seiten');
+    const seitenZeile = einheit === '%' ? null : feld(einheit ? 'Letzte Nummer' : 'Seiten', 'seiten');
     let themen = g.themen;
     begriffe(el, 'Themen', 'Theologie, Biografie', [...plugin.themen, ...VORSCHLAEGE], g.themen, (v) => { themen = v; });
-    isbnFeld(el, (nummer, info) => {
+    const isbnZeile = isbnFeld(el, (nummer, info) => {
       fund = { nummer, cover: info.cover };
+      if (werkart) { quelle.setze(alsBand(info), BANDFELDER); return; }
       const seiten = info.seiten ? String(info.seiten) : '';
       setzer.autor?.(nachSuche(w.autor, info.autor, gesucht.autor, g.autor));
       quelle.setze(info);
@@ -1662,7 +1748,27 @@ class Bearbeiten extends Modal {
       gesucht = { autor: info.autor, seiten };
       new Notice(`Gefunden: ${info.titel}. Mit „Speichern“ übernimmst du ${einheit ? 'Autor, Verlagsangaben und Titelbild' : 'Autor, Seitenzahl, Verlagsangaben und Titelbild'}.`);
     }, g.isbn);
-    const quelle = quellenfelder(el, g.quelle);
+    let zeigeWahl!: (v: string) => unknown, doiZeile!: ReturnType<typeof doiFeld>;
+    const quelle = quellenfelder(el, g.quelle, { oben: (box) => {
+      new Setting(box).setName('Art').addDropdown((d) => { zeigeWahl = (v) => d.setValue(v); d.addOptions(Object.fromEntries(WERKARTEN)).setValue(werkart).onChange((v) => { werkart = v as Werkart; zeigeArt(); }); });
+      doiZeile = doiFeld(box, (_, info) => {
+        ({ werkart } = info);
+        zeigeWahl(werkart);
+        setzer.autor?.(nachSuche(w.autor, info.autor, gesucht.autor, g.autor));
+        quelle.setze(info);
+        gesucht = { ...gesucht, autor: info.autor };
+        zeigeArt();
+        new Notice(`Gefunden: ${info.titel}. Mit „Speichern“ übernimmst du die Angaben.`);
+      }, g.quelle.doi);
+    } });
+    const zeigeArt = () => {
+      isbnZeile.zeige(werkart !== 'Aufsatz');
+      doiZeile.zeige(!!werkart);
+      // Randnummern und Prozent zählt auch ein Aufsatz nach seiner letzten Nummer.
+      if (seitenZeile) seitenZeile.hidden = !!werkart && !einheit;
+      quelle.zeige(werkart);
+    };
+    zeigeArt();
 
     el.createEl('h3', { text: 'Kapitel' });
     el.createEl('p', { cls: 'lf-leise', text: 'Titel und Anfangsseite. Umbenannte Kapitel behalten ihre Lesezeit.' });
@@ -1703,7 +1809,7 @@ class Bearbeiten extends Modal {
       }
       zeile({ id: a.id, titel: a.titel, von: a.seiten ? k.zahlText(a.seiten.von) : '', weg: false });
     }
-    const inhalt = () => JSON.stringify([w, themen, quelle.werte(), [...teile], fund, kapitel.filter((z) => z.id || z.titel || z.von)]);
+    const inhalt = () => JSON.stringify([w, themen, werkart, doiZeile.wert(), quelle.stand().w, [...teile], fund, kapitel.filter((z) => z.id || z.titel || z.von)]);
     const vorher = inhalt();
     this.geaendert = () => inhalt() !== vorher;
     const unten = new Setting(el.createDiv({ cls: 'lf-fuss' }));
@@ -1723,6 +1829,8 @@ class Bearbeiten extends Modal {
       const ordner = g.datei.path.slice(0, g.datei.path.lastIndexOf('/') + 1);
       const pfad = `${ordner}${name}.md`;
       if (pfad !== g.datei.path && this.app.vault.getAbstractFileByPath(pfad)) return void new Notice(`Es gibt schon eine Notiz „${name}“.`);
+      const angaben = quelle.werte();
+      const neueSpanne = werkart && !einheit && (werkart !== g.quelle.werkart || angaben.seitenspanne !== g.quelle.seitenspanne) ? liesSpanne(angaben.seitenspanne) : null;
       laeuft = true;
       try {
         const geaendert = new Map([...teile].filter(([a, b]) => a !== b.trim()).map(([a, b]) => [a, b.trim()]));
@@ -1730,12 +1838,12 @@ class Bearbeiten extends Modal {
         await this.plugin.aendere(g.datei, (t) => {
           const r = k.bearbeiteKapitel(t, edits, geaendert);
           ids = r.ids;
-          return r.text;
+          return neueSpanne ? k.setzeSpanne(r.text, neueSpanne) : r.text;
         });
         const { uhr } = plugin.daten;
         if (uhr?.pfad === g.datei.path && ids.has(uhr.abschnitt)) uhr.abschnitt = ids.get(uhr.abschnitt)!;
         await plugin.sichere();
-        const bild = fund ? await plugin.holeBild(fund.nummer, fund.cover, g.datei.path) : undefined;
+        const bild = fund && werkart !== 'Aufsatz' ? await plugin.holeBild(fund.nummer, fund.cover, g.datei.path) : undefined;
         await this.app.fileManager.processFrontMatter(g.datei, (f) => {
           // Ein eigenes „titel“, das nie gegolten hat, bleibt stehen.
           const titel = titelfeld(w.titel), alt = text(f.titel);
@@ -1746,15 +1854,19 @@ class Bearbeiten extends Modal {
             if (!neu) delete f[art]; else f[art] = Array.isArray(f[art]) ? neu.split(';').map((x) => x.trim()).filter(Boolean) : neu;
           };
           setze('autor', g.autor, w.autor.trim());
-          if (einheit !== '%' && seiten !== g.buch.gesamt) {
-            if (seiten) f[einheit ? 'nummern' : 'seiten'] = seiten; else delete f[einheit ? 'nummern' : 'seiten'];
+          const letzte = neueSpanne ? (neueSpanne.bis > 0 ? neueSpanne.bis : null) : seiten;
+          if (einheit !== '%' && letzte !== g.buch.gesamt) {
+            if (letzte) f[einheit ? 'nummern' : 'seiten'] = letzte; else delete f[einheit ? 'nummern' : 'seiten'];
           }
           if (themen.join('\n') !== g.themen.join('\n')) { if (themen.length) f.themen = themen; else delete f.themen; }
-          for (const [art, v] of Object.entries(quelle.werte())) setze(art, g.quelle[art as keyof Verlagsangaben] ?? '', v);
-          if (fund) f.isbn = fund.nummer;
+          setze('werkart', g.quelle.werkart, werkart);
+          setze('doi', g.quelle.doi, doi.liesDoi(doiZeile.wert()) ?? doiZeile.wert().trim());
+          // Ein eigenes „herausgeber“ in einem Buch hat der Dialog nie gezeigt, also löscht er es auch nicht.
+          for (const [art, , arten] of VERLAGSFELDER) if (arten.includes(g.quelle.werkart) || arten.includes(werkart)) setze(art, g.quelle[art] ?? '', angaben[art] ?? '');
+          if (fund && werkart !== 'Aufsatz') f.isbn = fund.nummer;
           if (bild) f.titelbild = bild;
         });
-        if (fund && !bild) new Notice('Kein Titelbild gefunden.');
+        if (fund && !werkart && !bild) new Notice('Kein Titelbild gefunden.');
         // Obsidian zieht dabei Links auf das Buch nach.
         if (pfad !== g.datei.path) await this.app.fileManager.renameFile(g.datei, pfad);
         this.geaendert = () => false;
