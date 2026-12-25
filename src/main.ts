@@ -71,6 +71,7 @@ export default class Lesefortschritt extends Plugin {
   /** So viele Lesenotizen zeigt „Notizen“ schon, damit man nach einem Abstecher ins Buch wieder dort landet. */
   notizenGezeigt = NOTIZEN_SCHRITT;
   private ruecknahme: Notice | null = null;
+  private rueckbox: HTMLElement | null = null;
   private fragt = false;
   private frageAb = 0;
   /** Pfade der zuletzt gezeichneten Bücher und Lesenotizen */
@@ -309,16 +310,22 @@ export default class Lesefortschritt extends Plugin {
   async wechsleStatus(datei: TFile, a: k.Abschnitt, neu: k.Status) {
     const gemerkt = await this.buche(datei, k.lokal(new Date()).datum, (t) => k.setzeStatus(t, a.id, neu));
     // Nur wenn der Status inzwischen nicht anders geändert wurde.
-    this.zuruecknehmbar(`${a.titel}: ${k.STATUS[neu]}`, async () => {
+    this.zuruecknehmbar(`${k.STATUS[neu][0]!.toUpperCase()}${k.STATUS[neu].slice(1)}: ${a.titel}`, async () => {
       await this.aendere(datei, (t) => (k.parseBuch(t).abschnitte.find((x) => x.id === a.id)?.status === neu ? k.setzeStatus(t, a.id, a.status) : t));
       if (gemerkt) await this.app.fileManager.processFrontMatter(datei, (f) => { if (f.fertig === gemerkt) delete f.fertig; });
     });
   }
 
+  /** Der Hinweis liegt über den Knöpfen am Rand. Tipps gehen durch ihn hindurch (styles.css), und wer darunter tippt, braucht ihn nicht mehr. */
+  weicheAus(e: MouseEvent) {
+    const r = this.rueckbox?.closest('.notice')?.getBoundingClientRect();
+    if (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) this.ruecknahme?.hide();
+  }
+
   private zuruecknehmbar(was: string, zurueck: () => Promise<unknown>) {
     this.ruecknahme?.hide();
     this.ruecknahme = new Notice(createFragment((f) => {
-      const box = f.createDiv({ cls: 'lf-ruecknahme' });
+      const box = this.rueckbox = f.createDiv({ cls: 'lf-ruecknahme' });
       box.createSpan({ text: was });
       knopf(box, 'Rückgängig', () => void zurueck().catch(meldung));
     }), 7000);
@@ -483,6 +490,7 @@ class Ansicht extends ItemView {
 
   override async onOpen() {
     this.registerInterval(window.setInterval(() => this.tick(), 1000));
+    this.registerDomEvent(this.contentEl, 'click', (e) => this.plugin.weicheAus(e), { capture: true });
     await this.zeichne();
   }
 
@@ -551,7 +559,7 @@ class Ansicht extends ItemView {
     titelbild(box, g.bild, g.titel);
     box.createDiv({ cls: 'lf-held-titel', text: g.titel });
     const titel = g.buch.abschnitte.find((a) => a.id === uhr.abschnitt)?.titel ?? uhr.abschnitt;
-    box.createDiv({ cls: 'lf-leise', text: [titel, uhr.seite ? `ab ${k.ortFest(uhr.seite, g.buch.einheit)}` : ''].filter(Boolean).join(' · ') });
+    box.createDiv({ cls: 'lf-leise', text: [titel, uhr.seite ? `ab\u00a0${k.ortFest(uhr.seite, g.buch.einheit)}` : ''].filter(Boolean).join(' · ') });
     this.uhrText = box.createDiv({ cls: 'lf-uhr-zeit', attr: { role: 'timer' } });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
     const ziel = passendesZiel(this.plugin.planung.ziele, g.themen);

@@ -16,7 +16,7 @@
 .lf-kopf select { flex: 1 1 200px; min-width: 0; }
 .lf [hidden] { display: none; }
 /* Ein Finger braucht 44 Punkte. */
-.is-mobile .lf :is(button:not(.lf-tag), select) { min-height: 44px; }
+.is-mobile :where(.lf) :is(button, select):where(:not(.lf-tag)) { min-height: 44px; }
 /* Platz für die schwebende Leiste, die Obsidian am Handy über den Inhalt legt. */
 .is-phone .lf { padding-bottom: calc(var(--navbar-height, 64px) + var(--navbar-bottom-offset, 12px) + 24px); }
 .lf .lf-uhr { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 48px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--interactive-accent); border-radius: 14px; background: none; box-shadow: none; text-align: left; white-space: normal; }
@@ -42,6 +42,7 @@
 
 .lf-held { display: flex; gap: 14px; padding: 14px; margin-bottom: 10px; border-radius: 18px; background: var(--background-secondary); }
 .lf-held .lf-bild { flex: none; align-self: flex-start; width: 92px; font-size: var(--font-ui-smaller); }
+@container (max-width: 330px) { .lf-held .lf-bild { width: 68px; } }
 .lf-held-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .lf-held-titel { font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: break-word; hyphens: auto; }
 .lf-held .lf-held-titel span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
@@ -51,7 +52,7 @@
 .lf-stand .lf-leise { flex: none; font-variant-numeric: tabular-nums; }
 .lf button.lf-held-titel { width: 100%; height: auto; min-height: 44px; margin-block: -10px; padding: 10px 0; background: none; box-shadow: none; border: 0; text-align: left; justify-content: flex-start; white-space: normal; }
 .lf-held .lf-balken { height: 6px; }
-.lf-held-knoepfe { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; padding-top: 4px; }
+.lf-held-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
 .lf .lf-held-knoepfe .lf-bildknopf { flex: 1 1 auto; max-width: 320px; padding-inline: 10px; border-radius: 22px; white-space: nowrap; }
 
 .lf-block { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 1px; margin-bottom: 14px; border-radius: 14px; overflow: hidden; background: var(--background-modifier-border); }
@@ -83,8 +84,11 @@
 .lf-vier, .lf-zwei { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; margin-top: 20px; }
 .lf .lf-vier button { flex-direction: column; gap: 6px; min-height: 72px; padding: 4px 2px; border: 0; border-radius: 16px; background: var(--background-secondary); box-shadow: none; font-size: var(--font-ui-smaller); }
 .lf .lf-zwei button { border-radius: 22px; }
+/* Tipps gehen durch den Hinweis hindurch auf den Knopf darunter. */
+.notice:has(.lf-ruecknahme) { pointer-events: none; }
 .lf-ruecknahme { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.lf-ruecknahme button { flex: none; min-height: 44px; }
+.lf-ruecknahme span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lf-ruecknahme button { pointer-events: auto; flex: none; min-height: 44px; }
 .lf-weiter-titel { font-weight: 600; }
 .lf-verteilung { margin: 8px 0; }
 .lf-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-bottom: 12px; }

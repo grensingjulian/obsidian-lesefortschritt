@@ -38,7 +38,7 @@ export const setIcon = (e, n) => {
   if (!SYMBOLE[n]) throw new Error(`Symbol „${n}“ fehlt in der Attrappe`);
   e.replaceChildren(createElement(SYMBOLE[n], { class: `svg-icon lucide-${n}` }));
 };
-export class ItemView { constructor(l) { this.leaf = l; this.app = window.app; this.contentEl = l.el; } registerInterval() {} }
+export class ItemView { constructor(l) { this.leaf = l; this.app = window.app; this.contentEl = l.el; } registerInterval() {} registerDomEvent(e, n, f, o) { e.addEventListener(n, f, o); } }
 export class Plugin {
   constructor(app) { this.app = app; }
   async loadData() { return JSON.parse(localStorage.getItem('d') ?? 'null'); }

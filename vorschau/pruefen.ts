@@ -131,7 +131,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   const hinweis = (text: string) => s.waitForFunction((x: string) => (window as any).hinweise.at(-1)?.includes(x), text);
   await s.getByLabel(/^3\.2 Sünde: offen/).click();
   await s.getByLabel(/^3\.2 Sünde: angefangen/).waitFor();
-  await hinweis('3.2 Sünde: angefangen');
+  await hinweis('Angefangen: 3.2 Sünde');
   await s.getByText('Rückgängig').click();
   await s.getByLabel(/^3\.2 Sünde: offen/).click();
   await s.getByLabel(/^3\.2 Sünde: angefangen/).waitFor();
@@ -583,9 +583,13 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByLabel('4.2 Zwei-Naturen-Lehre nicht mehr wiederholen').click();
   await s.getByLabel('4.2 Zwei-Naturen-Lehre nicht mehr wiederholen').waitFor({ state: 'detached' });
   assert.match(await notiz(), /\[x\] 4\.2/);
-  await s.locator('.notice > .lf-ruecknahme > span').click(); // verdeckt sonst „Meine Bücher“
+  // Der Hinweis liegt über der Leiste: Ein Tipp geht hindurch und räumt ihn weg
+  await s.locator('.notice').waitFor();
+  const tab = (await s.locator('.lf-reiter').getByText('Notizen').boundingBox())!, darueber = (await s.locator('.notice').boundingBox())!;
+  assert.ok(tab.y < darueber.y + darueber.height, 'sonst prüft das hier nichts');
   // Alle Notizen
   await zuBereich('Notizen');
+  await s.locator('.notice').waitFor({ state: 'detached', timeout: 1000 });
   await s.getByText('4 Notizen').waitFor();
   await s.getByLabel('Notizen durchsuchen').pressSequentially('wahrer dogmatik');
   await s.getByText('1 Notiz', { exact: true }).waitFor();
@@ -871,7 +875,6 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Noch einmal lesen').click();
   await s.getByText('Von vorne beginnen').click();
   await s.getByText('2. Durchgang · Eins').waitFor();
-  await s.locator('.notice > .lf-ruecknahme > span').click(); // verdeckt sonst die nächsten Knöpfe
   assert.match(await drei(), /^---\nlesebuch: true\nseiten: 90\n---\n- \[ \] Eins[\s\S]*\| Drei\n\nDurchgang 1, fertig am 2026-12-24 \| ★★★★☆\n\n### Durchgang 2, begonnen am 2026-12-24\n$/);
   await reiter('Buch');
   await s.getByText('1. Durchgang: fertig am 24.12.2026').waitFor();
