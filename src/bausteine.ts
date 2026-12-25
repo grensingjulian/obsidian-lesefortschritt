@@ -5,6 +5,7 @@ import { dauer, liesThemen } from './kern.ts';
 export const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
 export const linkziel = (v: unknown) => text(v).replace(/^!?\[\[|(\|.*)?\]\]$/g, '');
 export const meldung = (e: unknown) => new Notice(e instanceof Error ? e.message : String(e), 8000);
+export const kopiere = (text: string, hinweis = 'Kopiert.') => void navigator.clipboard.writeText(text).then(() => new Notice(hinweis)).catch(meldung);
 export const prozent = (n: number) => `${Math.round(n * 100)} %`;
 export const komma = (n: number) => n.toLocaleString('de-AT', { maximumFractionDigits: 1 });
 

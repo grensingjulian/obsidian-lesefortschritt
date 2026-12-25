@@ -135,7 +135,7 @@
 .lf button.lf-notiz { display: block; width: 100%; height: auto; padding: 8px 0; background: none; box-shadow: none; border: 0; border-bottom: 1px solid var(--background-modifier-border); border-radius: 0; text-align: left; white-space: normal; cursor: pointer; }
 .lf button.lf-notiz:last-of-type { margin-bottom: 0; }
 .lf-notiz-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; }
-.lf-notiz + button:not(.lf-notiz) { margin-top: 12px; }
+.lf-notizreihe + button, .lf-notiz + button:not(.lf-notiz):not(.lf-symbol) { margin-top: 12px; }
 .lf-arten { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .lf-arten button { flex: 1 1 90px; padding: 6px 2px; min-height: 40px; }
 .lf-arten button[aria-pressed="true"] { background: var(--interactive-accent); color: var(--text-on-accent); }
@@ -230,3 +230,16 @@ button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: 
 .lf button.lf-tag[aria-expanded="true"] { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .lf-kalendertag { grid-column: 1 / -1; padding: 0 4px 10px; scroll-margin-block: 12px 96px; }
 .lf-kalendertag .lf-teil { margin-top: 8px; }
+
+/* Lesenotiz mit Kopierknopf */
+.lf-notizreihe { display: flex; align-items: center; border-bottom: 1px solid var(--background-modifier-border); }
+.lf .lf-notizreihe button.lf-notiz { flex: 1; min-width: 0; border: 0; }
+.lf .lf-notizreihe button.lf-symbol { width: 44px; height: 44px; margin: 0; }
+
+/* Zitate auswählen */
+.lf-weitergeben [hidden] { display: none; }
+.lf-haken-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.lf-zitatwahl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.lf-zitatwahl select { flex: 1 1 140px; }
+.lf-zitatwahl label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.lf-zitatwahl input { margin: 0; }

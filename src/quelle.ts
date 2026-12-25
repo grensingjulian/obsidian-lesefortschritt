@@ -18,6 +18,9 @@ export function personen(autor: string): string[] {
   return mehrere ? teile : teile.length ? [teile.join(', ')] : [];
 }
 
+/** „Muster, Eva“ und „Eva Muster“ → „Muster“ */
+export const nachname = (name: string) => (name.includes(',') ? name.split(',')[0]! : name.split(/\s+/).at(-1)!);
+
 const ascii = (s: string) => s.replace(/[äÄ]/g, 'ae').replace(/[öÖ]/g, 'oe').replace(/[üÜ]/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toLowerCase();
 const maskiert = (s: string) => s.replace(/[\\{}]/g, '').replace(/[&%$#_]/g, '\\$&');
 
@@ -25,8 +28,7 @@ export function bibtex(quellen: Quelle[]): string {
   const vergeben = new Map<string, number>();
   return quellen.map((q) => {
     const namen = personen(q.autor);
-    const nachname = !namen[0] ? '' : namen[0].includes(',') ? namen[0].split(',')[0]! : namen[0].split(/\s+/).at(-1)!;
-    const basis = ascii(nachname || q.titel.split(/\s+/)[0]!) + (/\d{4}/.exec(q.jahr)?.[0] ?? '') || 'buch';
+    const basis = ascii((namen[0] ? nachname(namen[0]) : '') || q.titel.split(/\s+/)[0]!) + (/\d{4}/.exec(q.jahr)?.[0] ?? '') || 'buch';
     const n = vergeben.get(basis) ?? 0;
     vergeben.set(basis, n + 1);
     // „11. Aufl.“ → 11, aber „3., durchgesehene Auflage“ bleibt Text.

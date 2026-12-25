@@ -8,8 +8,9 @@ import * as r from './rueckblick.ts';
 import { gleichesZiel, setzeTermin, setzeZiel } from './leseplan.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './main.ts';
-import { Weitergeben } from './weitergeben.ts';
-import { abschnittKarte, auswahl, balken, kacheln, knopf, loeschknopf, meldung, prozent, rang, saeulen, symbol } from './bausteine.ts';
+import { istZitat, Weitergeben, zitatstelle } from './weitergeben.ts';
+import { mitFundstelle } from './zitate.ts';
+import { abschnittKarte, auswahl, balken, kacheln, knopf, kopiere, loeschknopf, meldung, prozent, rang, saeulen, symbol } from './bausteine.ts';
 
 const datumLang = (d: string) => `${k.datumKurz(d)}${d.slice(0, 4)}`;
 
@@ -281,6 +282,14 @@ export function zeigeBilder(el: HTMLElement, plugin: Lesefortschritt, notiz: TFi
   }
 }
 
+/** Knopf für eine Lesenotiz. Bei Zitaten steht daneben „kopieren“. */
+export function notizzeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, e: n.Eintrag) {
+  const reihe = el.createDiv({ cls: 'lf-notizreihe' });
+  const z = reihe.createEl('button', { cls: 'lf-notiz' });
+  if (istZitat(e)) symbol(reihe, 'copy', 'Zitat mit Fundstelle kopieren', () => kopiere(mitFundstelle(zitatstelle(g, e), plugin.daten.fundstelle), 'Zitat mit Fundstelle kopiert.'));
+  return z;
+}
+
 const SCHRITT = 30;
 export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const mitName = buecher.map((g) => ({ g, name: g.datei.basename, notizen: g.notizen }));
@@ -310,7 +319,7 @@ export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
     const treffer = n.findeNotizen(mitName, filter);
     stand.setText(!alle.length ? 'Noch keine Lesenotizen. Du schreibst sie in einem Buch mit „Neue Notiz“.' : treffer.length === 1 ? '1 Notiz' : `${treffer.length} Notizen`);
     for (const { b, e } of treffer.slice(0, anzahl)) {
-      const z = liste.createEl('button', { cls: 'lf-notiz' });
+      const z = notizzeile(liste, plugin, b.g, e);
       z.createDiv({ cls: 'lf-leise', text: [b.name, e.seite ? k.ort(e.seite, b.g.buch.einheit) : '', e.offen ? 'offene Frage' : e.art].filter(Boolean).join(' · ') });
       if (e.voll) z.createDiv({ cls: 'lf-notiz-text lf-notiz-lang', text: e.voll });
       zeigeBilder(z, plugin, b.g.notiz!, e.bilder);

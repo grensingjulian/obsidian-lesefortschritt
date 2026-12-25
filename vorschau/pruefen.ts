@@ -290,9 +290,9 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.screenshot({ path: `vorschau/weitergeben-${thema}.png` });
   await s.getByText('Karten speichern').click();
   await hinweis('Gespeichert: Lesenotizen/Gescannt – Karteikarten 2026-12-24.txt');
-  await s.getByText('Als Notiz speichern').click();
+  await s.getByText('Als Notiz speichern', { exact: true }).click();
   await hinweis('Zusammenfassung 2026-12-24.md');
-  await s.getByText('Als Notiz speichern').click();
+  await s.getByText('Als Notiz speichern', { exact: true }).click();
   await hinweis('Zusammenfassung 2026-12-24 2.md');
   assert.match(await s.evaluate(() => (window as any).texte['Lesenotizen/Gescannt – Zusammenfassung 2026-12-24.md']), /^# Gescannt\n[\s\S]*!\[\[Gescannt/);
   await s.getByText('BibTeX kopieren').click();
@@ -587,7 +587,22 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.screenshot({ path: `vorschau/notizen-${thema}.png` });
   await s.getByText('Weitergeben', { exact: true }).click();
   assert.match(await s.getByLabel('Zusammenfassung').inputValue(), /^# Beispiel-Dogmatik[\s\S]*> Wahrer Gott und wahrer Mensch\. \(S\. 357\)\n$/);
+  // Das gefilterte Zitat ist schon angehakt, kurze Angabe mit Literatur
+  await s.getByLabel('Fundstelle', { exact: true }).selectOption('kurz');
+  await s.getByText('So steht es da: (Beispiel-Dogmatik, S. 357)').waitFor();
+  await s.getByText('Literatur darunter').click();
+  await s.getByText('Zitat kopieren', { exact: true }).click();
+  await s.waitForFunction(() => /^„Wahrer Gott und wahrer Mensch\.“ \(Beispiel-Dogmatik, S\. 357\)\n\nLiteratur\n\nBeispiel-Dogmatik/.test((window as any).kopiert));
+  await s.screenshot({ path: `vorschau/zitate-${thema}.png` });
+  await s.getByText('Literatur darunter').click();
+  await s.getByLabel('Fundstelle', { exact: true }).selectOption('voll');
+  await s.locator('.lf-haken input').first().uncheck();
+  assert.equal(await s.getByText('Zitate kopieren', { exact: true }).isDisabled(), true);
   await zu();
+  // Ein einzelnes Zitat gleich aus der Liste
+  await s.getByLabel('Zitat mit Fundstelle kopieren').click();
+  await hinweis('Zitat mit Fundstelle kopiert');
+  assert.match(await s.evaluate(() => (window as any).kopiert), /^„Wahrer Gott und wahrer Mensch\.“ \([^\n]*S\. 357\)$/);
   // Verlagsangaben nachtragen, dann alle Quellen aus dem Katalog
   await zuBuch('Beispiel-Dogmatik');
   await reiter('Buch');
@@ -598,32 +613,38 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Speichern', { exact: true }).click();
   await s.waitForFunction(() => (window as any).texte['Beispiel-Dogmatik.md'].includes('verlag: "Mohr Siebeck"'));
   await zuBereich('Bücher');
-  await s.getByText('Quellen und Lesezeiten').click();
+  await s.getByText('Zitate, Quellen, Lesezeiten').click();
   await s.getByText('CSV speichern').click();
   await hinweis('Meine Bücher – Lesezeiten 2026-12-24.csv');
   assert.match(await s.evaluate(() => (window as any).texte['Lesenotizen/Meine Bücher – Lesezeiten 2026-12-24.csv']), /;Beispiel-Dogmatik;[^\n]*;613;650;Seite\r\n/);
   // Nur die angehakten Bücher; ohne Auswahl ist nichts zu kopieren
   const dialog = s.locator('.modal');
-  const angehakt = () => dialog.locator('input:checked').count();
+  const buchwahl = dialog.getByRole('group', { name: 'Bücher für die Quellenangaben' });
+  const angehakt = () => buchwahl.locator('input:checked').count();
   const kopiert = () => s.evaluate(() => (window as any).kopiert);
   assert.equal(await angehakt(), 0);
   assert.equal(await s.getByText('Angaben kopieren', { exact: true }).isDisabled(), true);
   assert.equal(await s.getByText('BibTeX teilen').isDisabled(), true);
-  await dialog.locator('label', { hasText: 'Beispiel-Dogmatik' }).click();
+  assert.equal(await dialog.getByText('Zitate mit Fundstelle').isVisible(), false);
+  await buchwahl.locator('label', { hasText: 'Beispiel-Dogmatik' }).click();
+  // Zum angehakten Buch erscheinen seine Zitate
+  await dialog.getByRole('group', { name: 'Zitate', exact: true }).locator('label', { hasText: 'Wahrer Gott und wahrer Mensch.' }).click();
+  await s.getByText('Zitat kopieren', { exact: true }).click();
+  await s.waitForFunction(() => /^„Wahrer Gott und wahrer Mensch\.“ \(Beispiel-Dogmatik, S\. 357\)$|^„Wahrer Gott und wahrer Mensch\.“ \(.*Mohr Siebeck.*, S\. 357\)$/.test((window as any).kopiert));
   await s.getByText('Angabe kopieren', { exact: true }).click();
   await s.waitForFunction(() => /^[^\n]*Mohr Siebeck[^\n]*$/.test((window as any).kopiert));
   await s.getByText('BibTeX kopieren').click();
   await s.waitForFunction(() => (window as any).kopiert.startsWith('@book'));
   assert.equal((await kopiert()).match(/@book/g).length, 1);
-  await dialog.locator('label', { hasText: 'Gescannt' }).click();
+  await buchwahl.locator('label', { hasText: 'Gescannt' }).click();
   await s.getByText('2 Angaben kopieren').click();
   await s.waitForFunction(() => (window as any).kopiert.split('\n').length === 2);
   if (thema === 'light') await s.screenshot({ path: 'vorschau/literatur.png' });
-  await dialog.getByText('Alle', { exact: true }).click();
-  assert.equal(await angehakt(), await dialog.locator('input').count());
-  await dialog.getByText('Keine', { exact: true }).click();
+  await buchwahl.getByText('Alle', { exact: true }).click();
+  assert.equal(await angehakt(), await buchwahl.locator('input').count());
+  await buchwahl.getByText('Keine', { exact: true }).click();
   assert.equal(await angehakt(), 0);
-  await dialog.getByText('Alle', { exact: true }).click();
+  await buchwahl.getByText('Alle', { exact: true }).click();
   await s.getByText('BibTeX kopieren').click();
   await s.waitForFunction(() => /@book[\s\S]*@book[\s\S]*@book/.test((window as any).kopiert));
   assert.match(await kopiert(), /publisher = \{Mohr Siebeck\}/);

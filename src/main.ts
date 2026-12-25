@@ -4,9 +4,10 @@ import * as isbn from './isbn.ts';
 import * as scan from './scan.ts';
 import * as n from './notizen.ts';
 import { abschnittKarte, ablesung, auswahl, balken, begriffe, bildknopf, kacheln, knopf, komma, linkziel, loeschknopf, meldung, merkeFokus, prozent, rang, reiter, saeulen, symbol, text, titelbild } from './bausteine.ts';
-import { jahresAnsicht, kalender, planAnsicht, notizAnsicht, startzeilen, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
+import { jahresAnsicht, kalender, planAnsicht, notizAnsicht, notizzeile, startzeilen, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
 import { passendesZiel, zielstand, type Ziel } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
+import type { Fundstelle } from './zitate.ts';
 import { FotoLesen } from './foto.ts';
 import { NotizSchreiben } from './notizdialog.ts';
 import { VERLAGSFELDER, type Quelle, type Verlagsangaben } from './quelle.ts';
@@ -25,6 +26,8 @@ const REITER: [string, string, string][] = [[ALLE, 'Bücher', 'library'], [PLANE
 type Buchreiter = 'kapitel' | 'notizen' | 'verlauf' | 'buch';
 export interface Uhr extends k.Lauf { pfad: string; abschnitt: string; seite: number | null }
 export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe; thema: string; stand: '' | k.Stand; lehrstueck: string; zitat: boolean;
+  /** Form der Fundstelle beim Kopieren von Zitaten, `literatur` hängt die Bücher an */
+  fundstelle: Fundstelle; literatur: boolean;
   /** Pfade von Büchern, die trotz Ähnlichkeit verschieden sind */
   verschieden: [string, string][];
   /** Nur noch zum Übernehmen aus Versionen vor 0.11, sonst leer. Steht jetzt in der Notiz „Leseplan“. */
@@ -36,7 +39,7 @@ export interface Geladen { datei: TFile; buch: k.Buch; werte: k.Wert[]; autor: s
 const SCHLUESSEL = 'lesefortschritt-claude-schluessel';
 
 export default class Lesefortschritt extends Plugin {
-  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null, tiefe: 'alles', thema: '', stand: '', lehrstueck: '', zitat: true, verschieden: [], pruefungen: [], ziele: [] };
+  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null, tiefe: 'alles', thema: '', stand: '', lehrstueck: '', zitat: true, fundstelle: 'voll', literatur: false, verschieden: [], pruefungen: [], ziele: [] };
   /** Termine und Leseziele aus der Notiz „Leseplan“ */
   planung: Planung = { termine: [], ziele: [] };
   private neuerPlan = '';
@@ -721,9 +724,9 @@ class Ansicht extends ItemView {
     for (const [f, text] of felder) anzeige(f, text);
   }
 
-  /** Quellenangaben und Lesezeiten aller gezeigten Bücher. */
+  /** Zitate, Quellenangaben und Lesezeiten aller gezeigten Bücher. */
   private literatur(el: HTMLElement, buecher: Geladen[]) {
-    knopf(el.createDiv({ cls: 'lf-kopf' }), 'Quellen und Lesezeiten', () => new Weitergeben(this.plugin, 'Meine Bücher', buecher.map((g) => ({ g, notizen: [] }))).open());
+    knopf(el.createDiv({ cls: 'lf-kopf' }), 'Zitate, Quellen, Lesezeiten', () => new Weitergeben(this.plugin, 'Meine Bücher', buecher.map((g) => ({ g, notizen: [] }))).open());
   }
 
   private katalog(el: HTMLElement, alle: Geladen[]) {
@@ -944,7 +947,7 @@ class Ansicht extends ItemView {
     const offene = g.notizen.filter((e) => e.offen);
     // Offene Fragen zuerst, danach nach Seite; die ganze Liste steht in der Notiz.
     for (const e of [...offene, ...g.notizen.filter((x) => !x.offen)].slice(0, 30)) {
-      const z = karte.createEl('button', { cls: 'lf-notiz' });
+      const z = notizzeile(karte, this.plugin, g, e);
       z.createDiv({ cls: 'lf-leise', text: [e.seite ? k.ort(e.seite, g.buch.einheit) : 'Ohne Seite', e.offen ? 'offene Frage' : e.art].join(' · ') });
       if (e.text) z.createDiv({ cls: 'lf-notiz-text', text: e.text });
       zeigeBilder(z, this.plugin, notiz, e.bilder);
