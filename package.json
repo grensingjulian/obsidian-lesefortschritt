@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && esbuild src/main.ts --bundle --external:obsidian --format=cjs --target=es2020 --outfile=main.js",
+    "build": "tsc --noEmit && esbuild src/main.ts --bundle --minify --external:obsidian --format=cjs --target=es2020 --outfile=main.js",
     "test": "node --test test/*.test.ts",
     "vorschau": "esbuild vorschau/start.js --bundle --alias:obsidian=./vorschau/obsidian-attrappe.js --outfile=vorschau/bundle.js && node vorschau/pruefen.ts"
   },
@@ -13,5 +13,8 @@
     "esbuild": "^0.28.2",
     "obsidian": "^1.16.0",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
   }
 }

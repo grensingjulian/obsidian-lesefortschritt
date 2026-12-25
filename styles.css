@@ -101,3 +101,4 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-uhr > button { flex: 1; }
 .lf-pausiert { border-style: dashed; }
 .lf-pausiert .lf-uhr-zeit { color: var(--text-muted); }
+.lf-scannen { width: 100%; margin-bottom: 8px; }

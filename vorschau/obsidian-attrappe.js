@@ -53,6 +53,7 @@ const setze = (p, t) => { texte[p] = t; dateien[p] ??= new TFile(p); horcher.for
 window.setze = setze;
 const blaetter = [];
 window.app = {
+  loadLocalStorage: (n) => JSON.parse(localStorage.getItem(`v-${n}`) ?? 'null'), saveLocalStorage: (n, w) => localStorage.setItem(`v-${n}`, JSON.stringify(w)),
   metadataCache: cache,
   fileManager: {
     renameFile: async (d, p) => { const alt = d.path; texte[p] = texte[alt]; dateien[p] = d; delete texte[alt]; delete dateien[alt]; d.path = p; d.basename = new TFile(p).basename; umbenannt.forEach((f) => f(d, alt)); },

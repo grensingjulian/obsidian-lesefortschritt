@@ -157,8 +157,11 @@ export function liesInhalt(text: string): Inhalt {
   const r: Inhalt = { zeilen: [], ende: null, hinweise: [] };
   let letzte = 0;
   for (const roh of text.split(/\r?\n/)) {
-    const z = roh.trim().replace(/^[-*+]\s+(\[.\]\s+)?/, '');
-    if (!z) continue;
+    let z = roh.trim().replace(/^[-*+]\s+(\[.\]\s+)?/, '');
+    if (!z || z.startsWith('```')) continue; // Codeblock aus einer kopierten Antwort
+    // „Die Taufe 190?“: beim Scannen schlecht lesbare Seitenzahl
+    const unsicher = /\s\d{1,4}\?$/.test(z) && !z.startsWith('#');
+    if (unsicher) z = z.slice(0, -1);
     if (z.startsWith('#')) { r.zeilen.push({ teil: true, titel: z.replace(/^#+\s*/, ''), von: null, fest: '' }); continue; }
     const p = SEITEN.exec(z);
     const m = /^(.*\p{L}.*?)[\s.…·_,]+(\d{1,4})$/u.exec(z.replace(/,?\s+S\.\s*(\d+)$/, ' $1'));
@@ -167,6 +170,7 @@ export function liesInhalt(text: string): Inhalt {
     if (/^ende$/i.test(titel) && von) { r.ende = von; continue; }
     if (von === null) r.hinweise.push(`„${titel}“ hat keine Seitenzahl.`);
     else if (von < letzte) r.hinweise.push(`„${titel}“ beginnt vor dem Kapitel darüber (S. ${von}). Stimmt die Zahl?`);
+    else if (unsicher) r.hinweise.push(`„${titel}“: Seite ${von} war schlecht lesbar. Bitte im Buch prüfen.`);
     if (von) letzte = von;
     r.zeilen.push({ teil: false, titel, von, fest: p?.[3] ? `(S. ${p[2]}–${p[3]})` : '' });
   }

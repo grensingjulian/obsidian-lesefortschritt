@@ -1,13 +1,14 @@
 import { ItemView, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, debounce, normalizePath, requestUrl, setIcon, type App, type WorkspaceLeaf } from 'obsidian';
 import * as k from './kern.ts';
 import * as isbn from './isbn.ts';
+import * as scan from './scan.ts';
 import * as n from './notizen.ts';
 
 const ANSICHT = 'lesefortschritt';
 const ALLE = '';
 const STATISTIK = '#statistik'; // kein gültiger Pfad einer Notiz
 interface Uhr extends k.Lauf { pfad: string; abschnitt: string; seite: number | null }
-interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null }
+interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe }
 interface Geladen { datei: TFile; buch: k.Buch; werte: k.Wert[]; autor: string; isbn: string; bild: string | null; notiz: TFile | null; notizen: n.Eintrag[] }
 
 const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
@@ -16,8 +17,11 @@ const meldung = (e: unknown) => new Notice(e instanceof Error ? e.message : Stri
 const prozent = (n: number) => `${Math.round(n * 100)} %`;
 const komma = (n: number) => n.toLocaleString('de-AT', { maximumFractionDigits: 1 });
 
+/** Liegt im Speicher des Geräts statt in data.json, damit der Schlüssel nicht mitsynchronisiert wird. */
+const SCHLUESSEL = 'lesefortschritt-claude-schluessel';
+
 export default class Lesefortschritt extends Plugin {
-  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null };
+  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null, tiefe: 'alles' };
   private fragt = false;
   private frageAb = 0;
   /** Pfade der zuletzt gezeichneten Bücher und Lesenotizen */
@@ -158,6 +162,8 @@ export default class Lesefortschritt extends Plugin {
     await this.sichere();
     this.zeichne();
   }
+
+  schluessel(): string { return text(this.app.loadLocalStorage(SCHLUESSEL)); }
 
   async pause() {
     if (!this.daten.uhr) return;
@@ -626,7 +632,9 @@ function auswahl(el: HTMLElement, name: string, werte: [string, string][], wert:
   s.addEventListener('change', () => neu(s.value));
 }
 function knopf(el: HTMLElement, text: string, tut: () => void, wichtig = false) {
-  el.createEl('button', { text, cls: wichtig ? 'mod-cta' : '' }).addEventListener('click', tut);
+  const b = el.createEl('button', { text, cls: wichtig ? 'mod-cta' : '' });
+  b.addEventListener('click', tut);
+  return b;
 }
 function symbol(el: HTMLElement, bild: string, name: string, tut: () => void) {
   const b = el.createEl('button', { cls: 'lf-symbol', attr: { 'aria-label': name } });
@@ -695,8 +703,9 @@ function isbnFeld(el: HTMLElement, gefunden: (nummer: string, info: isbn.BuchInf
 }
 
 /** Eingabe wie im gedruckten Inhaltsverzeichnis, darunter was daraus wird. */
-function inhaltsfeld(el: HTMLElement, setze: (v: string) => void, ergebnis: () => string) {
+function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v: string) => void, ergebnis: () => string) {
   el.createEl('p', { cls: 'lf-leise', text: 'Kapitel (freiwillig): je Zeile Titel und Anfangsseite, wie im Inhaltsverzeichnis. Hauptkapitel genügen, das Ende wird berechnet. Zeilen mit # fassen Kapitel zu Teilen zusammen. Soll das Register nicht mitzählen, schreib als letzte Zeile „Ende 690“.' });
+  const scannen = el.createEl('button', { cls: 'lf-scannen', text: 'Inhaltsverzeichnis scannen' });
   const feld = el.createEl('textarea', {
     cls: 'lf-gliederung', attr: { rows: '7', 'aria-label': 'Kapitel', placeholder: 'Einleitung 9\nGotteslehre 33\nChristologie 121' },
   });
@@ -718,7 +727,13 @@ function inhaltsfeld(el: HTMLElement, setze: (v: string) => void, ergebnis: () =
       liste.createDiv({ text: `${a.titel}: ${!a.seiten ? 'ohne Seite' : a === letztes && buch.endeOffen ? `ab S. ${a.seiten.von}, Ende unklar (Seitenzahl fehlt)` : k.seitenText(a.seiten)}` });
     }
   };
-  feld.addEventListener('input', () => { setze(feld.value); zeige(); });
+  const neu = () => { setze(feld.value); zeige(); };
+  feld.addEventListener('input', neu);
+  scannen.addEventListener('click', () => new Scannen(plugin.app, plugin, (text) => {
+    // Anhängen, damit lange Verzeichnisse in mehreren Durchgängen gehen.
+    feld.value = [feld.value.trim(), text].filter(Boolean).join('\n');
+    neu();
+  }).open());
   return zeige;
 }
 
@@ -839,7 +854,7 @@ class NeuesBuch extends Modal {
     feld('Titel', 'titel');
     feld('Autor', 'autor');
     feld('Seiten', 'seiten');
-    const zeige = inhaltsfeld(el, (v) => { w.gliederung = v; }, () => k.neueNotiz(w.gliederung, { seiten: Number(w.seiten) || null }));
+    const zeige = inhaltsfeld(this.plugin, el, (v) => { w.gliederung = v; }, () => k.neueNotiz(w.gliederung, { seiten: Number(w.seiten) || null }));
     neuRechnen = zeige;
     new Setting(el).addButton((b) => b.setButtonText('Anlegen').setCta().onClick(async () => {
       if (laeuft) return;
@@ -991,7 +1006,7 @@ class KapitelErgaenzen extends Modal {
     let eingabe = '', roh = '', laeuft = false;
     const el = this.contentEl;
     void this.app.vault.cachedRead(this.g.datei).then((t) => { roh = t; }).catch(meldung);
-    inhaltsfeld(el, (v) => { eingabe = v; }, () => k.ergaenzeKapitel(roh, eingabe));
+    inhaltsfeld(this.plugin, el, (v) => { eingabe = v; }, () => k.ergaenzeKapitel(roh, eingabe));
     new Setting(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(async () => {
       const inhalt = k.liesInhalt(eingabe);
       if (laeuft || (!inhalt.zeilen.length && !inhalt.ende)) return;
@@ -1088,7 +1103,79 @@ class Einstellungen extends PluginSettingTab {
       .addText((t) => t.setValue(plugin.daten[art]).onChange((v) => { plugin.daten[art] = v.trim(); void plugin.sichere(); }));
     ordner('Ordner für Bücher', 'buchordner');
     ordner('Ordner für Lesenotizen', 'notizordner');
+    new Setting(el).setName('Claude-API-Schlüssel')
+      .setDesc('Freiwillig, zum Scannen von Inhaltsverzeichnissen. Erstellen unter platform.claude.com, die Nutzung kostet dort Guthaben. Der Schlüssel bleibt auf diesem Gerät und wird nicht mit dem Vault synchronisiert.')
+      .addText((t) => {
+        t.inputEl.type = 'password';
+        t.inputEl.autocomplete = 'off';
+        t.setPlaceholder('sk-ant-…').setValue(plugin.schluessel()).onChange((v) => plugin.app.saveLocalStorage(SCHLUESSEL, v.trim() || null));
+      });
   }
+}
+
+/** Verkleinert ein Foto und gibt es als JPEG in Base64 zurück. Die Drehung aus den Bilddaten ist dabei schon angewendet. */
+async function alsJpeg(datei: File): Promise<string> {
+  const url = URL.createObjectURL(datei);
+  try {
+    const bild = new Image();
+    bild.src = url;
+    await bild.decode().catch(() => { throw new Error(`„${datei.name}“ lässt sich nicht als Bild öffnen.`); });
+    const { breite, hoehe } = scan.groesse(bild.naturalWidth, bild.naturalHeight);
+    const flaeche = document.createElement('canvas');
+    flaeche.width = breite;
+    flaeche.height = hoehe;
+    flaeche.getContext('2d')!.drawImage(bild, 0, 0, breite, hoehe);
+    return flaeche.toDataURL('image/jpeg', 0.88).split(',')[1]!;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+class Scannen extends Modal {
+  private plugin: Lesefortschritt;
+  private fertig: (text: string) => void;
+  private abbruch = new AbortController();
+  constructor(app: App, plugin: Lesefortschritt, fertig: (text: string) => void) { super(app); this.plugin = plugin; this.fertig = fertig; }
+
+  override onOpen() {
+    const { plugin, contentEl: el } = this;
+    const schluessel = plugin.schluessel();
+    this.titleEl.setText('Inhaltsverzeichnis scannen');
+    new Setting(el).setName('Umfang').addDropdown((d) => d.addOptions({ alles: 'Alle Ebenen', haupt: 'Nur Hauptkapitel' }).setValue(plugin.daten.tiefe)
+      .onChange((v) => { plugin.daten.tiefe = v as scan.Tiefe; void plugin.sichere().catch(meldung); }));
+    if (schluessel) this.direkt(el, schluessel);
+    el.createEl('h4', { text: schluessel ? 'Oder über die Claude-App' : 'Über die Claude-App' });
+    const schritte = el.createEl('ol');
+    for (const text of ['Auftrag kopieren.', 'In der Claude-App einfügen, Fotos des Inhaltsverzeichnisses anhängen und senden.', 'Die Antwort kopieren und hier ins Kapitelfeld einfügen.']) schritte.createEl('li', { text });
+    knopf(el, 'Auftrag kopieren', () => void navigator.clipboard.writeText(scan.auftrag(plugin.daten.tiefe))
+      .then(() => new Notice('Kopiert. Jetzt in der Claude-App einfügen.')).catch(meldung), !schluessel);
+    if (!schluessel) el.createEl('p', { cls: 'lf-leise', text: 'Direkt hier scannen geht mit einem eigenen Claude-API-Schlüssel, einzutragen in den Einstellungen dieses Plugins. Er kostet extra, auch mit Claude-Abo.' });
+  }
+
+  private direkt(el: HTMLElement, schluessel: string) {
+    el.createEl('p', { cls: 'lf-leise', text: 'Fotografiere die Seiten aufrecht, möglichst flach und bei gutem Licht. Die Fotos gehen an Claude (Anthropic) und kosten API-Guthaben.' });
+    const wahl = el.createEl('input', { attr: { type: 'file', accept: 'image/*', multiple: '', 'aria-label': 'Fotos', hidden: '' } });
+    const start = knopf(el, 'Fotos auswählen', () => wahl.click(), true);
+    const stand = el.createEl('p', { cls: 'lf-leise', attr: { role: 'status' } });
+    wahl.addEventListener('change', async () => {
+      const dateien = [...(wahl.files ?? [])];
+      wahl.value = ''; // sonst löst dieselbe Auswahl kein zweites Mal aus
+      if (!dateien.length) return;
+      if (dateien.length > 12) return stand.setText('Bitte höchstens 12 Fotos auf einmal.');
+      start.disabled = true;
+      stand.setText('Liest die Fotos. Das dauert etwa eine Minute, lass Obsidian solange offen.');
+      try {
+        const bilder: string[] = [];
+        for (const d of dateien) bilder.push(await alsJpeg(d)); // nacheinander, das iPhone hat wenig Speicher
+        const text = await scan.scanne(schluessel, bilder, this.plugin.daten.tiefe, this.abbruch.signal, (n) => stand.setText(`Schreibt ab: ${n} Zeilen …`));
+        if (this.abbruch.signal.aborted) return;
+        this.fertig(text);
+        this.close();
+        new Notice('Fertig. Bitte kurz mit dem Buch vergleichen.');
+      } catch (e) {
+        if (!this.abbruch.signal.aborted) stand.setText(scan.fehlertext(e));
+      } finally { start.disabled = false; }
+    });
+  }
+  override onClose() { this.abbruch.abort(); this.contentEl.empty(); }
 }
 
 class LiestDuNoch extends Modal {

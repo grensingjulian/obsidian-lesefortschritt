@@ -1,0 +1,68 @@
+// Fotos eines Inhaltsverzeichnisses abschreiben lassen. Ergebnis ist Text im Format von liesInhalt().
+import Anthropic from '@anthropic-ai/sdk';
+
+export type Tiefe = 'alles' | 'haupt';
+const NICHTS = 'KEIN INHALTSVERZEICHNIS';
+
+/** Derselbe Auftrag für die direkte Anfrage und zum Kopieren in die Claude-App. */
+export function auftrag(tiefe: Tiefe): string {
+  const gliederung = tiefe === 'alles'
+    ? `- Übernimm alle Ebenen, auch Unterpunkte ohne Nummer.
+- Hat ein Hauptkapitel Unterpunkte, schreib es als Überschrift ohne Seitenzahl: „# 2. Gotteslehre“. Beginnt der erste Unterpunkt auf einer späteren Seite als das Hauptkapitel, folgt direkt darunter „Kapitelanfang 55“ mit der Seite des Hauptkapitels.
+- Hauptkapitel ohne Unterpunkte sind normale Zeilen. Zwischenebenen auch.`
+    : `- Übernimm nur die Hauptkapitel, keine Unterpunkte.
+- Fasst das Buch Hauptkapitel zu Teilen zusammen, schreib den Teil als Überschrift ohne Seitenzahl darüber: „# Teil 1“.`;
+  return `Die Fotos zeigen das Inhaltsverzeichnis eines Buchs, vielleicht gewölbt, gedreht oder in falscher Reihenfolge. Schreib es in der Reihenfolge des Buchs ab, eine Zeile je Eintrag: Titel, Leerzeichen, Anfangsseite. Beispiel: „a. Die Taufe 190“
+
+${gliederung}
+- Titel vollständig und wie gedruckt, samt Nummer. Nichts kürzen oder übersetzen. Umbrochene Titel in eine Zeile.
+- Ordne die Seitenzahlen sorgfältig zu: Bei gewölbten Seiten sind sie gegen die Titel verschoben, und bei umbrochenen Titeln steht die Zahl meist neben der letzten Zeile. Zähl zur Kontrolle Einträge und Zahlen. Die Zahlen steigen oder bleiben gleich.
+- Ist eine Seitenzahl schlecht lesbar, häng ein Fragezeichen an: „Die Taufe 190?“. Ist sie gar nicht zu sehen, lass sie weg. Erfinde nichts.
+- Lass Einträge mit römischen Seitenzahlen weg.
+- Lass am Schluss Literaturverzeichnis, Register, Bildnachweis und Ähnliches weg. Schreib dafür als letzte Zeile „Ende 243“ mit der Seite vor dem ersten davon. Gibt es sie nicht, entfällt diese Zeile.
+- Ist auf den Fotos kein Inhaltsverzeichnis, antworte nur: ${NICHTS}
+
+Antworte nur mit der Liste, ohne Einleitung und Erklärung.`;
+}
+
+/** Größte Bildgröße, die das Modell ohne weiteres Verkleinern verarbeitet (2576 Pixel, 4784 Kacheln zu 28 × 28). */
+export function groesse(breite: number, hoehe: number): { breite: number; hoehe: number } {
+  const f = Math.min(1, 2576 / Math.max(breite, hoehe), Math.sqrt((4784 * 28 * 28) / (breite * hoehe)));
+  return { breite: Math.max(1, Math.floor(breite * f)), hoehe: Math.max(1, Math.floor(hoehe * f)) };
+}
+
+/** Sagt in Alltagssprache, was schiefging. */
+export function fehlertext(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError) return 'Der API-Schlüssel wird nicht angenommen. Bitte in den Einstellungen prüfen.';
+  if (e instanceof Anthropic.PermissionDeniedError) return 'Dieser API-Schlüssel darf das Modell nicht benutzen.';
+  if (e instanceof Anthropic.RateLimitError) return 'Zu viele Anfragen. Versuch es in einer Minute noch einmal.';
+  if (e instanceof Anthropic.APIConnectionError) return 'Keine Verbindung zu Claude. Besteht eine Internetverbindung?';
+  if (e instanceof Anthropic.InternalServerError) return 'Claude ist gerade überlastet oder gestört. Versuch es später noch einmal.';
+  if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) return 'Das API-Guthaben ist aufgebraucht. Aufladen geht unter platform.claude.com.';
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** `bilder` sind JPEGs in Base64. `fortschritt` bekommt die Zahl der bisher gelesenen Zeilen. */
+export async function scanne(schluessel: string, bilder: string[], tiefe: Tiefe, abbruch: AbortSignal, fortschritt: (zeilen: number) => void): Promise<string> {
+  // dangerouslyAllowBrowser: Der Schlüssel gehört dem Nutzer selbst und liegt nur auf dessen Gerät.
+  const client = new Anthropic({ apiKey: schluessel, dangerouslyAllowBrowser: true, maxRetries: 1 });
+  const lauf = client.beta.messages.stream({
+    model: 'claude-opus-5-6',
+    max_tokens: 32000,
+    output_config: { effort: 'medium' },
+    // Lehnt das Modell zu Unrecht ab, übernimmt ein anderes dieselbe Anfrage.
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    messages: [{ role: 'user', content: [
+      ...bilder.map((data) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } })),
+      { type: 'text' as const, text: auftrag(tiefe) },
+    ] }],
+  }, { signal: abbruch });
+  lauf.on('text', (_, bisher) => fortschritt(bisher.split('\n').length));
+  const antwort = await lauf.finalMessage();
+  if (antwort.stop_reason === 'refusal') throw new Error('Claude hat diese Fotos abgelehnt. Versuch es mit anderen Aufnahmen.');
+  if (antwort.stop_reason === 'max_tokens') throw new Error('Das Verzeichnis ist zu lang für einen Durchgang. Scanne es in zwei Hälften.');
+  const text = antwort.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
+  if (!text || text.includes(NICHTS)) throw new Error('Auf den Fotos war kein Inhaltsverzeichnis zu erkennen.');
+  return text;
+}

@@ -137,6 +137,55 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   const sp = (await s.getByText('Speichern', { exact: true }).boundingBox())!;
   assert.ok(sp.y + sp.height <= 844, `Speichern bei ${sp.y}`);
   await s.evaluate(() => document.querySelector('.modal')!.remove());
+  // Scannen: ohne Schlüssel zum Kopieren, mit Schlüssel direkt; Fehler lassen das Feld unberührt
+  const zu = () => s.evaluate(() => [...document.querySelectorAll('.modal')].at(-1)!.remove());
+  await s.getByText('Neues Buch', { exact: true }).click();
+  await s.getByLabel('Titel').fill('Gescannt');
+  await s.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as any).kopiert = t; } } }));
+  await s.getByText('Inhaltsverzeichnis scannen').click();
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-ohne.png' });
+  assert.equal(await s.getByText('Fotos auswählen').count(), 0);
+  await s.getByLabel('Umfang').selectOption('haupt');
+  await s.getByText('Auftrag kopieren', { exact: true }).click();
+  await hinweis('Kopiert');
+  assert.match(await s.evaluate(() => (window as any).kopiert), /nur die Hauptkapitel/);
+  await zu();
+  await s.evaluate(() => (window as any).app.saveLocalStorage('lesefortschritt-claude-schluessel', 'sk-test'));
+  await s.getByText('Inhaltsverzeichnis scannen').click();
+  await s.getByLabel('Umfang').selectOption('alles');
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-mit.png' });
+  let anfrage: any, gut = false;
+  await s.route('https://api.anthropic.com/**', (q: any) => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (q.request().method() === 'OPTIONS') return q.fulfill({ status: 200, headers: { ...headers, 'access-control-allow-headers': q.request().headers()['access-control-request-headers'] } });
+    if (!gut) return q.fulfill({ status: 401, headers, json: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } } });
+    anfrage = { kopf: q.request().headers(), ...q.request().postDataJSON() };
+    const usage = { input_tokens: 1, output_tokens: 1 };
+    const liste = ['Einleitung 9\n# 1. Got', 'teslehre\nKapitelanfang 13\na. Trinität 17?\n2. Christologie 40\nEnde 90'];
+    const ereignisse = [{ type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: [], stop_reason: null, stop_sequence: null, usage } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      ...liste.map((text) => ({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })),
+      { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage }, { type: 'message_stop' }];
+    return q.fulfill({ status: 200, headers: { ...headers, 'content-type': 'text/event-stream' }, body: ereignisse.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('') });
+  });
+  const foto = await s.evaluate(() => { const c = document.createElement('canvas'); c.width = 4032; c.height = 3024; c.getContext('2d')!.fillRect(0, 0, 99, 99); return c.toDataURL('image/jpeg').split(',')[1]; });
+  const datei = (name: string, inhalt: string) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.from(inhalt, 'base64') });
+  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('kaputt.jpg', 'AAAA')]);
+  await s.getByText('„kaputt.jpg“ lässt sich nicht').waitFor();
+  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('a.jpg', foto)]);
+  await s.getByText('Schlüssel wird nicht angenommen').waitFor();
+  assert.equal(await s.getByLabel('Kapitel', { exact: true }).inputValue(), '');
+  gut = true;
+  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('a.jpg', foto), datei('b.jpg', foto)]);
+  await s.getByText('4 Kapitel erkannt').waitFor();
+  await s.getByText('Seite 17 war schlecht lesbar').waitFor();
+  assert.equal(await s.locator('.modal').count(), 1);
+  assert.deepEqual([anfrage.kopf.authorization, anfrage.model, anfrage.messages[0].content.map((c: any) => c.type).join()], ['Bearer sk-test', 'claude-opus-5-6', 'image,image,text']);
+  assert.ok(!(await s.evaluate(() => localStorage.getItem('d')))!.includes('sk-test'), 'Schlüssel nicht in data.json');
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-fertig.png' });
+  await s.getByText('Anlegen').click();
+  await s.getByText('Anfangen mit S. 9').waitFor();
+  assert.match(await s.evaluate(() => (window as any).texte['Bücher/Gescannt.md']), /seiten: 90[\s\S]*## 1\. Gotteslehre\n+- \[ \] Kapitelanfang \(ab S\. 13\)\n- \[ \] a\. Trinität \(ab S\. 17\)/);
   // Gleicher Titel wird nicht überschrieben
   await s.getByText('Neues Buch', { exact: true }).click();
   await s.getByLabel('Titel').fill('Einführung: Theologie');
@@ -215,7 +264,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Statistik über alle Bücher
   await s.getByLabel('Buch', { exact: true }).selectOption('#statistik');
   await s.getByText('Lesezeit je Buch').waitFor();
-  assert.match(await s.locator('.lf-kacheln').innerText(), /0 von 4[\s\S]*Lesezeit gesamt\s+17 h 25 min/);
+  assert.match(await s.locator('.lf-kacheln').innerText(), /0 von 5[\s\S]*Lesezeit gesamt\s+17 h 25 min/);
   assert.deepEqual(await s.locator('.lf-rang-name').allInnerTexts(), ['Beispiel-Dogmatik', 'Ethik neu']);
   await s.getByLabel('Verlauf').selectOption('monate');
   await s.getByText(/12 Monate: /).last().waitFor();

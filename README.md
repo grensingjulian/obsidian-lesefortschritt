@@ -46,6 +46,15 @@ Kapitel am besten über „Bearbeiten“ umbenennen, dann bleibt das Leseprotoko
 
 Fragt nur nach Tippen auf „Suchen“ die Deutsche Nationalbibliothek und Open Library, Titelbilder kommen beim Anlegen von dort. Übertragen wird die ISBN, sonst nichts aus dem Vault. Kein Konto nötig.
 
+## Inhaltsverzeichnis scannen
+
+Beim Anlegen und Ergänzen gibt es „Inhaltsverzeichnis scannen“. Das Ergebnis landet im Kapitelfeld und wird erst nach dem Prüfen gespeichert.
+
+- **Über die Claude-App:** Auftrag kopieren, dort mit den Fotos senden, Antwort einfügen. Kein Schlüssel nötig.
+- **Direkt:** Mit eigenem Claude-API-Schlüssel (Einstellungen des Plugins). Die ausgewählten Fotos gehen an Anthropic, sonst nichts aus dem Vault. Die Nutzung kostet API-Guthaben. Der Schlüssel liegt unverschlüsselt im Speicher des Geräts, nicht im Vault.
+
+„Die Taufe 190?“ heißt: Die Seitenzahl war schlecht lesbar.
+
 ## Rechenweise
 
 - Fortschritt: nach Seiten gewichtet. Angefangene Kapitel zählen mit den protokollierten Seiten, doppelt gelesene nur einmal.
