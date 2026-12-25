@@ -265,7 +265,7 @@ const mitStatus = (zeile: string, status: Status) => zeile.replace(AUFGABE, (_, 
 /** Sucht den Abschnitt frisch im Text: Die Notiz kann inzwischen geändert worden sein. */
 export function setzeStatus(text: string, id: string, status: Status): string {
   const a = parseBuch(text).abschnitte.find((x) => x.id === id);
-  if (!a) throw new Error(`Abschnitt nicht gefunden: ${id}`);
+  if (!a) throw new Error(`Kapitel nicht gefunden: ${id}`);
   const zeilen = text.split('\n');
   zeilen[a.zeile] = mitStatus(zeilen[a.zeile]!, status);
   return zeilen.join('\n');
@@ -275,7 +275,7 @@ const alsEintrag = (s: Sitzung) => `- ${s.datum} ${s.zeit} | ${s.minuten} min | 
 
 export function setzeMarken(text: string, id: string, marken: string[]): string {
   const { abschnitte, einheit } = parseBuch(text), a = abschnitte.find((x) => x.id === id);
-  if (!a) throw new Error(`Abschnitt nicht gefunden: ${id}`);
+  if (!a) throw new Error(`Kapitel nicht gefunden: ${id}`);
   const zeilen = text.split('\n'), z = zeilen[a.zeile]!.trimEnd(), { anhang } = zerlege(AUFGABE.exec(z)![4]!, einheit);
   zeilen[a.zeile] = z.slice(0, z.length - anhang.length).trimEnd() + mitMarken(anhang, marken);
   return zeilen.join('\n');

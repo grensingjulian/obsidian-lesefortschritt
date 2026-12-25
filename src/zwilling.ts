@@ -6,7 +6,7 @@ import { wann } from './zeit.ts';
 const schluessel = (s: Sitzung) => [wann(s), s.minuten, seitenText(s.seiten), s.abschnitt].join('|');
 export const gleicheIsbn = (a: string, b: string) => !!a && !!b && (isbn13(a) ?? a) === (isbn13(b) ?? b);
 
-/** Paare mit gleicher ISBN, gleicher Kapitelliste oder mindestens zwei gemeinsamen Lesezeiten. */
+/** Paare mit gleicher ISBN, gleicher Kapitelliste samt Seiten oder mindestens zwei gemeinsamen Lesezeiten. */
 export function zwillinge<B extends { isbn: string; buch: Buch }>(buecher: B[]): [B, B][] {
   const punkte = new Map<string, number>();
   const zaehle = (werte: (b: B) => Iterable<string>, gewicht: number) => {
@@ -15,12 +15,16 @@ export function zwillinge<B extends { isbn: string; buch: Buch }>(buecher: B[]):
     for (const x of je.values()) x.forEach((a, i) => { for (const b of x.slice(i + 1)) punkte.set(`${a},${b}`, (punkte.get(`${a},${b}`) ?? 0) + gewicht); });
   };
   zaehle((b) => (b.isbn ? [isbn13(b.isbn) ?? b.isbn] : []), 2);
-  // „Ganzes Buch“ allein sagt nichts, zusammen mit einer gemeinsamen Lesezeit schon.
+  // „Ganzes Buch“ oder „Kapitel 1, Kapitel 2“ ohne Seiten allein sagt nichts, zusammen mit einer gemeinsamen Lesezeit schon.
   const kapitel = (b: B) => b.buch.abschnitte.map((a) => `${a.id} ${a.seiten?.von ?? ''}`).join('\n');
-  zaehle((b) => (b.buch.abschnitte.length > 1 ? [kapitel(b)] : []), 2);
-  zaehle((b) => (b.buch.abschnitte.length === 1 ? [kapitel(b)] : []), 0.5);
+  const eindeutig = (b: B) => b.buch.abschnitte.length > 1 && b.buch.abschnitte.some((a) => a.seiten);
+  zaehle((b) => (eindeutig(b) ? [kapitel(b)] : []), 1.5);
+  zaehle((b) => (b.buch.abschnitte.length && !eindeutig(b) ? [kapitel(b)] : []), 0.5);
   zaehle((b) => b.buch.sitzungen.map(schluessel), 1);
-  return [...punkte].filter(([, p]) => p >= 1.5).map(([paar]) => paar.split(',').map((i) => buecher[Number(i)]!) as [B, B]);
+  // Zwei verschiedene ISBN sind zwei Bücher, etwa Bände einer Reihe, außer die Lesezeiten stimmen überein.
+  const andere = ([a, b]: [B, B]) => !!a.isbn && !!b.isbn && !gleicheIsbn(a.isbn, b.isbn);
+  return [...punkte].map(([paar, p]) => ({ p, paar: paar.split(',').map((i) => buecher[Number(i)]!) as [B, B] }))
+    .filter(({ p, paar }) => p >= (andere(paar) ? 2 : 1.5)).map(({ paar }) => paar);
 }
 
 /** Lesezeiten, die in `quelle` stehen und in `ziel` fehlen. */

@@ -60,6 +60,9 @@ test('Sync-Kopien erkennen und zusammenführen', () => {
   assert.deepEqual(paare(b('1', mit), b('2', mit)), ['1,2']);
   // Gleich benannte Kapitel auf anderen Seiten sind kein Verdacht
   assert.deepEqual(paare(b('1', '- [ ] Kapitel 1 (ab S. 9)\n- [ ] Kapitel 2 (ab S. 30)'), b('2', '- [ ] Kapitel 1 (ab S. 11)\n- [ ] Kapitel 2 (ab S. 40)')), []);
+  // Bände einer Reihe: Kapitel ohne Seiten oder verschiedene ISBN sind kein Verdacht
+  assert.deepEqual(paare(b('1', '- [ ] Kapitel 1\n- [ ] Kapitel 2'), b('2', '- [ ] Kapitel 1\n- [ ] Kapitel 2')), []);
+  assert.deepEqual(paare(b('1', LF, '9783161484100'), b('2', LF.replace(/^- \d{4}.*$/gm, ''), '9783406749070')), []);
   const hier = k.bucheSitzung(LF, s(11, 20), null), dort = k.parseBuch(k.bucheSitzung(LF, s(21, 50, '12:00'), null));
   const neu = k.parseBuch(ergaenzeSitzungen(hier, dort));
   assert.deepEqual([neu.sitzungen.length, neu.abschnitte[0]!.status, fehlende(neu, dort).length], [3, 'x', 0]);
