@@ -1,0 +1,819 @@
+--- a/src/ansichten.ts
++++ b/src/ansichten.ts
+@@ -1,5 +1,5 @@
+ // Karten und Dialoge, die nicht zum Kern der Buchansicht gehören.
+-import { Modal, Notice, Setting, type TFile } from 'obsidian';
++import { Notice, Setting, type TFile } from 'obsidian';
+ import * as k from './kern.ts';
+ import { bibelkapitel } from './bibel.ts';
+ import * as l from './lernen.ts';
+@@ -9,7 +9,7 @@
+ import type Lesefortschritt from './main.ts';
+ import type { Geladen } from './main.ts';
+ import { Weitergeben } from './weitergeben.ts';
+-import { abschnittKarte, auswahl, balken, kacheln, knopf, loeschknopf, meldung, prozent, rang, saeulen, symbol } from './bausteine.ts';
++import { Fenster, abschnittKarte, auswahl, balken, kacheln, knopf, loeschknopf, meldung, prozent, rang, saeulen, symbol } from './bausteine.ts';
+ 
+ const datumLang = (d: string) => `${k.datumKurz(d)}${d.slice(0, 4)}`;
+ 
+@@ -24,7 +24,7 @@
+   knopf(karte, g.bewertung || g.fazit ? 'Bewertung ändern' : 'Bewerten', () => new Bewerten(plugin, g).open());
+ }
+ 
+-class Bewerten extends Modal {
++class Bewerten extends Fenster {
+   private plugin: Lesefortschritt;
+   private g: Geladen;
+   constructor(plugin: Lesefortschritt, g: Geladen) { super(plugin.app); this.plugin = plugin; this.g = g; }
+@@ -68,7 +68,7 @@
+ }
+ 
+ /** Zeile für ein Kapitel aus irgendeinem Buch: Antippen öffnet das Buch, daneben nachtragen und starten. */
+-function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k.Abschnitt, unten: string) {
++function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k.Abschnitt, unten: string, gross = false) {
+   const zeile = el.createDiv({ cls: 'lf-zeile' });
+   const mitte = zeile.createEl('button', { cls: 'lf-mitte lf-kapitel' });
+   mitte.createDiv({ text: a.titel });
+@@ -76,7 +76,8 @@
+   mitte.addEventListener('click', () => plugin.merke({ buch: g.datei.path }));
+   const seite = k.weiterIn(g.buch, a);
+   symbol(zeile, 'plus', `Lesezeit für ${a.titel} nachtragen`, () => plugin.nachtragen(g, a.id, seite));
+-  if (!plugin.daten.uhr) symbol(zeile, 'play', `Lesezeit für ${a.titel} starten`, () => void plugin.starte(g.datei, a.id, seite).catch(meldung));
++  const starte = () => void plugin.starte(g.datei, a.id, seite).catch(meldung);
++  if (!plugin.daten.uhr) gross ? knopf(zeile, 'Lesen', starte, true) : symbol(zeile, 'play', `Lesezeit für ${a.titel} starten`, starte);
+   return zeile;
+ }
+ 
+@@ -128,7 +129,7 @@
+       box.createDiv({ cls: 'lf-weiter-titel', text: p.heute >= p.heuteZiel ? `Heute geschafft: ${p.heute} von ${p.heuteZiel} ${viele}`
+         : `Heute: ${p.heute} von ${p.heuteZiel} ${viele}${p.minuten ? `, insgesamt etwa ${k.dauer(p.minuten)}` : ''}` });
+     }
+-    if (p.naechstes && !(bis < 0)) kapitelZeile(box, plugin, p.naechstes.b, p.naechstes.abschnitt, 'als Nächstes');
++    if (p.naechstes && !(bis < 0)) kapitelZeile(box, plugin, p.naechstes.b, p.naechstes.abschnitt, 'als Nächstes', true);
+   }
+ }
+ 
+@@ -159,7 +160,7 @@
+ const LEHRSTUECKE = ['Schrift', 'Gotteslehre', 'Trinität', 'Schöpfung', 'Sünde', 'Christologie', 'Rechtfertigung', 'Heiligung', 'Kirche', 'Taufe', 'Abendmahl', 'Eschatologie'];
+ 
+ /** Kapitel aus allen Büchern einer Sammlung oder einem Termin zuordnen. */
+-class Zuordnen extends Modal {
++class Zuordnen extends Fenster {
+   private plugin: Lesefortschritt;
+   private buecher: Geladen[];
+   private art: l.Art;
+@@ -318,6 +319,27 @@
+ 
+ // ---------- Leseziele ----------
+ 
++/** Auf der Startseite je Ziel nur eine Zeile, Antippen ändert es. */
++export function zielZeilen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
++  const heute = k.lokal(new Date()).datum;
++  const box = el.createDiv({ cls: 'lf-karte lf-zielzeilen' });
++  const folge = r.reihe(buecher.flatMap((g) => g.buch.sitzungen.map((s) => s.datum)), heute);
++  if (folge.jetzt > 1) {
++    const z = box.createEl('button', { cls: 'lf-rang' });
++    z.createSpan({ cls: 'lf-rang-name', text: `${folge.jetzt} Tage in Folge gelesen` });
++    z.createSpan({ cls: 'lf-leise', text: folge.heute ? 'Kalender' : 'heute noch offen' });
++    z.addEventListener('click', () => plugin.merke({ buch: '#statistik' }));
++  }
++  for (const ziel of plugin.planung.ziele) {
++    const { ist } = r.zielstand(ziel, buecher, heute);
++    const z = box.createEl('button', { cls: 'lf-rang' });
++    z.createSpan({ cls: 'lf-rang-name', text: `${ziel.je === 'tag' ? 'Heute' : 'Diese Woche'}${ziel.thema ? `, ${ziel.thema}` : ''}` });
++    z.createSpan({ cls: 'lf-leise', text: `${k.dauer(ist)} von ${k.dauer(ziel.minuten)}` });
++    balken(z, Math.min(1, ist / ziel.minuten));
++    z.addEventListener('click', () => new ZielSetzen(plugin, ziel).open());
++  }
++}
++
+ export function zielKarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
+   const heute = k.lokal(new Date()).datum;
+   const { ziele } = plugin.planung;
+@@ -339,7 +361,7 @@
+   }
+ }
+ 
+-class ZielSetzen extends Modal {
++class ZielSetzen extends Fenster {
+   private plugin: Lesefortschritt;
+   private alt: r.Ziel | null;
+   constructor(plugin: Lesefortschritt, alt: r.Ziel | null) { super(plugin.app); this.plugin = plugin; this.alt = alt; }
+@@ -383,6 +405,10 @@
+   const j = jahre.includes(plugin.jahr) ? plugin.jahr : jahre[0]!;
+   auswahl(el.createDiv({ cls: 'lf-kopf' }), 'Jahr', jahre.map((x): [string, string] => [x, `Mein Lesejahr ${x}`]), j, (v) => { plugin.jahr = v; plugin.zeichne(); });
+   const x = r.jahr(buecher, j);
++  if (x.buecher.length) {
++    const wand = el.createDiv({ cls: 'lf-wand' });
++    for (const { b } of x.buecher.slice(0, 12)) titelbild(wand, b);
++  }
+   const kachel = kacheln(el);
+   kachel('Bücher fertig', String(x.fertig.length));
+   kachel('Lesezeit', k.dauer(x.minuten));
+@@ -410,3 +436,80 @@
+   if (x.themen.length) rang(abschnittKarte(el, 'Themen'), x.themen);
+   if (x.kapitel.length) rang(abschnittKarte(el, 'Intensivste Kapitel'), x.kapitel.map((y) => ({ name: `${y.titel} (${y.b.datei.basename})`, minuten: y.minuten, tut: zu(y.b) })));
+ }
++
++// ---------- Lesekalender ----------
++
++function titelbild(el: HTMLElement, g: Geladen) {
++  const bild = el.createSpan({ cls: 'lf-tagbild' });
++  if (g.bild) bild.createEl('img', { attr: { src: g.bild, alt: '', loading: 'lazy' } });
++  else bild.setText(g.datei.basename.replace(/^(der|die|das|ein|eine) /i, '').slice(0, 1).toUpperCase());
++  return bild;
++}
++
++/** Monat mit den Titelbildern der Bücher, die an dem Tag gelesen wurden. */
++export function kalender(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
++  const heute = k.lokal(new Date()).datum, jetzt = heute.slice(0, 7);
++  const monat = plugin.kalendermonat || jetzt;
++  const [j, m] = [Number(monat.slice(0, 4)), Number(monat.slice(5))];
++  const blaettere = (um: number) => { plugin.kalendermonat = new Date(Date.UTC(j, m - 1 + um, 1)).toISOString().slice(0, 7); plugin.kalendertag = ''; plugin.zeichne(); };
++  const karte = abschnittKarte(el, `${MONATE[m - 1]} ${j}`, (rechts) => {
++    symbol(rechts, 'chevron-left', 'Voriger Monat', () => blaettere(-1));
++    if (monat < jetzt) symbol(rechts, 'chevron-right', 'Nächster Monat', () => blaettere(1));
++  });
++  const blatt = r.monatsblatt(buecher, monat);
++  const minuten = [...blatt.values()].flat().reduce((n, x) => n + x.minuten, 0);
++  const folge = r.reihe(buecher.flatMap((g) => g.buch.sitzungen.map((s) => s.datum)), heute);
++  karte.createDiv({ cls: 'lf-leise', text: [blatt.size ? `${blatt.size === 1 ? '1 Lesetag' : `${blatt.size} Lesetage`}, ${k.dauer(minuten)}` : 'In diesem Monat ist nichts erfasst',
++    monat === jetzt && folge.jetzt > 1 ? `gerade ${tageText(folge.jetzt)} in Folge` : '', folge.laengste > folge.jetzt ? `längste Reihe ${tageText(folge.laengste)}` : ''].filter(Boolean).join(' · ') });
++  const netz = karte.createDiv({ cls: 'lf-kalender' });
++  for (const t of ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']) netz.createDiv({ cls: 'lf-leise', text: t });
++  const tage = new Date(Date.UTC(j, m, 0)).getUTCDate(), erster = (new Date(Date.UTC(j, m - 1, 1)).getUTCDay() + 6) % 7;
++  const gewaehlt = blatt.has(plugin.kalendertag) ? plugin.kalendertag : [...blatt.keys()].sort().at(-1) ?? '';
++  const unten = karte.createDiv({ cls: 'lf-kalendertag', attr: { role: 'status' } });
++  const zeige = (tag: string) => {
++    plugin.kalendertag = tag;
++    for (const x of Array.from(netz.querySelectorAll('button'))) x.setAttribute('aria-pressed', String(x.dataset.tag === tag));
++    unten.empty();
++    const liste = blatt.get(tag)!;
++    unten.createDiv({ cls: 'lf-zwischen', text: `${['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][new Date(`${tag}T12:00Z`).getUTCDay()]}, ${k.datumKurz(tag)}` });
++    for (const { b, minuten, sitzungen } of liste) {
++      const z = unten.createEl('button', { cls: 'lf-notiz' });
++      z.createDiv({ cls: 'lf-notiz-text', text: b.datei.basename });
++      const seiten = sitzungen.map((s) => (s.seiten ? k.seitenText(s.seiten) : '')).filter(Boolean).join(', ');
++      z.createDiv({ cls: 'lf-leise', text: [k.dauer(minuten), seiten, b.fertig === tag ? 'fertig gelesen' : ''].filter(Boolean).join(' · ') });
++      z.addEventListener('click', () => plugin.merke({ buch: b.datei.path }));
++    }
++  };
++  let fertig = false;
++  for (let t = 1; t <= tage; t++) {
++    const tag = `${monat}-${String(t).padStart(2, '0')}`, liste = blatt.get(tag);
++    const feld = netz.createEl(liste ? 'button' : 'div', { cls: `lf-tag${tag > heute ? ' lf-tag-kommt' : ''}` });
++    if (t === 1) feld.style.gridColumnStart = String(erster + 1);
++    feld.createSpan({ cls: tag === heute ? 'lf-tag-zahl lf-heute' : 'lf-tag-zahl', text: String(t) });
++    const bilder = feld.createSpan({ cls: `lf-tagbilder${liste && liste.length > 1 ? ' lf-mehrere' : ''}` });
++    if (!liste) continue;
++    for (const { b } of liste.slice(0, 4)) {
++      const bild = titelbild(bilder, b);
++      if (b.fertig === tag) { bild.addClass('lf-tag-fertig'); fertig = true; }
++    }
++    feld.dataset.tag = tag;
++    feld.setAttribute('aria-label', `${k.datumKurz(tag)}: ${liste.map((x) => `${x.b.datei.basename}, ${k.dauer(x.minuten)}`).join('; ')}`);
++    feld.setAttribute('data-tooltip-delay', '100000');
++    feld.addEventListener('click', () => zeige(tag));
++  }
++  if (fertig) karte.insertBefore(createDiv({ cls: 'lf-leise', text: 'Rotes Bändchen: an diesem Tag fertig gelesen' }), unten);
++  if (gewaehlt) zeige(gewaehlt);
++}
++
++/** Im Dezember und Jänner steht der Jahresrückblick schon auf der Startseite. */
++export function jahresHinweis(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
++  const heute = k.lokal(new Date()).datum, monat = Number(heute.slice(5, 7));
++  if (monat > 1 && monat < 12) return;
++  const j = String(Number(heute.slice(0, 4)) - (monat === 1 ? 1 : 0));
++  const x = r.jahr(buecher, j);
++  if (!x.minuten) return;
++  const z = el.createEl('button', { cls: 'lf-notiz lf-jahreshinweis' });
++  z.createDiv({ cls: 'lf-weiter-titel', text: `Mein Lesejahr ${j}` });
++  z.createDiv({ cls: 'lf-leise', text: `${tageText(x.tage)} gelesen, ${k.dauer(x.minuten)}, ${x.fertig.length === 1 ? '1 Buch' : `${x.fertig.length} Bücher`} fertig` });
++  z.addEventListener('click', () => { plugin.jahr = j; plugin.merke({ buch: '#jahr' }); });
++}
+--- a/src/bausteine.ts
++++ b/src/bausteine.ts
+@@ -1,5 +1,5 @@
+ // Kleine Helfer für die Oberfläche.
+-import { Notice, Setting, setIcon } from 'obsidian';
++import { Modal, Notice, Setting, setIcon, type App } from 'obsidian';
+ import { dauer, liesThemen } from './kern.ts';
+ 
+ export const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+@@ -8,6 +8,11 @@
+ export const prozent = (n: number) => `${Math.round(n * 100)} %`;
+ export const komma = (n: number) => n.toLocaleString('de-AT', { maximumFractionDigits: 1 });
+ 
++/** Dialog in den Farben des Plugins. */
++export class Fenster extends Modal {
++  constructor(app: App) { super(app); this.modalEl.addClass('lf-fenster'); }
++}
++
+ export function abschnittKarte(el: HTMLElement, titel: string, rechts?: (el: HTMLElement) => void) {
+   const karte = el.createDiv({ cls: 'lf-karte' });
+   const kopf = karte.createDiv({ cls: 'lf-karte-kopf' });
+@@ -56,10 +61,11 @@
+   };
+ }
+ export function saeulen(karte: HTMLElement, werte: { name: string; wert: number }[], achsentexte: string[], text: (n: number) => string, standard: string) {
++  const jeSaeule = achsentexte.length === werte.length;
+   const max = Math.max(0, ...werte.map((x) => x.wert));
+   const flaeche = karte.createDiv({ cls: 'lf-saeulen' });
+   flaeche.createDiv({ cls: 'lf-max lf-leise', text: max ? text(max) : '' });
+-  const achse = karte.createDiv({ cls: 'lf-achse lf-leise' });
++  const achse = karte.createDiv({ cls: `lf-achse lf-leise${jeSaeule ? ' lf-achse-je' : ''}` });
+   for (const x of achsentexte) achse.createSpan({ text: x });
+   const anzeige = ablesung(karte, standard);
+   for (const { name, wert } of werte) {
+--- a/src/doppelt.ts
++++ b/src/doppelt.ts
+@@ -1,12 +1,12 @@
+ // Bücher finden, die vermutlich zweimal im Vault liegen, etwa durch eine Sync-Kopie. Entschieden wird im Dialog.
+-import { Modal, Notice } from 'obsidian';
+-import { knopf, meldung } from './bausteine.ts';
++import { Notice } from 'obsidian';
++import { Fenster, knopf, meldung } from './bausteine.ts';
+ import { datumKurz, lokal } from './kern.ts';
+ import type Lesefortschritt from './main.ts';
+ import type { Geladen } from './main.ts';
+ import { fehlende } from './zwilling.ts';
+ 
+-export class Vergleichen extends Modal {
++export class Vergleichen extends Fenster {
+   private plugin: Lesefortschritt;
+   private paar: [Geladen, Geladen];
+   constructor(plugin: Lesefortschritt, paar: [Geladen, Geladen]) { super(plugin.app); this.plugin = plugin; this.paar = paar; }
+--- a/src/foto.ts
++++ b/src/foto.ts
+@@ -1,6 +1,6 @@
+ // Fotos auswählen, verkleinern und von Claude lesen lassen.
+-import { Modal, Notice, type App } from 'obsidian';
+-import { knopf, meldung } from './bausteine.ts';
++import { Notice, type App } from 'obsidian';
++import { Fenster, knopf, meldung } from './bausteine.ts';
+ import * as scan from './scan.ts';
+ 
+ /** JPEG in Base64, so klein, wie das Modell es ohnehin verarbeitet. */
+@@ -41,7 +41,7 @@
+   fertig: (text: string) => void;
+ }
+ 
+-export class FotoLesen extends Modal {
++export class FotoLesen extends Fenster {
+   private schluessel: string;
+   private a: Fotoauftrag;
+   private abbruch = new AbortController();
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -1,10 +1,10 @@
+-import { ItemView, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, debounce, normalizePath, requestUrl, setIcon, type App, type WorkspaceLeaf } from 'obsidian';
++import { ItemView, Notice, Plugin, PluginSettingTab, Setting, TFile, debounce, normalizePath, requestUrl, setIcon, type App, type WorkspaceLeaf } from 'obsidian';
+ import * as k from './kern.ts';
+ import * as isbn from './isbn.ts';
+ import * as scan from './scan.ts';
+ import * as n from './notizen.ts';
+-import { abschnittKarte, ablesung, auswahl, balken, begriffe, kacheln, knopf, komma, linkziel, loeschknopf, meldung, prozent, rang, saeulen, symbol, text } from './bausteine.ts';
+-import { jahresAnsicht, planAnsicht, notizAnsicht, zeigeBilder, standKarte, zielKarte } from './ansichten.ts';
++import { Fenster, abschnittKarte, ablesung, auswahl, balken, begriffe, kacheln, knopf, komma, linkziel, loeschknopf, meldung, prozent, rang, saeulen, symbol, text } from './bausteine.ts';
++import { jahresAnsicht, planAnsicht, notizAnsicht, zeigeBilder, standKarte, zielKarte, jahresHinweis, kalender, zielZeilen } from './ansichten.ts';
+ import type { Ziel } from './rueckblick.ts';
+ import { markenName } from './lernen.ts';
+ import { FotoLesen } from './foto.ts';
+@@ -38,6 +38,9 @@
+   daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null, tiefe: 'alles', thema: '', stand: '', lehrstueck: '', verschieden: [], pruefungen: [], ziele: [] };
+   /** Termine und Leseziele aus der Notiz „Leseplan“ */
+   planung: Planung = { termine: [], ziele: [] };
++  /** Gezeigter Monat und Tag im Lesekalender, leer heißt der laufende */
++  kalendermonat = '';
++  kalendertag = '';
+   private neuerPlan = '';
+   /** Zuletzt geladene Bücher */
+   geladen: Geladen[] = [];
+@@ -342,6 +345,7 @@
+   private lauf = 0;
+   private uhrText: HTMLElement | null = null;
+   private gezeigt: string | null = null;
++  private filterOffen = false;
+   private plugin: Lesefortschritt;
+ 
+   constructor(blatt: WorkspaceLeaf, plugin: Lesefortschritt) {
+@@ -382,14 +386,19 @@
+ 
+     const ansicht = ANSICHTEN.find(([x]) => x === daten.buch)?.[0] ?? ALLE;
+ 
+-    const kopf = el.createDiv({ cls: 'lf-kopf' });
+-    auswahl(kopf, 'Buch', [[ALLE, 'Alle Bücher'], ...ANSICHTEN, ...buecher.map((b): [string, string] => [b.datei.path, b.datei.basename])],
+-      gewaehlt?.datei.path ?? ansicht, (v) => this.merke({ buch: v }));
+-    if (gewaehlt) knopf(kopf, 'Notiz öffnen', () => void this.app.workspace.getLeaf('tab').openFile(gewaehlt.datei));
+-    if (gewaehlt) knopf(kopf, 'Bearbeiten', () => new Bearbeiten(this.app, this.plugin, gewaehlt).open());
+-    if (gewaehlt) knopf(kopf, 'Weitergeben', () => new Weitergeben(this.plugin, gewaehlt.datei.basename, [{ g: gewaehlt, notizen: gewaehlt.notizen }]).open());
+-    if (!gewaehlt && ansicht === ALLE && buecher.length) for (const [id, name] of ANSICHTEN.slice(0, 3)) knopf(kopf, name, () => this.merke({ buch: id }));
+-    knopf(kopf, 'Neues Buch', () => new NeuesBuch(this.app, this.plugin).open());
++    if (gewaehlt) {
++      const kopf = el.createDiv({ cls: 'lf-leiste' });
++      knopf(kopf, '‹ Bücher', () => this.merke({ buch: ALLE }));
++      knopf(kopf, 'Notiz öffnen', () => void this.app.workspace.getLeaf('tab').openFile(gewaehlt.datei));
++      knopf(kopf, 'Bearbeiten', () => new Bearbeiten(this.app, this.plugin, gewaehlt).open());
++      knopf(kopf, 'Weitergeben', () => new Weitergeben(this.plugin, gewaehlt.datei.basename, [{ g: gewaehlt, notizen: gewaehlt.notizen }]).open());
++    } else {
++      const reiter = el.createEl('nav', { cls: 'lf-reiter', attr: { 'aria-label': 'Ansicht' } });
++      for (const [id, name] of [[ALLE, 'Bücher'], [PLANEN, 'Planen'], [NOTIZEN, 'Notizen'], [STATISTIK, 'Statistik']] as const) {
++        const b = knopf(reiter, name, () => this.merke({ buch: id }));
++        if (id === ansicht || (id === STATISTIK && ansicht === JAHR)) b.setAttribute('aria-current', 'page');
++      }
++    }
+ 
+     this.uhr(el, buecher);
+     const paar = this.plugin.doppelte().find((x) => !gewaehlt || x.includes(gewaehlt));
+@@ -412,7 +421,7 @@
+     const ohne = buecher.some((b) => !b.themen.length);
+     const thema = this.plugin.themen.includes(daten.thema) || (daten.thema === k.OHNE_THEMA && ohne && this.plugin.themen.length) ? daten.thema : '';
+     const passende = thema ? buecher.filter((b) => (thema === k.OHNE_THEMA ? !b.themen.length : b.themen.includes(thema))) : buecher;
+-    if (!gewaehlt && this.plugin.themen.length) {
++    if (!gewaehlt && ansicht !== ALLE && this.plugin.themen.length) {
+       auswahl(el.createDiv({ cls: 'lf-kopf' }), 'Thema', [['', 'Alle Themen'], ...this.plugin.themen.map((x): [string, string] => [x, x]), ...(ohne ? [[k.OHNE_THEMA, 'Ohne Thema'] as [string, string]] : [])],
+         thema, (v) => this.merke({ thema: v }));
+     }
+@@ -421,26 +430,29 @@
+     if (!gewaehlt && (ansicht === ALLE || ansicht === NOTIZEN)) {
+       if (ansicht === NOTIZEN) notizAnsicht(el, this.plugin, passende);
+       else {
++        const zuletzt = (g: Geladen) => g.buch.sitzungen.reduce((m, x) => (x.datum + x.zeit > m ? x.datum + x.zeit : m), '');
++        const offenes = buecher.filter((g) => g.stand === 'Lese ich' && k.weiterlesen(g.buch)).sort((x, y) => zuletzt(y).localeCompare(zuletzt(x)))[0];
++        if (offenes && !daten.uhr) this.titelblatt(el, offenes, true);
+         // Im Katalog nur, wenn es Ziele gibt; setzen kann man sie in der Statistik.
+-        if (this.plugin.planung.ziele.length) zielKarte(el, this.plugin, buecher);
+-        this.katalog(el, passende);
++        zielZeilen(el, this.plugin, buecher);
++        jahresHinweis(el, this.plugin, buecher);
++        this.katalog(el, passende, thema, ohne);
+         if (passende.length) this.literatur(el, passende);
+       }
+       el.scrollTop = oben;
+       this.tick();
+       return;
+     }
+-    this.kacheln(el, gewaehlt, sitzungen, auswahlBuecher);
+-    if (!gewaehlt) {
++    if (gewaehlt) this.titelblatt(el, gewaehlt, false);
++    else {
++      kalender(el, this.plugin, passende);
++      this.kacheln(el, null, sitzungen, auswahlBuecher);
+       zielKarte(el, this.plugin, buecher);
+       knopf(el.createDiv({ cls: 'lf-kopf' }), 'Jahresrückblick', () => this.merke({ buch: JAHR }));
+       this.jeThema(el, buecher);
+       this.jeBuch(el, passende);
+     }
+-    if (gewaehlt) {
+-      this.weiter(el, gewaehlt);
+-      this.buch(el, gewaehlt);
+-    }
++    if (gewaehlt) this.buch(el, gewaehlt, () => this.kacheln(el, gewaehlt, sitzungen, auswahlBuecher));
+     this.verlauf(el, sitzungen, !!gewaehlt?.buch.einheit);
+     this.raster(el, sitzungen);
+     this.protokoll(el, auswahlBuecher, offen);
+@@ -455,6 +467,7 @@
+     if (!uhr) return;
+     const box = el.createDiv({ cls: 'lf-uhr' });
+     const text = box.createDiv({ cls: 'lf-uhr-text' });
++    text.createDiv({ cls: 'lf-uhr-buch', text: buecher.find((x) => x.datei.path === uhr.pfad)?.datei.basename ?? '' });
+     this.uhrText = text.createDiv({ cls: 'lf-uhr-zeit' });
+     text.createDiv({ cls: 'lf-leise', text: `${uhr.pause ? 'Pausiert · ' : ''}${uhr.abschnitt}` });
+     box.classList.toggle('lf-pausiert', !!uhr.pause);
+@@ -487,15 +500,26 @@
+     if (!g?.buch.einheit) kachel('Tempo', n ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / n)} min/Seite` : '–');
+   }
+ 
+-  private weiter(el: HTMLElement, g: Geladen) {
++  /** Kopf eines Buchs: Titelbild, Titel, Autor und gleich darunter das Weiterlesen. */
++  private titelblatt(el: HTMLElement, g: Geladen, start: boolean) {
+     const w = k.weiterlesen(g.buch);
++    const box = el.createDiv({ cls: 'lf-titelblatt' });
++    const oben = box.createEl(start ? 'button' : 'div', { cls: 'lf-titelblatt-oben' });
++    if (start) oben.addEventListener('click', () => this.merke({ buch: g.datei.path }));
++    if (g.bild) oben.createDiv({ cls: 'lf-bild' }).createEl('img', { attr: { src: g.bild, alt: '' } });
++    const text = oben.createDiv({ cls: 'lf-uhr-text' });
++    text.createEl('h2', { text: g.datei.basename });
++    if (g.autor) text.createDiv({ cls: 'lf-leise', text: g.autor });
++    const wert = k.fortschritt(g.werte);
++    text.createDiv({ cls: 'lf-stand', text: `${prozent(wert)} gelesen` });
++    balken(text, wert);
+     if (!w) return;
+-    const box = el.createDiv({ cls: 'lf-karte lf-weiter' });
+-    const text = box.createDiv({ cls: 'lf-uhr-text' });
+-    text.createDiv({ cls: 'lf-weiter-titel', text: `${w.neu ? 'Anfangen mit' : 'Weiterlesen ab'} ${k.ort(w.seite, g.buch.einheit)}` });
+-    text.createDiv({ cls: 'lf-leise', text: w.abschnitt.id });
+-    symbol(box, 'plus', 'Weiterlesen nachtragen', () => new Eintrag(this.app, this.plugin, g, w.abschnitt.id, null, w.seite).open());
+-    if (!this.plugin.daten.uhr) knopf(box, 'Lesen', () => void this.plugin.starte(g.datei, w.abschnitt.id, w.seite).catch(meldung), true);
++    const unten = box.createDiv({ cls: 'lf-weiter' });
++    const wo = unten.createDiv({ cls: 'lf-uhr-text' });
++    wo.createDiv({ cls: 'lf-weiter-titel', text: `${w.neu ? 'Anfangen mit' : 'Weiterlesen ab'} ${k.ort(w.seite, g.buch.einheit)}` });
++    wo.createDiv({ cls: 'lf-leise', text: w.abschnitt.titel });
++    symbol(unten, 'plus', 'Weiterlesen nachtragen', () => new Eintrag(this.app, this.plugin, g, w.abschnitt.id, null, w.seite).open());
++    if (!this.plugin.daten.uhr) knopf(unten, 'Lesen', () => void this.plugin.starte(g.datei, w.abschnitt.id, w.seite).catch(meldung), true);
+   }
+ 
+   /** Rangliste nach Lesezeit im gewählten Zeitraum, Antippen führt weiter. */
+@@ -532,26 +556,6 @@
+       this.merke({ thema: x.id });
+     } })));
+     if (buecher.some((b) => b.themen.length > 1)) karte.createDiv({ cls: 'lf-leise', text: 'Bücher mit mehreren Themen zählen bei jedem davon.' });
+-
+-    const monate = k.letzteMonate(k.lokal(new Date()).datum, 12);
+-    const zeilen = themen.map((x) => ({ ...x, je: k.jeMonat(k.minutenJeTag(x.sitzungen)) }))
+-      .map((x) => ({ ...x, summe: k.summe(x.je, monate) })).filter((x) => x.summe).sort((x, y) => y.summe - x.summe);
+-    if (!zeilen.length) return;
+-    const max = Math.max(...zeilen.flatMap((x) => monate.map((m) => x.je.get(m) ?? 0)));
+-    const verlauf = abschnittKarte(el, 'Themen im Verlauf');
+-    const netz = verlauf.createDiv({ cls: 'lf-raster lf-themenraster' });
+-    netz.createDiv();
+-    for (const m of monate) netz.createDiv({ cls: 'lf-leise', text: 'JFMAMJJASOND'[Number(m.slice(5)) - 1]! });
+-    const felder: [HTMLElement, string][] = [];
+-    for (const x of zeilen) {
+-      netz.createDiv({ cls: 'lf-leise lf-rang-name', text: x.name });
+-      for (const m of monate) {
+-        const minuten = x.je.get(m) ?? 0;
+-        felder.push([netz.createDiv({ cls: `lf-zelle lf-zeit-${k.stufe(minuten, max)}` }), `${x.name}, ${Number(m.slice(5))}/${m.slice(0, 4)}: ${k.dauer(minuten)}`]);
+-      }
+-    }
+-    const anzeige = ablesung(verlauf, 'Lesezeit je Monat. Tippe auf ein Feld für den genauen Wert.');
+-    for (const [f, text] of felder) anzeige(f, text);
+   }
+ 
+   /** Quellenangaben und Lesezeiten aller gezeigten Bücher. */
+@@ -559,13 +563,18 @@
+     knopf(el.createDiv({ cls: 'lf-kopf' }), 'Quellen und Lesezeiten', () => new Weitergeben(this.plugin, 'Meine Bücher', buecher.map((g) => ({ g, notizen: [] }))).open());
+   }
+ 
+-  private katalog(el: HTMLElement, buecher: Geladen[]) {
+-    const { uhr, ordnung } = this.plugin.daten;
+-    const karte = abschnittKarte(el, `Meine Bücher (${buecher.length})`, (rechts) =>
+-      auswahl(rechts, 'Reihenfolge', [['zuletzt', 'Zuletzt gelesen'], ['titel', 'Titel'], ['fortschritt', 'Fortschritt']], ordnung,
+-        (v) => this.merke({ ordnung: v as Daten['ordnung'] })));
+-    const { stand: nur } = this.plugin.daten;
+-    auswahl(karte.querySelector<HTMLElement>('.lf-karte-kopf')!, 'Lesestatus', [['', 'Jeder Status'], ...k.STAENDE.map((x): [string, string] => [x, `${x} (${buecher.filter((b) => b.stand === x).length})`])],
++  private katalog(el: HTMLElement, buecher: Geladen[], thema: string, ohne: boolean) {
++    const { uhr, ordnung, stand: nur } = this.plugin.daten;
++    const karte = abschnittKarte(el, `Meine Bücher (${buecher.length})`, (rechts) => knopf(rechts, 'Neues Buch', () => new NeuesBuch(this.app, this.plugin).open()));
++    const ordnungen: [Daten['ordnung'], string][] = [['zuletzt', 'Zuletzt gelesen'], ['titel', 'Titel'], ['fortschritt', 'Fortschritt']];
++    const filter = karte.createEl('details', { cls: 'lf-filter' });
++    filter.open = this.filterOffen;
++    filter.addEventListener('toggle', () => { this.filterOffen = filter.open; });
++    filter.createEl('summary', { text: ['Sortiert nach: ' + ordnungen.find(([x]) => x === ordnung)![1], thema === k.OHNE_THEMA ? 'Ohne Thema' : thema, nur].filter(Boolean).join(' · ') });
++    const felder = filter.createDiv({ cls: 'lf-kopf' });
++    auswahl(felder, 'Reihenfolge', ordnungen, ordnung, (v) => this.merke({ ordnung: v as Daten['ordnung'] }));
++    if (this.plugin.themen.length) auswahl(felder, 'Thema', [['', 'Alle Themen'], ...this.plugin.themen.map((x): [string, string] => [x, x]), ...(ohne ? [[k.OHNE_THEMA, 'Ohne Thema'] as [string, string]] : [])], thema, (v) => this.merke({ thema: v }));
++    auswahl(felder, 'Lesestatus', [['', 'Jeder Status'], ...k.STAENDE.map((x): [string, string] => [x, `${x} (${buecher.filter((b) => b.stand === x).length})`])],
+       nur, (v) => this.merke({ stand: v as Daten['stand'] }));
+     const eintraege = buecher.filter((b) => !nur || b.stand === nur).map((b) => ({
+       b, wert: k.fortschritt(b.werte), weiter: k.weiterlesen(b.buch),
+@@ -583,23 +592,21 @@
+       const bild = oeffne.createDiv({ cls: 'lf-bild' });
+       if (b.bild) bild.createEl('img', { attr: { src: b.bild, alt: '', loading: 'lazy' } });
+       else bild.createDiv({ cls: 'lf-bild-ersatz', text: b.datei.basename });
+-      bild.createDiv({ cls: 'lf-prozent', text: prozent(wert) });
+       balken(oeffne, wert);
+       oeffne.createDiv({ cls: 'lf-buch-name', text: b.datei.basename });
+       if (b.autor) oeffne.createDiv({ cls: 'lf-leise lf-buch-autor', text: b.autor });
+-      if (b.themen.length) oeffne.createDiv({ cls: 'lf-leise', text: b.themen.join(', ') });
+-      const stand = [b.stand === 'Lese ich' ? '' : b.stand, b.bewertung ? '★'.repeat(b.bewertung) : ''].filter(Boolean).join(' · ');
++      const stand = [b.stand === 'Lese ich' ? `${prozent(wert)} gelesen` : b.stand, b.bewertung ? '★'.repeat(b.bewertung) : ''].filter(Boolean).join(' · ');
+       if (stand) oeffne.createDiv({ cls: 'lf-leise', text: stand });
+       oeffne.addEventListener('click', () => this.merke({ buch: b.datei.path }));
+       if (uhr?.pfad === b.datei.path) feld.createDiv({ cls: 'lf-leise lf-laeuft', text: 'Lesezeit läuft' });
+       else if (weiter && !uhr && b.stand !== 'Fertig' && b.stand !== 'Abgebrochen') {
+-        knopf(feld, weiter.neu ? 'Anfangen' : `Weiterlesen ab ${k.ort(weiter.seite, b.buch.einheit).replace(' ', '\u00a0')}`,
+-          () => void this.plugin.starte(b.datei, weiter.abschnitt.id, weiter.seite).catch(meldung), true);
++        knopf(feld, weiter.neu ? 'Anfangen' : `Lesen ab ${k.ort(weiter.seite, b.buch.einheit).replace(' ', '\u00a0')}`,
++          () => void this.plugin.starte(b.datei, weiter.abschnitt.id, weiter.seite).catch(meldung));
+       }
+     }
+   }
+ 
+-  private buch(el: HTMLElement, g: Geladen) {
++  private buch(el: HTMLElement, g: Geladen, zahlen: () => void) {
+     const { mass } = this.plugin.daten;
+     const je = `min/${k.WORT[g.buch.einheit].eins}`;
+     const werte = g.werte.map((w) => ({ w, v: k.intensitaet(w, mass) }));
+@@ -612,13 +619,13 @@
+           : mass === 'proSeite' ? `${komma(v)} ${je}, ${k.dauer(w.minuten)}` : k.dauer(w.minuten);
+ 
+     if (!g.werte.length) {
++      zahlen();
+       abschnittKarte(el, 'Kapitel').createEl('p', { text: 'Die Notiz enthält noch keine Kapitel.' });
+       knopf(el, 'Kapitel eintragen', () => new KapitelErgaenzen(this.app, this.plugin, g).open(), true);
+       return;
+     }
+     if (karte) this.seitenkarte(el, g, karte);
+-    standKarte(el, this.plugin, g);
+-    this.notizen(el, g);
++    zahlen();
+ 
+     const liste = abschnittKarte(el, 'Kapitel', (rechts) => {
+       knopf(rechts, 'Ergänzen', () => new KapitelErgaenzen(this.app, this.plugin, g).open());
+@@ -652,13 +659,15 @@
+       symbol(zeile, 'plus', `Lesezeit für ${a.titel} nachtragen`, () => new Eintrag(this.app, this.plugin, g, a.id, null, k.weiterIn(g.buch, a)).open());
+       symbol(zeile, 'play', `Lesezeit für ${a.titel} starten`, () => void this.plugin.starte(g.datei, a.id, k.weiterIn(g.buch, a)).catch(meldung));
+     }
++    this.notizen(el, g);
++    standKarte(el, this.plugin, g);
+   }
+ 
+   private seitenkarte(el: HTMLElement, g: Geladen, s: k.Seitenkarte) {
+     const { buch } = g;
+     const { eins } = k.WORT[buch.einheit];
+     const je = `min/${eins}`;
+-    const karte = abschnittKarte(el, `Intensität je ${eins}`);
++    const karte = abschnittKarte(el, 'Wo ich am längsten war');
+     const anzahl = s.minuten.length;
+     const ort = (platz: number) => `${(platz / anzahl) * 100}%`;
+     const laeufe = k.laeufe(s.minuten);
+@@ -780,23 +789,16 @@
+ 
+   private raster(el: HTMLElement, sitzungen: k.Sitzung[]) {
+     const r = k.wochenraster(sitzungen);
+-    const max = Math.max(...r.flat());
+     const karte = abschnittKarte(el, 'Wann ich lese');
+-    const netz = karte.createDiv({ cls: 'lf-raster' });
+-    netz.createDiv();
+-    for (let b = 0; b < 8; b++) netz.createDiv({ cls: 'lf-leise', text: `${b * 3} h` });
+-    let beste = { n: 0, text: 'Noch keine Lesezeit erfasst' };
+-    const felder: [HTMLElement, string][] = [];
+-    ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach((tag, i) => {
+-      netz.createDiv({ cls: 'lf-leise', text: tag });
+-      r[i]!.forEach((n, b) => {
+-        const text = `${tag} ${b * 3}–${b * 3 + 3} Uhr: ${k.dauer(n)}`;
+-        if (n > beste.n) beste = { n, text: `Am meisten: ${text}` };
+-        felder.push([netz.createDiv({ cls: `lf-zelle lf-zeit-${k.stufe(n, max)}` }), text]);
+-      });
+-    });
+-    const anzeige = ablesung(karte, beste.text);
+-    for (const [f, t] of felder) anzeige(f, t);
++    const zeige = (titel: string, namen: string[], lang: string[], werte: number[]) => {
++      karte.createDiv({ cls: 'lf-zwischen', text: titel });
++      const beste = werte.indexOf(Math.max(...werte));
++      saeulen(karte, werte.map((wert, i) => ({ name: lang[i]!, wert })), namen, k.dauer, werte[beste] ? `Am meisten: ${lang[beste]}, ${k.dauer(werte[beste]!)}` : 'Noch keine Lesezeit erfasst');
++    };
++    const tage = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
++    zeige('Wochentag', tage.map((x) => x.slice(0, 2)), tage, r.map((x) => x.reduce((n, m) => n + m, 0)));
++    const stunden = Array.from({ length: 8 }, (_, i) => `${i * 3}–${i * 3 + 3}`);
++    zeige('Uhrzeit', stunden, stunden.map((x) => `${x} Uhr`), stunden.map((_, i) => r.reduce((n, x) => n + x[i]!, 0)));
+   }
+ 
+   private protokoll(el: HTMLElement, buecher: Geladen[], offen: boolean) {
+@@ -932,7 +934,7 @@
+ 
+ // ---------- Dialoge ----------
+ 
+-class Eintrag extends Modal {
++class Eintrag extends Fenster {
+   private plugin: Lesefortschritt;
+   private g: Geladen;
+   private abschnitt: string;
+@@ -1042,7 +1044,7 @@
+   override onClose() { this.contentEl.empty(); }
+ }
+ 
+-class NeuesBuch extends Modal {
++class NeuesBuch extends Fenster {
+   private plugin: Lesefortschritt;
+   constructor(app: App, plugin: Lesefortschritt) { super(app); this.plugin = plugin; }
+ 
+@@ -1119,7 +1121,7 @@
+ }
+ 
+ /** Titel, Autor, Seitenzahl, Titelbild und Kapitel eines angelegten Buchs ändern. */
+-class Bearbeiten extends Modal {
++class Bearbeiten extends Fenster {
+   private plugin: Lesefortschritt;
+   private g: Geladen;
+   constructor(app: App, plugin: Lesefortschritt, g: Geladen) { super(app); this.plugin = plugin; this.g = g; }
+@@ -1241,7 +1243,7 @@
+   override onClose() { this.contentEl.empty(); }
+ }
+ 
+-class KapitelErgaenzen extends Modal {
++class KapitelErgaenzen extends Fenster {
+   private plugin: Lesefortschritt;
+   private g: Geladen;
+   constructor(app: App, plugin: Lesefortschritt, g: Geladen) { super(app); this.plugin = plugin; this.g = g; }
+@@ -1289,7 +1291,7 @@
+   }
+ }
+ 
+-class LiestDuNoch extends Modal {
++class LiestDuNoch extends Fenster {
+   private plugin: Lesefortschritt;
+   private uhr: Uhr;
+   private zu: () => void;
+--- a/src/notizdialog.ts
++++ b/src/notizdialog.ts
+@@ -1,6 +1,6 @@
+ // Dialog zum Schreiben einer Lesenotiz, mit Bildern und Zitat aus dem Foto.
+-import { Modal, Notice, Setting, debounce } from 'obsidian';
+-import { begriffe, knopf, meldung } from './bausteine.ts';
++import { Notice, Setting, debounce } from 'obsidian';
++import { Fenster, begriffe, knopf, meldung } from './bausteine.ts';
+ import { alsJpeg, fotoknopf, FotoLesen } from './foto.ts';
+ import * as k from './kern.ts';
+ import type Lesefortschritt from './main.ts';
+@@ -14,7 +14,7 @@
+   Definition: 'Erste Zeile: der Begriff\nDarunter: die Erklärung',
+ };
+ 
+-export class NotizSchreiben extends Modal {
++export class NotizSchreiben extends Fenster {
+   private plugin: Lesefortschritt;
+   private g: Geladen;
+   constructor(plugin: Lesefortschritt, g: Geladen) { super(plugin.app); this.plugin = plugin; this.g = g; }
+--- a/src/rueckblick.ts
++++ b/src/rueckblick.ts
+@@ -69,3 +69,27 @@
+ export function jahre(alle: { buch: Buch; fertig: string }[], heute: string): string[] {
+   return [...new Set([heute, ...alle.flatMap((b) => [b.fertig, ...b.buch.sitzungen.map((s) => s.datum)])].filter(Boolean).map((d) => d.slice(0, 4)))].sort().reverse();
+ }
++
++/** Lesetage in Folge. Ist heute noch nichts gelesen, zählt die Reihe bis gestern weiter. */
++export function reihe(tage: Iterable<string>, heute: string): { jetzt: number; laengste: number; heute: boolean } {
++  const da = new Set(tage), sortiert = [...da].sort();
++  let laengste = 0, laeuft = 0;
++  sortiert.forEach((t, i) => { laeuft = i && plusTage(sortiert[i - 1]!, 1) === t ? laeuft + 1 : 1; laengste = Math.max(laengste, laeuft); });
++  let jetzt = 0;
++  for (let t = da.has(heute) ? heute : plusTage(heute, -1); da.has(t); t = plusTage(t, -1)) jetzt++;
++  return { jetzt, laengste, heute: da.has(heute) };
++}
++
++/** Lesezeiten eines Monats („2026-12“) je Tag und Buch, das meistgelesene Buch zuerst. */
++export function monatsblatt<B extends { buch: Buch }>(alle: B[], monat: string): Map<string, { b: B; minuten: number; sitzungen: Sitzung[] }[]> {
++  const tage = new Map<string, { b: B; minuten: number; sitzungen: Sitzung[] }[]>();
++  for (const b of alle) for (const s of b.buch.sitzungen) {
++    if (!s.datum.startsWith(monat)) continue;
++    const liste = tage.get(s.datum) ?? [];
++    tage.set(s.datum, liste);
++    const da = liste.find((x) => x.b === b);
++    if (da) { da.minuten += s.minuten; da.sitzungen.push(s); } else liste.push({ b, minuten: s.minuten, sitzungen: [s] });
++  }
++  for (const liste of tage.values()) liste.sort((x, y) => y.minuten - x.minuten);
++  return tage;
++}
+--- a/src/weitergeben.ts
++++ b/src/weitergeben.ts
+@@ -1,14 +1,14 @@
+ // Dialog: Zusammenfassung, Quellenangabe, BibTeX und Karteikarten kopieren, teilen oder speichern.
+-import { Modal, Notice, Setting } from 'obsidian';
++import { Notice, Setting } from 'obsidian';
+ import * as aus from './ausgabe.ts';
+-import { knopf, meldung } from './bausteine.ts';
++import { Fenster, knopf, meldung } from './bausteine.ts';
+ import { lokal } from './kern.ts';
+ import type Lesefortschritt from './main.ts';
+ import type { Geladen } from './main.ts';
+ import * as n from './notizen.ts';
+ import { bibtex, zitation } from './quelle.ts';
+ 
+-export class Weitergeben extends Modal {
++export class Weitergeben extends Fenster {
+   private plugin: Lesefortschritt;
+   private name: string;
+   private auswahl: { g: Geladen; notizen: n.Eintrag[] }[];
+--- a/styles.css
++++ b/styles.css
+@@ -141,3 +141,114 @@
+ .lf-hinweis:empty { display: none; }
+ /* Am Handy ordnet Obsidian Dialoge als Spalte an und drückte Textfelder sonst auf eine Zeile zusammen. */
+ textarea.lf-gliederung, button:has(+ textarea.lf-gliederung), .modal-content > .lf-karte, .lf-wahlliste, .lf-vorschau { flex-shrink: 0; }
++
++/* ---------- Ruhiges Kleid: Schwarz, Grau und ein einziges Rot ---------- */
++.lf, .lf-fenster {
++  --lf-0: #e9e8e6; --lf-1: #e2b7b2; --lf-2: #c8736f; --lf-3: #a23a3d; --lf-4: #6b1119;
++  --lf-rot: #8a1b22; --lf-blau: #45413e; --lf-knopf: #8a1b22; --lf-linie: var(--background-modifier-border);
++  --lf-schrift: ui-serif, 'New York', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
++  --interactive-accent: var(--lf-knopf); --interactive-accent-hover: #74141b; --text-on-accent: #fff; --text-accent: var(--lf-rot);
++}
++.theme-dark .lf, .theme-dark .lf-fenster {
++  --lf-0: #3b3938; --lf-1: #63302f; --lf-2: #954443; --lf-3: #c9625f; --lf-4: #f2aaa3;
++  --lf-rot: #e58a84; --lf-knopf: #96292f; --lf-blau: #cbc6c1; --interactive-accent-hover: #a83239;
++}
++.lf h2, .lf-karte-kopf h3, .lf-uhr-zeit, .lf-wert, .lf-uhr-buch, .lf-buch-name, .lf-weiter-titel, .lf-fazit, .lf-bild-ersatz, .lf-teil, .lf-fenster .modal-title { font-family: var(--lf-schrift); }
++.lf .lf-notiz-text, .lf .lf-kapitel > div:first-child, .lf-mitte > div:first-child, .lf-rang-name { font-family: var(--lf-schrift); font-size: 17px; line-height: 1.35; }
++.lf-leise { font-size: 13px; line-height: 1.45; }
++.is-phone .lf { padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
++
++/* Leisten */
++.lf-reiter { display: flex; justify-content: space-between; margin-bottom: 20px; border-bottom: 1px solid var(--lf-linie); }
++.lf .lf-reiter button, .lf .lf-leiste button { height: 44px; padding: 0; background: none; box-shadow: none; border: 0; border-radius: 0; color: var(--text-muted); font-size: 16px; font-weight: 400; }
++.lf .lf-reiter button { flex: 0 1 auto; padding: 0 4px; margin-bottom: -1px; border-bottom: 2px solid transparent; }
++.lf .lf-reiter button[aria-current] { color: var(--text-normal); font-weight: 600; border-bottom-color: var(--lf-rot); }
++.lf-leiste { display: flex; gap: 16px; justify-content: flex-end; margin-bottom: 8px; }
++.lf .lf-leiste button { font-size: 14px; }
++.lf .lf-leiste button:first-child { margin-right: auto; font-size: 16px; color: var(--lf-rot); }
++
++/* Abschnitte: Linie statt Kasten */
++.lf-karte { border: 0; border-radius: 0; padding: 0; margin-bottom: 32px; }
++.lf-karte-kopf { padding-bottom: 6px; border-bottom: 1px solid var(--text-normal); min-height: 44px; }
++.lf-karte-kopf h3 { font-size: 20px; font-weight: 600; }
++.lf .lf-karte-kopf button:not(.lf-symbol) { height: 36px; padding: 0 0 0 12px; background: none; box-shadow: none; color: var(--lf-rot); font-weight: 600; }
++.lf .lf-karte-kopf .dropdown { max-width: 100%; height: 36px; padding-left: 0; background-color: transparent; box-shadow: none; border: 0; color: var(--text-muted); font-size: 14px; }
++.lf-karte-kopf { flex-wrap: nowrap; }
++.lf-karte-kopf h3 { flex: 1; }
++.lf .lf-zeile .mod-cta { flex: none; height: 44px; padding: 0 20px; font-weight: 600; }
++.lf-fenster input[type='time'] { height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--background-modifier-form-field, var(--background-secondary)); font-family: inherit; font-size: 16px; }
++.lf-teil { font-size: 16px; color: var(--text-normal); }
++.lf-zwischen { margin-top: 16px; font-weight: 600; font-size: 14px; }
++
++/* Titelblatt */
++.lf-titelblatt { margin-bottom: 28px; }
++.lf .lf-titelblatt-oben { display: flex; align-items: flex-end; gap: 18px; width: 100%; height: auto; padding: 0; background: none; box-shadow: none; border: 0; border-radius: 0; text-align: left; white-space: normal; }
++.lf-titelblatt .lf-bild { flex: none; width: 112px; }
++.lf h2 { margin: 0 0 6px; font-size: 25px; font-weight: 600; line-height: 1.15; letter-spacing: -.01em; overflow-wrap: break-word; hyphens: auto; text-wrap: balance; }
++.lf-stand { margin: 14px 0 6px; font-size: 14px; }
++.lf-titelblatt .lf-weiter { margin-top: 16px; padding: 12px 0; border-block: 1px solid var(--lf-linie); }
++.lf-weiter-titel { font-size: 18px; }
++.lf .lf-weiter .mod-cta { min-width: 92px; height: 44px; font-weight: 600; }
++.lf-bild { border: 0; border-radius: 2px 4px 4px 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .08), 0 6px 14px -4px rgba(0, 0, 0, .35); }
++.lf-bild img { object-fit: cover; }
++.lf-balken { height: 3px; border-radius: 0; }
++
++/* Laufende Lesezeit */
++.lf-uhr { padding: 4px 0 20px; margin-bottom: 28px; border: 0; border-bottom: 1px solid var(--lf-linie); border-radius: 0; gap: 10px; }
++.lf-uhr-buch { font-size: 18px; font-weight: 600; }
++.lf-uhr-zeit { font-size: 52px; font-weight: 500; line-height: 1.15; letter-spacing: -.02em; }
++.lf .lf-uhr > button { height: 44px; }
++
++/* Zahlen als Verzeichnis */
++.lf-kacheln { display: block; margin-bottom: 32px; border-top: 1px solid var(--text-normal); }
++.lf-kachel { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 0; border: 0; border-bottom: 1px solid var(--lf-linie); border-radius: 0; }
++.lf-kachel .lf-leise { font-size: 15px; }
++.lf-wert { font-size: 18px; font-variant-numeric: lining-nums tabular-nums; }
++
++/* Karte je Seite */
++.lf-karte-flaeche { height: 56px; border-radius: 0; }
++.lf-ablesung { font-size: 15px; color: var(--text-normal); }
++.lf-feld { border-radius: 0; }
++
++/* Kapitel, Notizen, Ranglisten */
++.lf-zeile { padding: 7px 0; border-bottom: 1px solid var(--lf-linie); }
++.lf-teil + .lf-zeile { border-top: 0; }
++.lf-teil { margin-top: 24px; border-bottom-color: var(--text-muted); }
++.lf-marke { width: 4px; border-radius: 0; }
++.lf-rang .lf-balken { height: 3px; }
++.lf .lf-rang { border-radius: 0; padding: 10px 0; }
++.lf-rang .lf-leise { font-variant-numeric: tabular-nums; align-self: center; }
++.lf-zielzeilen .lf-rang { padding: 8px 0; }
++
++/* Katalog */
++.lf-katalog { gap: 28px 20px; margin-top: 16px; }
++.lf-buch-name { font-size: 17px; line-height: 1.25; }
++.lf .lf-buch > button:last-child:not(.lf-buch-oeffnen) { min-height: 44px; padding: 0; background: none; box-shadow: none; border-radius: 0; color: var(--lf-rot); font-weight: 600; justify-content: flex-start; text-align: left; }
++.lf-laeuft { text-align: left; }
++.lf-filter summary { padding: 10px 0; color: var(--text-muted); font-size: 14px; cursor: pointer; }
++.lf-filter .lf-kopf select { flex-basis: 100%; }
++
++/* Säulen */
++.lf-saeule { border-radius: 0; max-width: 28px; }
++.lf-achse-je span { flex: 1; text-align: center; }
++.lf-hinweis { border-left: 0; padding: 8px 0; color: var(--lf-rot); }
++
++/* Lesekalender */
++.lf-kalender { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px 7px; margin: 14px 0 8px; }
++.lf-kalender > .lf-leise { text-align: center; }
++.lf .lf-tag { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 3px; width: 100%; height: auto; min-width: 0; padding: 0; background: none; box-shadow: none; border: 0; border-radius: 0; }
++.lf-tag-zahl { font-size: 13px; line-height: 20px; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
++.lf-tag-zahl.lf-heute { color: var(--lf-rot); font-weight: 700; }
++.lf-tagbilder { display: grid; aspect-ratio: 2 / 3; gap: 2px; background: var(--background-secondary); }
++button.lf-tag .lf-tagbilder { background: none; }
++.lf-tag-kommt .lf-tagbilder { display: none; }
++.lf-mehrere .lf-tagbild { font-size: 13px; }
++.lf-mehrere { grid-template: 1fr 1fr / 1fr 1fr; }
++.lf-tagbild { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; border-radius: 2px; background: var(--lf-blau); color: var(--background-primary); font: 600 18px/1 var(--lf-schrift); }
++.lf-tagbild img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
++.lf-tag-fertig::after { content: ''; position: absolute; top: 0; right: 4px; width: 9px; height: 18px; background: #c22b33; box-shadow: 0 0 0 1px #fff8; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
++.lf .lf-tag[aria-pressed='true'] .lf-tagbilder { outline: 2px solid var(--text-normal); outline-offset: 2px; }
++.lf-kalendertag { min-height: 96px; }
++.lf-wand { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
++.lf-wand .lf-tagbild { aspect-ratio: 2 / 3; font-size: 26px; }
++.lf .lf-jahreshinweis { padding: 12px 0; margin: -12px 0 32px !important; border-block: 1px solid var(--lf-linie); }
+--- /dev/null
++++ b/test/kalender.test.ts
+@@ -0,0 +1,21 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { monatsblatt, reihe } from '../src/rueckblick.ts';
++import { parseBuch } from '../src/kern.ts';
++
++test('Lesetage in Folge', () => {
++  const t = ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-23', '2026-12-24'];
++  assert.deepEqual(reihe(t, '2026-12-25'), { jetzt: 2, laengste: 3, heute: false }); // heute darf noch offen sein
++  assert.deepEqual(reihe([...t, '2026-12-25', '2026-12-25'], '2026-12-25'), { jetzt: 3, laengste: 3, heute: true });
++  assert.deepEqual(reihe(t, '2026-12-26'), { jetzt: 0, laengste: 3, heute: false });
++  assert.deepEqual(reihe([], '2026-12-26'), { jetzt: 0, laengste: 0, heute: false });
++});
++
++test('Monatsblatt: je Tag das meistgelesene Buch zuerst, andere Monate zählen nicht', () => {
++  const buch = (zeilen: string) => ({ buch: parseBuch(`- [ ] Eins (ab S. 1)\n\n## Leseprotokoll\n\n${zeilen}\n`) });
++  const a = buch('- 2026-12-08 07:00 | 10 min | S. 1–4 | Eins\n- 2026-12-08 21:00 | 15 min | S. 5–9 | Eins\n- 2026-11-30 21:00 | 15 min | S. 1–2 | Eins');
++  const b = buch('- 2026-12-08 12:00 | 20 min | S. 1–4 | Eins');
++  const m = monatsblatt([b, a], '2026-12');
++  assert.deepEqual([...m.keys()], ['2026-12-08']);
++  assert.deepEqual(m.get('2026-12-08')!.map((x) => [x.b === a, x.minuten, x.sitzungen.length]), [[true, 25, 2], [false, 20, 1]]);
++});
