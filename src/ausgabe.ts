@@ -1,5 +1,5 @@
 // Lesenotizen zum Weitergeben: Zusammenfassung und Karteikarten, reine Logik.
-import { ort, type Einheit } from './kern.ts';
+import { ort, zahlText, type Buch, type Einheit } from './kern.ts';
 import { ARTEN, MEHRZAHL, type Art, type Eintrag } from './notizen.ts';
 
 export interface Buchnotizen { titel: string; quelle: string; fazit: string; bewertung: number; einheit: Einheit; notizen: Eintrag[] }
@@ -55,4 +55,13 @@ export function karten(buecher: Buchnotizen[]): Karte[] {
 export function anki(k: Karte[]): string {
   const feld = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\t/g, ' ').replace(/\n/g, '<br>');
   return ['#separator:tab', '#html:true', '#tags column:3', ...k.map((x) => [feld(x.vorne), feld(x.hinten), feld(x.schlagworte.join(' '))].join('\t'))].join('\n') + '\n';
+}
+
+/** Alle Lesezeiten als Tabelle. Strichpunkt und BOM, damit ein deutsches Excel sie ohne Umwege öffnet. */
+export function lesezeiten(buecher: { titel: string; autor: string; themen: string[]; buch: Buch }[]): string {
+  const feld = (s: string | number) => (/[";\r\n]/.test(String(s)) ? `"${String(s).replace(/"/g, '""')}"` : String(s));
+  const zeilen = buecher.flatMap((b) => b.buch.sitzungen.map((s) => [s.datum, s.zeit, s.minuten, b.titel, b.autor, b.themen.join(', '), s.abschnitt,
+    s.seiten ? zahlText(s.seiten.von) : '', s.seiten ? zahlText(s.seiten.bis) : '', !s.seiten ? '' : s.seiten.einheit === '%' ? 'Prozent' : s.seiten.einheit ? 'Randnummer' : 'Seite']))
+    .sort((x, y) => `${x[0]} ${x[1]}`.localeCompare(`${y[0]} ${y[1]}`));
+  return `\ufeff${[['Datum', 'Beginn', 'Minuten', 'Buch', 'Autor', 'Themen', 'Kapitel', 'Von', 'Bis', 'Einheit'], ...zeilen].map((z) => z.map(feld).join(';')).join('\r\n')}\r\n`;
 }

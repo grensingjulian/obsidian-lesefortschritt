@@ -1,0 +1,30 @@
+// Erkennt Buchnotizen, die vermutlich dasselbe Buch meinen, reine Logik.
+import { bucheSitzung, parseBuch, seitenText, type Buch, type Sitzung } from './kern.ts';
+import { isbn13 } from './isbn.ts';
+
+const schluessel = (s: Sitzung) => [s.datum, s.zeit, s.minuten, seitenText(s.seiten), s.abschnitt].join('|');
+export const gleicheIsbn = (a: string, b: string) => !!a && !!b && (isbn13(a) ?? a) === (isbn13(b) ?? b);
+
+/** Paare mit gleicher ISBN, gleicher Kapitelliste oder mindestens zwei gemeinsamen Lesezeiten. */
+export function zwillinge<B extends { isbn: string; buch: Buch }>(buecher: B[]): [B, B][] {
+  const punkte = new Map<string, number>();
+  const zaehle = (werte: (b: B) => Iterable<string>, gewicht: number) => {
+    const je = new Map<string, number[]>();
+    buecher.forEach((b, i) => { for (const w of new Set(werte(b))) je.set(w, [...(je.get(w) ?? []), i]); });
+    for (const x of je.values()) x.forEach((a, i) => { for (const b of x.slice(i + 1)) punkte.set(`${a},${b}`, (punkte.get(`${a},${b}`) ?? 0) + gewicht); });
+  };
+  zaehle((b) => (b.isbn ? [isbn13(b.isbn) ?? b.isbn] : []), 2);
+  // „Ganzes Buch“ allein sagt nichts, zusammen mit einer gemeinsamen Lesezeit schon.
+  const kapitel = (b: B) => b.buch.abschnitte.map((a) => `${a.id} ${a.seiten?.von ?? ''}`).join('\n');
+  zaehle((b) => (b.buch.abschnitte.length > 1 ? [kapitel(b)] : []), 2);
+  zaehle((b) => (b.buch.abschnitte.length === 1 ? [kapitel(b)] : []), 0.5);
+  zaehle((b) => b.buch.sitzungen.map(schluessel), 1);
+  return [...punkte].filter(([, p]) => p >= 1.5).map(([paar]) => paar.split(',').map((i) => buecher[Number(i)]!) as [B, B]);
+}
+
+/** Lesezeiten, die in `quelle` stehen und in `ziel` fehlen. */
+export function fehlende(ziel: Buch, quelle: Buch): Sitzung[] {
+  const da = new Set(ziel.sitzungen.map(schluessel));
+  return quelle.sitzungen.filter((s) => !da.has(schluessel(s)));
+}
+export const ergaenzeSitzungen = (text: string, quelle: Buch) => fehlende(parseBuch(text), quelle).reduce((t, s) => bucheSitzung(t, s, null), text);

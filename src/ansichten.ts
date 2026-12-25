@@ -5,6 +5,7 @@ import { bibelkapitel } from './bibel.ts';
 import * as l from './lernen.ts';
 import * as n from './notizen.ts';
 import * as r from './rueckblick.ts';
+import { setzeTermin, setzeZiel } from './leseplan.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './main.ts';
 import { Weitergeben } from './weitergeben.ts';
@@ -107,7 +108,7 @@ function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[
 function termine(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const heute = k.lokal(new Date()).datum;
   const karte = abschnittKarte(el, 'Termine', (rechts) => knopf(rechts, 'Neuer Termin', () => new Zuordnen(plugin, buecher, 'termin', '').open()));
-  const { pruefungen: daten } = plugin.daten;
+  const { termine: daten } = plugin.planung;
   const eintraege = l.alleMarken(buecher, 'termin').map((marke) => ({ marke, datum: daten.find((x) => l.gleicheMarke(x.marke, marke))?.datum ?? '' }))
     .sort((a, b) => (a.datum || '9').localeCompare(b.datum || '9'));
   if (!eintraege.length) karte.createDiv({ cls: 'lf-leise', text: 'Für Prüfung, Predigt, Sitzung oder Lesekreis: Wähle Kapitel aus einem oder mehreren Büchern und ein Datum. Du siehst dann, wie viel du am Tag lesen musst.' });
@@ -171,7 +172,7 @@ class Zuordnen extends Modal {
     this.titleEl.setText(termin ? (alt ? 'Termin ändern' : 'Neuer Termin') : alt ? 'Sammlung ändern' : 'Neue Sammlung');
     const vorhandene = l.alleMarken(buecher, art);
     let name = alt ? l.markenName(alt) : '', laeuft = false;
-    let datum = plugin.daten.pruefungen.find((x) => l.gleicheMarke(x.marke, alt))?.datum ?? '';
+    let datum = plugin.planung.termine.find((x) => l.gleicheMarke(x.marke, alt))?.datum ?? '';
     const schluessel = (g: Geladen, a: k.Abschnitt) => `${g.datei.path}\n${a.id}`;
     const gewaehlt = new Set(buecher.flatMap((g) => g.buch.abschnitte.filter((a) => alt && l.hatMarke(a, alt)).map((a) => schluessel(g, a))));
 
@@ -236,13 +237,10 @@ class Zuordnen extends Modal {
             const rest = a.marken.filter((m) => !(alt && l.gleicheMarke(m, alt)));
             return { id: a.id, alt: a.marken, neu: neu && gewaehlt.has(schluessel(g, a)) ? [...rest, neu] : rest };
           }).filter((x) => x.alt.join() !== x.neu.join());
-          if (aendern.length) await plugin.app.vault.process(g.datei, (t) => aendern.reduce((s, x) => k.setzeMarken(s, x.id, x.neu), t));
+          if (aendern.length) await plugin.aendere(g.datei, (t) => aendern.reduce((s, x) => k.setzeMarken(s, x.id, x.neu), t));
         }
-        if (termin) {
-          plugin.daten.pruefungen = plugin.daten.pruefungen.filter((x) => !l.gleicheMarke(x.marke, alt) && !l.gleicheMarke(x.marke, neu));
-          if (neu) plugin.daten.pruefungen.push({ marke: neu, datum });
-        } else plugin.daten.lehrstueck = neu;
-        await plugin.sichere();
+        if (termin) await plugin.aenderePlan((t, erste) => setzeTermin(t, [alt, neu], erste && neu ? { marke: neu, datum } : null), !!neu);
+        else { plugin.daten.lehrstueck = neu; await plugin.sichere(); }
         this.close();
         plugin.zeichne();
       } catch (e) { meldung(e); } finally { laeuft = false; }
@@ -310,7 +308,7 @@ export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
     }
     if (treffer.length) knopf(weiter, 'Weitergeben', () => {
       const name = [filter.bibel, filter.stichwort.replace(/_/g, ' '), filter.suche].filter(Boolean).join(' ') || 'Meine Bücher';
-      new Weitergeben(plugin, name, [...new Set(treffer.map((x) => x.b))].map((b) => ({ g: b.g, notizen: b.notizen.filter((e) => treffer.some((x) => x.e === e)) }))).open();
+      new Weitergeben(plugin, name, [...new Set(treffer.map((x) => x.b))].map((b) => ({ g: b.g, notizen: b.notizen.filter((e) => treffer.some((x) => x.e === e)) })), false).open();
     });
     if (treffer.length > anzahl) knopf(liste, 'Mehr anzeigen', () => { anzahl += SCHRITT; zeige(); });
   };
@@ -322,7 +320,7 @@ export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
 
 export function zielKarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const heute = k.lokal(new Date()).datum;
-  const { ziele } = plugin.daten;
+  const { ziele } = plugin.planung;
   const karte = abschnittKarte(el, 'Leseziele', (rechts) => knopf(rechts, 'Neues Ziel', () => new ZielSetzen(plugin, null).open()));
   if (!ziele.length) karte.createDiv({ cls: 'lf-leise', text: 'Zum Beispiel 30 Minuten am Tag oder 5 Stunden Theologie in der Woche.' });
   for (const ziel of ziele) {
@@ -361,14 +359,8 @@ class ZielSetzen extends Modal {
     zahl('Stunden', stunden, (v) => { stunden = v; });
     zahl('Minuten', minuten, (v) => { minuten = v; });
     const fertig = async (neu: r.Ziel | null) => {
-      // Der Stand kann inzwischen von einem anderen Gerät kommen, darum nach Inhalt suchen.
-      const gleich = (x: r.Ziel, y: r.Ziel) => x.thema === y.thema && x.je === y.je;
-      const { ziele } = plugin.daten;
-      const i = alt ? ziele.findIndex((x) => gleich(x, alt)) : -1;
-      const rest = ziele.filter((x, y) => y !== i && !(neu && gleich(x, neu)));
-      if (neu) rest.splice(i < 0 ? rest.length : i, 0, neu);
-      plugin.daten.ziele = rest;
-      await plugin.sichere();
+      const weg = [alt, neu].flatMap((x) => x ?? []);
+      await plugin.aenderePlan((t, erste) => setzeZiel(t, weg, erste ? neu : null), !!neu);
       this.close();
       plugin.zeichne();
     };

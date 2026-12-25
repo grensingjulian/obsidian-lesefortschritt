@@ -19,7 +19,8 @@ lesebuch: true
 - kaputt
 
 ## Notizen
-- [ ] Exkurs
+- [ ] Exkurs (S. 500–509)
+- [ ] Buch zurückgeben
 `;
 
 test('liest Abschnitte, Seiten und Protokoll', () => {
@@ -36,8 +37,8 @@ test('Fortschritt zählt mehrfach gelesene Seiten einmal und gewichtet nach Seit
   const w = k.werte(k.parseBuch(NOTIZ));
   assert.equal(w[1]!.anteil, 0.5);
   assert.equal(w[1]!.minuten, 90);
-  const ersatz = 70 / 3;
-  assert.ok(Math.abs(k.fortschritt(w) - (20 + 20 + ersatz) / (70 + 2 * ersatz)) < 1e-9);
+  const ersatz = 80 / 4;
+  assert.ok(Math.abs(k.fortschritt(w) - (20 + 20 + ersatz) / (80 + ersatz)) < 1e-9);
   assert.equal(k.fortschritt([]), 0);
 });
 
@@ -52,7 +53,7 @@ test('Sitzung landet im Protokoll und wird wieder gelesen', () => {
   const neu = k.trageEin(NOTIZ, s);
   const ohneZeile = (t: string) => k.parseBuch(t).sitzungen.map(({ zeile: _, ...x }) => x);
   assert.deepEqual(ohneZeile(neu).at(-1), s);
-  assert.ok(neu.includes('\n\n## Notizen\n- [ ] Exkurs'));
+  assert.ok(neu.includes('\n\n## Notizen\n- [ ] Exkurs (S. 500–509)'));
   assert.deepEqual(ohneZeile(k.trageEin('- [ ] A', { ...s, seiten: null, abschnitt: 'A' })), [{ ...s, seiten: null, abschnitt: 'A' }]);
 });
 

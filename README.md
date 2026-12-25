@@ -19,6 +19,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 - Ein Buch ist jede Notiz mit der Eigenschaft `lesebuch: true`, egal in welchem Ordner. Andere Notizen werden nicht verändert.
 - Neue Bücher kommen nach `Bücher`, Lesenotizen nach `Lesenotizen` (beides einstellbar). Danach darf man sie verschieben.
   Dabei in Obsidian unter „Dateien und Links“ das automatische Aktualisieren interner Links eingeschaltet lassen.
+- Liegt ein Buch vermutlich zweimal im Vault, etwa durch eine Sync-Kopie, fragt das Plugin nach. „Diese behalten“ holt fehlende Lesezeiten aus der anderen Notiz und setzt dort `lesebuch: false`. Gelöscht wird nichts.
 - Titelbilder liegen dort, wo Obsidian auch sonst Anhänge ablegt.
 - Kapitel und offene Fragen sind Aufgaben (`- [ ]`). Wer Aufgaben vaultweit sammelt (Tasks, Dataview), schließt dort diese beiden Ordner aus.
 
@@ -41,6 +42,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 
 `[ ]` offen, `[/]` angefangen, `[x]` gelesen, `[>]` nochmal lesen.
 „(ab S. 9)“ reicht bis zum nächsten Kapitel, „(S. 9–32)“ ist ein fester Bereich.
+Eigene Aufgaben zählen nicht als Kapitel, wenn sie nach dem Leseprotokoll oder unter einer Überschrift wie „Aufgaben“ oder „To-do“ stehen, eine Frist (📅) haben oder mit `#aufgabe` markiert sind. Zeilen mit Seitenangabe sind immer Kapitel, außer mit `#aufgabe`.
 Kapitel am besten über „Bearbeiten“ umbenennen, dann bleibt das Leseprotokoll stimmig. Wer es in der Notiz tut, ändert den Namen auch dort.
 
 ## ISBN-Suche
@@ -54,7 +56,7 @@ Fragt nur nach Tippen auf „Suchen“ die Deutsche Nationalbibliothek und Open 
 - Arten: Gedanke, Zitat, Frage, These, Definition. Bei einer Definition steht der Begriff in der ersten Zeile, die Erklärung darunter.
 - „Bild anhängen“ speichert Bilder als JPEG dort, wo Obsidian Anhänge ablegt.
 - „Weitergeben“ (im Buch und in der Notizansicht, dort für die gefilterten Notizen): Zusammenfassung als Markdown, Quellenangabe, BibTeX und Karteikarten für Anki. Karten entstehen aus Definitionen und aus abgehakten Fragen mit einer Antwort darunter. Dateien landen im Ordner der Lesenotizen und überschreiben nie eine vorhandene.
-- „Quellen und BibTeX“ unter dem Katalog gibt die Angaben aller gezeigten Bücher aus.
+- „Quellen und Lesezeiten“ unter dem Katalog gibt Quellenangaben und alle Lesezeiten (CSV) der gezeigten Bücher aus.
 
 ## Fotos scannen
 
@@ -78,7 +80,7 @@ In der Lesenotiz schreibt „Zitat aus Foto“ eine Buchseite ab, oder nur die m
 - Notizen (oben im Menü): alle Lesenotizen durchsuchen, nach Thema, Art und offenen Fragen filtern.
 - Leseziele pro Tag oder Woche, für alle Bücher oder ein Thema (Statistik, bei gesetzten Zielen auch im Katalog). Sie liegen in den Plugin-Daten.
 - Jahresrückblick: fertige Bücher, Lesezeit je Monat, Themen, intensivste Kapitel.
-- Termine und Sammlungen stehen als Schlagwort am Ende der Kapitelzeile, z. B. `- [ ] Taufe (ab S. 571) #sammlung/Taufe #termin/Dogmatik_I`. Das Datum liegt in den Plugin-Daten. `#lehrstück/…` und `#prüfung/…` aus früheren Versionen gelten weiter.
+- Termine und Sammlungen stehen als Schlagwort am Ende der Kapitelzeile, z. B. `- [ ] Taufe (ab S. 571) #sammlung/Taufe #termin/Dogmatik_I`. Datum und Leseziele stehen in der Notiz „Leseplan“ im Ordner der Lesenotizen (Eigenschaft `leseplan: true`), etwa `- 2027-01-31 | #termin/Dogmatik_I` und `- Theologie | 300 min | Woche`. `#lehrstück/…` und `#prüfung/…` aus früheren Versionen gelten weiter.
 - Römische Seiten: „(S. IX–XVIII)“. Randnummern: `format: Randnummern` und `nummern: 69` in den Eigenschaften, Kapitel mit „(Nr. 1–8)“ oder „(ab Nr. 9)“.
 - Unter einer Lesenotiz stehen Datum, Bibelstelle und Stichworte: `*2026-12-24* · Röm 3,28 #Gnade`. Bibelstellen und `#Stichworte` im Text zählen auch. Die Suche nach „Röm 3“ findet „Röm 3,21–31“.
 - Weiterlesen: die Seite nach der zuletzt protokollierten Sitzung.

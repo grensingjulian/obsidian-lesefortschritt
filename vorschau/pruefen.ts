@@ -21,8 +21,9 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.clock.install({ time: new Date(2026, 11, 24, 21, 0) }); // unabhängig von der echten Uhrzeit
   await s.goto('http://test/');
   await s.addScriptTag({ path: 'vorschau/bundle.js' });
-  await s.evaluate(async (t: string) => { const w = window as any; w.setze('Beispiel-Dogmatik.md', t); await w.starte(); }, text);
+  await s.evaluate(async (t: string) => { const w = window as any; w.setze('Beispiel-Dogmatik.md', t); localStorage.setItem('d', JSON.stringify({ pruefungen: [{ marke: 'prüfung/Früher', datum: '2027-05-05' }] })); await w.starte(); }, text);
   await s.getByLabel('Buch', { exact: true }).selectOption('Beispiel-Dogmatik.md');
+  await s.waitForTimeout(400); // Der übernommene Leseplan löst noch ein Neuzeichnen aus
   await s.locator('.lf-karte-flaeche').waitFor();
   assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390, 'kein Querscrollen');
   await s.screenshot({ path: `vorschau/${thema}.png`, fullPage: true });
@@ -499,7 +500,10 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Speichern', { exact: true }).click();
   await s.waitForFunction(() => (window as any).texte['Beispiel-Dogmatik.md'].includes('verlag: "Mohr Siebeck"'));
   await s.getByLabel('Buch', { exact: true }).selectOption({ label: 'Alle Bücher' });
-  await s.getByText('Quellen und BibTeX').click();
+  await s.getByText('Quellen und Lesezeiten').click();
+  await s.getByText('CSV speichern').click();
+  await hinweis('Meine Bücher – Lesezeiten 2026-12-24.csv');
+  assert.match(await s.evaluate(() => (window as any).texte['Lesenotizen/Meine Bücher – Lesezeiten 2026-12-24.csv']), /;Beispiel-Dogmatik;[^\n]*;613;650;Seite\r\n/);
   await s.getByText('BibTeX kopieren').click();
   assert.match(await s.evaluate(() => (window as any).kopiert), /publisher = \{Mohr Siebeck\}[\s\S]*@book/);
   if (thema === 'light') await s.screenshot({ path: 'vorschau/literatur.png' });
@@ -570,6 +574,41 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.locator('.lf-buch').first().waitFor();
   assert.equal(await s.evaluate(() => [...document.querySelectorAll('.lf')].reduce((n, x) => n + x.scrollTop, 0)), 0);
   await s.screenshot({ path: `vorschau/start-${thema}.png` });
+  // Termine und Ziele stehen in einer Notiz, Altes aus den Plugin-Daten ist übernommen
+  const [leseplan, gespeichert] = await s.evaluate(() => [(window as any).texte['Lesenotizen/Leseplan.md'], JSON.parse(localStorage.getItem('d')!)]);
+  assert.match(leseplan, /## Termine\n\n- 2027-05-05 \| #prüfung\/Früher\n- 2026-12-31 \| #termin\/\S+\n[\s\S]*## Leseziele\n\n- Theologie \| 3000 min \| Woche\n- Alle Bücher \| 45 min \| Tag\n$/);
+  assert.deepEqual([gespeichert.pruefungen, gespeichert.ziele], [[], []]);
+  // Zwei Bücher bekamen oben dieselbe ISBN
+  await s.getByText('Vergleichen').click();
+  await s.getByText('Es sind zwei verschiedene Bücher').click();
+  await s.getByText('Vergleichen').waitFor({ state: 'detached' });
+  // Sync-Kopie mit Windows-Zeilenenden und einer Lesezeit, die nur dort steht
+  await s.evaluate(() => {
+    const w = window as any, t = w.texte['Beispiel-Dogmatik.md'];
+    w.setze('Beispiel-Dogmatik (1).md', `${t.trimEnd()}\n- 2026-12-24 05:00 | 11 min | S. 700–701 | § 7 Eschatologie › 7.2 Vollendung\n`);
+    w.setze('Beispiel-Dogmatik.md', t.replace(/\n/g, '\r\n'));
+  });
+  await s.getByText('sind vermutlich dasselbe Buch').waitFor();
+  await s.getByText('Vergleichen').click();
+  await s.getByText('1 davon nur hier').waitFor();
+  await s.screenshot({ path: `vorschau/doppelt-${thema}.png` });
+  await s.getByText('Diese behalten').first().click();
+  await hinweis('1 Lesezeit übernommen. „Beispiel-Dogmatik (1).md“ zählt nicht mehr mit.');
+  await s.getByText('Vergleichen').waitFor({ state: 'detached' });
+  const behalten = await notiz();
+  assert.ok(behalten.includes('05:00 | 11 min') && !/[^\r]\n/.test(behalten), 'Zeilenenden bleiben');
+  assert.match(await s.evaluate(() => (window as any).texte['Beispiel-Dogmatik (1).md']), /lesebuch: false/);
+  // Vorhandene ISBN beim Anlegen
+  await s.getByText('Neues Buch', { exact: true }).click();
+  await s.getByLabel('ISBN').fill('978-3-16-148410-0');
+  await s.getByText('Suchen', { exact: true }).click();
+  await s.getByText('Dieses Buch gibt es schon: „Einführung Theologie“.').waitFor();
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/isbn-doppelt.png' });
+  await s.getByLabel('Titel').fill('Zweites Exemplar');
+  await s.getByText('Trotzdem anlegen').click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await s.getByText('Anfangen mit S. 1').waitFor();
+  assert.equal(await s.getByText('Vergleichen').count(), 0);
   assert.deepEqual(fehler, []);
   console.log(thema, 'ok');
 }));

@@ -11,6 +11,9 @@ import { FotoLesen } from './foto.ts';
 import { NotizSchreiben } from './notizdialog.ts';
 import { VERLAGSFELDER, type Quelle, type Verlagsangaben } from './quelle.ts';
 import { Weitergeben } from './weitergeben.ts';
+import { Vergleichen } from './doppelt.ts';
+import { PLANDATEI, parsePlan, uebernimm, vereinePlaene, type Planung } from './leseplan.ts';
+import { ergaenzeSitzungen, fehlende, gleicheIsbn, zwillinge } from './zwilling.ts';
 
 const ANSICHT = 'lesefortschritt';
 const ALLE = '';
@@ -20,7 +23,11 @@ const NOTIZEN = '#notizen';
 const JAHR = '#jahr';
 const ANSICHTEN: [string, string][] = [[STATISTIK, 'Statistik'], [PLANEN, 'Planen'], [NOTIZEN, 'Notizen'], [JAHR, 'Jahresrückblick']];
 export interface Uhr extends k.Lauf { pfad: string; abschnitt: string; seite: number | null }
-export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe; thema: string; stand: '' | k.Stand; pruefungen: { marke: string; datum: string }[]; lehrstueck: string; ziele: Ziel[] }
+export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe; thema: string; stand: '' | k.Stand; lehrstueck: string;
+  /** Pfade von Büchern, die trotz Ähnlichkeit verschieden sind */
+  verschieden: [string, string][];
+  /** Nur noch zum Übernehmen aus Versionen vor 0.11, sonst leer. Steht jetzt in der Notiz „Leseplan“. */
+  pruefungen: Planung['termine']; ziele: Ziel[] }
 export interface Geladen { datei: TFile; buch: k.Buch; werte: k.Wert[]; autor: string; isbn: string; quelle: Quelle; themen: string[]; bild: string | null; format: k.Format; stand: k.Stand; standVonHand: boolean; fertig: string; bewertung: number; fazit: string; notiz: TFile | null; notizen: n.Eintrag[] }
 
 
@@ -28,7 +35,12 @@ export interface Geladen { datei: TFile; buch: k.Buch; werte: k.Wert[]; autor: s
 const SCHLUESSEL = 'lesefortschritt-claude-schluessel';
 
 export default class Lesefortschritt extends Plugin {
-  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null, tiefe: 'alles', thema: '', stand: '', pruefungen: [], lehrstueck: '', ziele: [] };
+  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null, tiefe: 'alles', thema: '', stand: '', lehrstueck: '', verschieden: [], pruefungen: [], ziele: [] };
+  /** Termine und Leseziele aus der Notiz „Leseplan“ */
+  planung: Planung = { termine: [], ziele: [] };
+  private neuerPlan = '';
+  /** Zuletzt geladene Bücher */
+  geladen: Geladen[] = [];
   /** Suche in „Notizen“ und Jahr des Rückblicks gelten nur bis zum Neustart. */
   filter: n.Filter = { suche: '', art: '', stichwort: '', bibel: '' };
   jahr = '';
@@ -54,7 +66,7 @@ export default class Lesefortschritt extends Plugin {
       return !!this.daten.uhr;
     } });
     // Nachfrage beim Öffnen, beim Zurückkehren in die App und während sie offen ist.
-    this.app.workspace.onLayoutReady(() => this.frageNach());
+    this.app.workspace.onLayoutReady(() => { this.frageNach(); void this.uebernimmPlan().catch(meldung); });
     this.registerDomEvent(document, 'visibilitychange', () => { if (!document.hidden) this.frageNach(); });
     this.registerInterval(window.setInterval(() => this.frageNach(), 60000));
     const neu = debounce(() => this.zeichne(), 200, true);
@@ -65,6 +77,7 @@ export default class Lesefortschritt extends Plugin {
       const { uhr } = this.daten;
       if (uhr?.pfad === alt) uhr.pfad = datei.path;
       if (this.daten.buch === alt) this.daten.buch = datei.path;
+      if (this.daten.verschieden.some((x) => x.includes(alt))) this.daten.verschieden = this.daten.verschieden.map(([a, b]) => [a === alt ? datei.path : a, b === alt ? datei.path : b]);
       if (!this.eigene.has(alt) && !(datei instanceof TFile && this.betrifft(datei))) return;
       void this.sichere();
       neu();
@@ -73,11 +86,76 @@ export default class Lesefortschritt extends Plugin {
 
   async onExternalSettingsChange() {
     this.daten = { ...this.daten, ...(await this.loadData()) };
+    await this.uebernimmPlan();
     this.zeichne();
   }
 
   private betrifft(d: TFile) {
-    return this.eigene.has(d.path) || this.app.metadataCache.getFileCache(d)?.frontmatter?.['lesebuch'] === true;
+    const f = this.app.metadataCache.getFileCache(d)?.frontmatter;
+    return this.eigene.has(d.path) || f?.['lesebuch'] === true || f?.['leseplan'] === true;
+  }
+
+  /** Einziger Weg, eine Notiz zu ändern: hält Windows-Zeilenenden ein. */
+  aendere(datei: TFile, f: (text: string) => string) { return this.app.vault.process(datei, (t) => k.mitZeilenenden(t, f)); }
+
+  // ---------- Leseplan ----------
+
+  /** Nach einer Sync-Kopie können es mehrere sein, die am erwarteten Ort zuerst. */
+  private plannotizen(): TFile[] {
+    const ordner = this.daten.notizordner.trim() ? normalizePath(this.daten.notizordner) : '';
+    const erwartet = [this.neuerPlan, ordner && ordner !== '/' ? `${ordner}/Leseplan.md` : 'Leseplan.md'];
+    return this.app.vault.getMarkdownFiles().filter((d) => {
+      const cache = this.app.metadataCache.getFileCache(d);
+      // Frisch angelegt oder beim Start kennt Obsidian die Eigenschaften noch nicht.
+      return cache?.frontmatter ? cache.frontmatter['leseplan'] === true : !cache && erwartet.includes(d.path);
+    }).sort((a, b) => Number(erwartet.includes(b.path)) - Number(erwartet.includes(a.path)) || a.path.localeCompare(b.path));
+  }
+
+  /** `f` läuft über jede Plannotiz; neue Einträge gehören nur in die erste. */
+  async aenderePlan(f: (text: string, erste: boolean) => string, anlegen: boolean) {
+    const dateien = this.plannotizen();
+    if (!dateien.length && anlegen) this.neuerPlan = await this.speichereDatei('Leseplan', 'md', f(PLANDATEI, true));
+    for (const [i, d] of dateien.entries()) await this.aendere(d, (t) => f(t, !i));
+    await this.ladePlan();
+  }
+
+  private async ladePlan() {
+    const texte = await Promise.all(this.plannotizen().map((d) => this.app.vault.cachedRead(d)));
+    this.planung = vereinePlaene([...texte.map(parsePlan), { termine: this.daten.pruefungen, ziele: this.daten.ziele }]);
+  }
+
+  private async uebernimmPlan() {
+    const { pruefungen, ziele } = this.daten;
+    if (!pruefungen.length && !ziele.length) return;
+    await this.aenderePlan((t, erste) => (erste ? uebernimm(t, { termine: pruefungen, ziele }) : t), true);
+    // Erst leeren, wenn die Notiz geschrieben ist.
+    this.daten.pruefungen = [];
+    this.daten.ziele = [];
+    await this.sichere();
+  }
+
+  // ---------- Doppelte Bücher ----------
+
+  doppelte(): [Geladen, Geladen][] {
+    return zwillinge(this.geladen).filter(([a, b]) => !this.daten.verschieden.some((x) => x.includes(a.datei.path) && x.includes(b.datei.path)));
+  }
+
+  trenne(a: string, b: string) { this.merke({ verschieden: [...this.daten.verschieden, [a, b]] }); }
+
+  /** Holt fehlende Lesezeiten aus `weg` und lässt `weg` nicht mehr mitzählen. Gelöscht wird nichts. */
+  async behalte(g: Geladen, weg: Geladen): Promise<string> {
+    const quelle = k.parseBuch(await this.app.vault.read(weg.datei));
+    let dazu = 0;
+    await this.aendere(g.datei, (t) => { dazu = fehlende(k.parseBuch(t), quelle).length; return ergaenzeSitzungen(t, quelle); });
+    const notizen = this.app.metadataCache.getFileCache(weg.datei)?.frontmatter?.['lesenotizen'];
+    if (notizen && !g.notiz) await this.app.fileManager.processFrontMatter(g.datei, (f) => { f.lesenotizen = notizen; });
+    await this.app.fileManager.processFrontMatter(weg.datei, (f) => { f.lesebuch = false; });
+    if (this.daten.uhr?.pfad === weg.datei.path) this.daten.uhr.pfad = g.datei.path;
+    if (this.daten.buch === weg.datei.path) this.daten.buch = g.datei.path;
+    await this.sichere();
+    this.zeichne();
+    const andere = g.notiz && weg.notiz && g.notiz.path !== weg.notiz.path ? ` Die Lesenotizen der anderen stehen weiter in „${weg.notiz.path}“.` : '';
+    return `${dazu === 1 ? '1 Lesezeit' : `${dazu} Lesezeiten`} übernommen. „${weg.datei.path}“ zählt nicht mehr mit.${andere}`;
   }
 
   /** Pfad im Ordner, der bei Bedarf angelegt wird; leer heißt Hauptebene des Vaults. */
@@ -130,7 +208,9 @@ export default class Lesefortschritt extends Plugin {
     k.gleicheSchreibweise(buecher.map((b) => b.themen)).forEach((themen, i) => { buecher[i]!.themen = themen; });
     this.themen = [...new Set(buecher.flatMap((b) => b.themen))].sort((a, b) => a.localeCompare(b, 'de'));
     this.stichworte = n.alleStichworte(buecher.flatMap((b) => b.notizen)).map((x) => x.name.replace(/_/g, ' '));
-    this.eigene = new Set(buecher.flatMap((b) => (b.notiz ? [b.datei.path, b.notiz.path] : [b.datei.path])));
+    this.eigene = new Set([...buecher.flatMap((b) => (b.notiz ? [b.datei.path, b.notiz.path] : [b.datei.path])), ...this.plannotizen().map((d) => d.path)]);
+    await this.ladePlan();
+    this.geladen = buecher;
     return buecher;
   }
 
@@ -149,7 +229,7 @@ export default class Lesefortschritt extends Plugin {
   }
 
   async status(datei: TFile, id: string, status: k.Status) {
-    await this.app.vault.process(datei, (t) => k.setzeStatus(t, id, status));
+    await this.aendere(datei, (t) => k.setzeStatus(t, id, status));
   }
 
   /** Es zählt nur die Verknüpfung im Buch: So darf die Notiz umbenannt und verschoben werden. */
@@ -173,7 +253,7 @@ export default class Lesefortschritt extends Plugin {
       const pfad = await this.app.fileManager.getAvailablePathForAttachment(`${buch.basename} ${eintrag.datum}.jpg`, datei.path);
       pfade.push((await this.app.vault.createBinary(pfad, Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer)).path);
     }
-    await this.app.vault.process(datei, (t) => n.fuegeNotizEin(t, { ...eintrag, bilder: pfade }));
+    await this.aendere(datei, (t) => n.fuegeNotizEin(t, { ...eintrag, bilder: pfade }));
   }
 
   /** Legt neben den Lesenotizen eine neue Datei an und überschreibt nie eine vorhandene. */
@@ -312,6 +392,12 @@ class Ansicht extends ItemView {
     knopf(kopf, 'Neues Buch', () => new NeuesBuch(this.app, this.plugin).open());
 
     this.uhr(el, buecher);
+    const paar = this.plugin.doppelte().find((x) => !gewaehlt || x.includes(gewaehlt));
+    if (paar) {
+      const [a, b] = paar;
+      const karte = abschnittKarte(el, 'Doppeltes Buch?', (rechts) => knopf(rechts, 'Vergleichen', () => new Vergleichen(this.plugin, paar).open()));
+      karte.createDiv({ cls: 'lf-leise', text: a.datei.basename === b.datei.basename ? `„${a.datei.basename}“ liegt vermutlich zweimal im Vault.` : `„${a.datei.basename}“ und „${b.datei.basename}“ sind vermutlich dasselbe Buch.` });
+    }
     if (!buecher.length) {
       el.createEl('p', { text: 'Noch kein Buch. Lege eines an oder setze in einer Notiz die Eigenschaft „lesebuch“ auf wahr.' });
       return;
@@ -336,7 +422,7 @@ class Ansicht extends ItemView {
       if (ansicht === NOTIZEN) notizAnsicht(el, this.plugin, passende);
       else {
         // Im Katalog nur, wenn es Ziele gibt; setzen kann man sie in der Statistik.
-        if (daten.ziele.length) zielKarte(el, this.plugin, buecher);
+        if (this.plugin.planung.ziele.length) zielKarte(el, this.plugin, buecher);
         this.katalog(el, passende);
         if (passende.length) this.literatur(el, passende);
       }
@@ -468,9 +554,9 @@ class Ansicht extends ItemView {
     for (const [f, text] of felder) anzeige(f, text);
   }
 
-  /** Quellenangaben aller gezeigten Bücher, z. B. für Zotero. */
+  /** Quellenangaben und Lesezeiten aller gezeigten Bücher. */
   private literatur(el: HTMLElement, buecher: Geladen[]) {
-    knopf(el.createDiv({ cls: 'lf-kopf' }), 'Quellen und BibTeX', () => new Weitergeben(this.plugin, 'Meine Bücher', buecher.map((g) => ({ g, notizen: [] }))).open());
+    knopf(el.createDiv({ cls: 'lf-kopf' }), 'Quellen und Lesezeiten', () => new Weitergeben(this.plugin, 'Meine Bücher', buecher.map((g) => ({ g, notizen: [] }))).open());
   }
 
   private katalog(el: HTMLElement, buecher: Geladen[]) {
@@ -940,7 +1026,7 @@ class Eintrag extends Modal {
       }
       laeuft = true;
       try {
-        await this.app.vault.process(g.datei, (t) => (alt ? k.aendereSitzung(t, alt, sitzung(s)) : k.bucheSitzung(t, sitzung(s), w.wahl)));
+        await this.plugin.aendere(g.datei, (t) => (alt ? k.aendereSitzung(t, alt, sitzung(s)) : k.bucheSitzung(t, sitzung(s), w.wahl)));
         // Wer weiterliest, hat das Buch nicht mehr weggelegt.
         if (uhr && g.standVonHand && (g.stand === 'Pausiert' || g.stand === 'Abgebrochen')) await this.plugin.setzeStand(g.datei, '');
         if (uhr) await this.plugin.stoppe();
@@ -949,7 +1035,7 @@ class Eintrag extends Modal {
     };
     const unten = new Setting(el);
     if (uhr) unten.addButton((b) => b.setButtonText('Verwerfen').onClick(() => { void this.plugin.stoppe(); this.close(); }));
-    if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void this.app.vault.process(g.datei, (t) => k.aendereSitzung(t, alt, null)).then(() => this.close()).catch(meldung));
+    if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void this.plugin.aendere(g.datei, (t) => k.aendereSitzung(t, alt, null)).then(() => this.close()).catch(meldung));
     unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => void sichern()));
     zeigeVerteilung();
   }
@@ -968,14 +1054,20 @@ class NeuesBuch extends Modal {
     const el = this.contentEl;
     let neuRechnen = () => {};
     const setzer: Partial<Record<keyof typeof w, (v: string) => void>> = {};
+    let vorhanden: Geladen[] = [];
     isbnFeld(el, (nummer, info) => {
       fund = { nummer, cover: info.cover };
+      vorhanden = this.plugin.geladen.filter((b) => gleicheIsbn(b.isbn, nummer));
+      schonDa.setText(vorhanden.length ? `Dieses Buch gibt es schon: „${vorhanden[0]!.datei.basename}“.` : '');
+      anlegen.setButtonText(vorhanden.length ? 'Trotzdem anlegen' : 'Anlegen');
       setzer.titel?.(info.titel);
       setzer.autor?.(info.autor);
       setzer.seiten?.(info.seiten ? String(info.seiten) : '');
       quelle.setze(info);
       if (!info.seiten) new Notice('Gefunden, aber ohne Seitenzahl. Bitte selbst eintragen.');
     });
+    const schonDa = el.createDiv({ cls: 'lf-hinweis', attr: { role: 'status' } });
+    let anlegen!: { setButtonText(text: string): unknown };
     let format: k.Format = 'Buch', seitenFeld: HTMLElement | null = null;
     const einheit = () => k.einheitVon(format);
     const feld = (name: string, art: 'titel' | 'autor') => new Setting(el).setName(name).addText((t) => {
@@ -999,7 +1091,7 @@ class NeuesBuch extends Modal {
     const quelle = quellenfelder(el, { auflage: '', ort: '', verlag: '', jahr: '' });
     const zeige = inhaltsfeld(this.plugin, el, (v) => { w.gliederung = v; }, () => k.neueNotiz(w.gliederung, { seiten: Number(w.seiten) || null, format }), einheit);
     neuRechnen = zeige;
-    new Setting(el.createDiv({ cls: 'lf-fuss' })).addButton((b) => b.setButtonText('Anlegen').setCta().onClick(async () => {
+    new Setting(el.createDiv({ cls: 'lf-fuss' })).addButton((b) => (anlegen = b).setButtonText('Anlegen').setCta().onClick(async () => {
       if (laeuft) return;
       const name = dateiname(w.titel);
       if (!name) return void new Notice('Bitte einen Titel angeben.');
@@ -1014,11 +1106,13 @@ class NeuesBuch extends Modal {
         const datei = await this.app.vault.create(pfad, k.neueNotiz(w.gliederung, { autor: w.autor.trim(), isbn: fund?.nummer, seiten, titelbild, themen, format, ...quelle.werte() }));
         if (fund && !titelbild) new Notice('Kein Titelbild gefunden. Du kannst in der Notiz unter „titelbild“ ein eigenes Bild eintragen.');
         this.plugin.daten.buch = datei.path;
+        // Wer bewusst ein zweites anlegt, soll nicht danach gefragt werden.
+        for (const x of vorhanden) this.plugin.daten.verschieden.push([x.datei.path, datei.path]);
         await this.plugin.sichere();
         this.close();
         await this.plugin.oeffne();
         this.plugin.zeichne();
-      } catch (e) { meldung(e); b.setButtonText('Anlegen'); } finally { laeuft = false; }
+      } catch (e) { meldung(e); b.setButtonText(vorhanden.length ? 'Trotzdem anlegen' : 'Anlegen'); } finally { laeuft = false; }
     }));
   }
   override onClose() { this.contentEl.empty(); }
@@ -1118,7 +1212,7 @@ class Bearbeiten extends Modal {
       try {
         const geaendert = new Map([...teile].filter(([a, b]) => a !== b.trim()).map(([a, b]) => [a, b.trim()]));
         let ids = new Map<string, string>();
-        await this.app.vault.process(g.datei, (t) => {
+        await this.plugin.aendere(g.datei, (t) => {
           const r = k.bearbeiteKapitel(t, edits, geaendert);
           ids = r.ids;
           return r.text;
@@ -1156,14 +1250,14 @@ class KapitelErgaenzen extends Modal {
     this.titleEl.setText('Kapitel ergänzen');
     let eingabe = '', roh = '', laeuft = false;
     const el = this.contentEl;
-    void this.app.vault.cachedRead(this.g.datei).then((t) => { roh = t; }).catch(meldung);
+    void this.app.vault.cachedRead(this.g.datei).then((t) => { roh = t.replace(/\r\n/g, '\n'); }).catch(meldung);
     inhaltsfeld(this.plugin, el, (v) => { eingabe = v; }, () => k.ergaenzeKapitel(roh, eingabe), () => this.g.buch.einheit);
     new Setting(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(async () => {
       const inhalt = k.liesInhalt(eingabe, this.g.buch.einheit);
       if (laeuft || (!inhalt.zeilen.length && !inhalt.ende)) return;
       laeuft = true;
       try {
-        if (inhalt.zeilen.length) await this.app.vault.process(this.g.datei, (t) => k.ergaenzeKapitel(t, eingabe));
+        if (inhalt.zeilen.length) await this.plugin.aendere(this.g.datei, (t) => k.ergaenzeKapitel(t, eingabe));
         if (inhalt.ende && this.g.buch.einheit !== '%') await this.app.fileManager.processFrontMatter(this.g.datei, (f) => { f[this.g.buch.einheit ? 'nummern' : 'seiten'] = inhalt.ende; });
         this.close();
         this.plugin.zeichne();

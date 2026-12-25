@@ -78,6 +78,17 @@ function liesOrt(text: string, einheit: Einheit): { titel: string; ab: boolean; 
 const MARKEN = /(?:\s+#(?:lehrstück|prüfung|sammlung|termin)\/[\p{L}\p{N}_-]+)+\s*$/iu;
 const liesMarken = (z: string) => MARKEN.exec(z)?.[0].trim().split(/\s+/).map((x) => x.slice(1)) ?? [];
 
+// Eigene Aufgaben in der Buchnotiz sind keine Kapitel. Mit Seitenangabe zählt eine Zeile trotzdem, außer bei #aufgabe.
+const AUFGABENTEIL = /^(?:(?:meine|eigene|offene|noch)\s+)*(?:aufgaben?|to[- ]?dos?(?:[- ]liste)?|tasks?|checkliste|merkliste|(?:zu )?erledigen)\s*:?$/i;
+const FRIST = /[📅⏳🛫🔁]/u;
+const KEIN_KAPITEL = /(?:^|\s)#(?:aufgabe|todo|task)(?=\s|$)/i;
+
+/** Ändert den Text und behält Windows-Zeilenenden bei. Alle ändernden Funktionen rechnen mit \n. */
+export function mitZeilenenden(text: string, f: (t: string) => string): string {
+  if (!text.includes('\r\n')) return f(text);
+  return f(text.replace(/\r\n/g, '\n')).replace(/\n/g, '\r\n');
+}
+
 const zwei = (n: number) => String(n).padStart(2, '0');
 export const seitenzahl = (s: Seiten | null) => (s ? s.bis - s.von + 1 : 0);
 const mitEinheit = (s: string, e: Einheit) => (e === '%' ? `${s} %` : `${e || 'S.'} ${s}`);
@@ -103,7 +114,7 @@ export function parseBuch(text: string): Buch {
   const nurAnfang: Abschnitt[] = [];
   const zeilen = text.split(/\r?\n/);
   const gesehen = new Map<string, number>();
-  let teil = '', zaun = false, protokollEbene = 0, i = 0;
+  let teil = '', zaun = false, protokollEbene = 0, nachProtokoll = false, i = 0;
   if (zeilen[0] === '---') {
     const ende = zeilen.indexOf('---', 1);
     if (ende > 0) {
@@ -128,7 +139,7 @@ export function parseBuch(text: string): Buch {
     const h = /^(#{1,6})\s+(.*?)\s*$/.exec(z);
     if (h) {
       const ebene = h[1]!.length;
-      if (h[2] === PROTOKOLL) protokollEbene = ebene;
+      if (h[2] === PROTOKOLL) { protokollEbene = ebene; nachProtokoll = buch.abschnitte.length > 0; }
       else if (!protokollEbene || ebene <= protokollEbene) { protokollEbene = 0; teil = h[2]!; }
       continue;
     }
@@ -148,8 +159,10 @@ export function parseBuch(text: string): Buch {
     const inhalt = a[4]!.replace(MARKEN, '');
     const p = liesOrt(inhalt, einheit);
     const titel = p ? p.titel : inhalt.trim();
-    if (!titel) continue;
+    if (!titel || KEIN_KAPITEL.test(a[4]!)) continue;
     const basis = teil ? `${teil} › ${titel}` : titel;
+    // Nach dem Protokoll legt das Plugin nie Kapitel an. Was dort schon Lesezeit hat, bleibt trotzdem eines.
+    if (!p && (AUFGABENTEIL.test(teil) || FRIST.test(titel) || (nachProtokoll && !buch.sitzungen.some((s) => s.abschnitt === basis)))) continue;
     const n = (gesehen.get(basis) ?? 0) + 1;
     gesehen.set(basis, n);
     const zeichen = a[2] === 'X' ? 'x' : a[2]!;
@@ -207,12 +220,14 @@ export function setzeMarken(text: string, id: string, marken: string[]): string 
   return zeilen.join('\n');
 }
 
-export function trageEin(text: string, s: Sitzung): string {
-  const eintrag = alsEintrag(s);
+export const trageEin = (text: string, s: Sitzung) => haengeAn(text, PROTOKOLL, alsEintrag(s));
+
+/** Hängt eine Zeile an den Abschnitt mit dieser Überschrift an und legt ihn bei Bedarf an. */
+export function haengeAn(text: string, ueberschrift: string, eintrag: string): string {
   const zeilen = text.split('\n');
-  const kopf = new RegExp(`^(#{1,6})\\s+${PROTOKOLL}\\s*$`);
+  const kopf = new RegExp(`^(#{1,6})\\s+${ueberschrift}\\s*$`);
   const start = zeilen.findIndex((z) => kopf.test(z));
-  if (start < 0) return `${text.trimEnd()}\n\n## ${PROTOKOLL}\n\n${eintrag}\n`;
+  if (start < 0) return `${text.trimEnd()}\n\n## ${ueberschrift}\n\n${eintrag}\n`;
   let ende = start + 1;
   while (ende < zeilen.length && !/^#{1,6}\s/.test(zeilen[ende]!)) ende++;
   let ziel = ende;

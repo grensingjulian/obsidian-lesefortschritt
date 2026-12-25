@@ -1,5 +1,6 @@
 // Fotos eines Inhaltsverzeichnisses abschreiben lassen. Ergebnis ist Text im Format von liesInhalt().
-import Anthropic from '@anthropic-ai/sdk';
+// Das SDK macht den Großteil der Plugin-Datei aus, darum wird es erst beim ersten Scan ausgeführt.
+let sdk: typeof import('@anthropic-ai/sdk').default | null = null;
 
 export type Tiefe = 'alles' | 'haupt';
 const NICHTS = 'KEIN INHALTSVERZEICHNIS';
@@ -33,19 +34,21 @@ export function groesse(breite: number, hoehe: number): { breite: number; hoehe:
 
 /** Sagt in Alltagssprache, was schiefging. */
 export function fehlertext(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return 'Der API-Schlüssel wird nicht angenommen. Bitte in den Einstellungen prüfen.';
-  if (e instanceof Anthropic.PermissionDeniedError) return 'Dieser API-Schlüssel darf das Modell nicht benutzen.';
-  if (e instanceof Anthropic.RateLimitError) return 'Zu viele Anfragen. Versuch es in einer Minute noch einmal.';
-  if (e instanceof Anthropic.APIConnectionError) return 'Keine Verbindung zu Claude. Besteht eine Internetverbindung?';
-  if (e instanceof Anthropic.InternalServerError) return 'Claude ist gerade überlastet oder gestört. Versuch es später noch einmal.';
-  if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) return 'Das API-Guthaben ist aufgebraucht. Aufladen geht unter platform.claude.com.';
+  if (!sdk) return e instanceof Error ? e.message : String(e);
+  if (e instanceof sdk.AuthenticationError) return 'Der API-Schlüssel wird nicht angenommen. Bitte in den Einstellungen prüfen.';
+  if (e instanceof sdk.PermissionDeniedError) return 'Dieser API-Schlüssel darf das Modell nicht benutzen.';
+  if (e instanceof sdk.RateLimitError) return 'Zu viele Anfragen. Versuch es in einer Minute noch einmal.';
+  if (e instanceof sdk.APIConnectionError) return 'Keine Verbindung zu Claude. Besteht eine Internetverbindung?';
+  if (e instanceof sdk.InternalServerError) return 'Claude ist gerade überlastet oder gestört. Versuch es später noch einmal.';
+  if (e instanceof sdk.BadRequestError && /credit balance/i.test(e.message)) return 'Das API-Guthaben ist aufgebraucht. Aufladen geht unter platform.claude.com.';
   return e instanceof Error ? e.message : String(e);
 }
 
 /** `bilder` sind JPEGs in Base64. `bisher` bekommt laufend den schon gelesenen Text. */
 async function frage(schluessel: string, bilder: string[], text: string, abbruch: AbortSignal, bisher: (text: string) => void): Promise<string> {
   // dangerouslyAllowBrowser: Der Schlüssel gehört dem Nutzer selbst und liegt nur auf dessen Gerät.
-  const client = new Anthropic({ apiKey: schluessel, dangerouslyAllowBrowser: true, maxRetries: 1 });
+  sdk ??= (await import('@anthropic-ai/sdk')).default;
+  const client = new sdk({ apiKey: schluessel, dangerouslyAllowBrowser: true, maxRetries: 1 });
   const lauf = client.beta.messages.stream({
     model: 'claude-opus-5-6',
     max_tokens: 32000,

@@ -96,7 +96,7 @@
 input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-edit button { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; }
 .lf-weg input { text-decoration: line-through; opacity: 0.5; }
-.lf-fuss { position: sticky; bottom: 0; background: var(--background-primary); }
+.lf-fuss { position: sticky; bottom: 0; background: var(--background-primary); box-shadow: 0 16px 0 var(--background-primary); }
 .lf-uhr > .lf-uhr-text { flex: 1 1 100%; }
 .lf-uhr > button { flex: 1; }
 .lf-pausiert { border-style: dashed; }
@@ -138,3 +138,6 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-quellenfelder summary { padding: 8px 0; cursor: pointer; }
 .lf-quelle { overflow-wrap: anywhere; user-select: text; }
 .lf-weitergeben { margin: 8px 0; }
+.lf-hinweis:empty { display: none; }
+/* Am Handy ordnet Obsidian Dialoge als Spalte an und drückte Textfelder sonst auf eine Zeile zusammen. */
+textarea.lf-gliederung, button:has(+ textarea.lf-gliederung), .modal-content > .lf-karte, .lf-wahlliste, .lf-vorschau { flex-shrink: 0; }

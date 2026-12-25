@@ -12,8 +12,9 @@ export class Weitergeben extends Modal {
   private plugin: Lesefortschritt;
   private name: string;
   private auswahl: { g: Geladen; notizen: n.Eintrag[] }[];
-  /** `name` steht im Dateinamen. */
-  constructor(plugin: Lesefortschritt, name: string, auswahl: { g: Geladen; notizen: n.Eintrag[] }[]) { super(plugin.app); this.plugin = plugin; this.name = name; this.auswahl = auswahl; }
+  private zeiten: boolean;
+  /** `name` steht im Dateinamen. `zeiten` gibt auch die Lesezeiten aus. */
+  constructor(plugin: Lesefortschritt, name: string, auswahl: { g: Geladen; notizen: n.Eintrag[] }[], zeiten = true) { super(plugin.app); this.zeiten = zeiten; this.plugin = plugin; this.name = name; this.auswahl = auswahl; }
 
   override onOpen() {
     const { auswahl, contentEl: el } = this;
@@ -54,6 +55,14 @@ export class Weitergeben extends Modal {
       el.createEl('p', { cls: 'lf-leise', text: k.length ? 'Für Anki, aus Definitionen und beantworteten Fragen. In Anki: „Importieren“ und die Datei wählen.'
         : 'Karten entstehen aus Definitionen (Begriff, darunter die Erklärung) und aus abgehakten Fragen mit einer Antwort darunter.' });
       if (k.length) this.wege(el, 'Karteikarten', 'txt', () => aus.anki(k), () => aus.anki(k), 'Karten speichern', '', 'Karten teilen');
+    }
+
+    const anzahl = auswahl.reduce((x, { g }) => x + g.buch.sitzungen.length, 0);
+    if (this.zeiten && anzahl) {
+      const csv = () => aus.lesezeiten(auswahl.map(({ g }) => ({ titel: g.datei.basename, autor: g.autor, themen: g.themen, buch: g.buch })));
+      el.createEl('h3', { text: `Lesezeiten (${anzahl})` });
+      el.createEl('p', { cls: 'lf-leise', text: 'Als CSV-Tabelle, zum Beispiel für Excel, Numbers oder als Sicherung.' });
+      this.wege(el, 'Lesezeiten', 'csv', csv, csv, 'CSV speichern', '', 'CSV teilen');
     }
   }
 
