@@ -1,5 +1,7 @@
 ---
 lesebuch: true
+autor: "Muster, Eva"
+themen: ["Theologie", "Dogmatik"]
 seiten: 710
 ---
 

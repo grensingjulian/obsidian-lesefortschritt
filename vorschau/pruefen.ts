@@ -10,7 +10,7 @@ import { parseBuch } from '../src/kern.ts';
 const { chromium } = createRequire(import.meta.url)('playwright');
 interface Stand { texte: Record<string, string>; speicher: Record<string, string>; bilder: string[] }
 const text = beispiel('2026-12-24');
-writeFileSync('Beispiel-Dogmatik.md', text);
+writeFileSync('Beispiel-Dogmatik.md', text.replace('lesebuch: true', 'lesebuch: true\nautor: "Muster, Eva"\nthemen: ["Theologie", "Dogmatik"]'));
 const ANFANG: Stand = { texte: { 'Beispiel-Dogmatik.md': text }, speicher: { d: JSON.stringify({ pruefungen: [{ marke: 'prüfung/Früher', datum: '2027-05-05' }] }) }, bilder: [] };
 const JETZT = new Date(2026, 11, 24, 21, 0);
 const NEU = process.argv[2] === 'neu';
