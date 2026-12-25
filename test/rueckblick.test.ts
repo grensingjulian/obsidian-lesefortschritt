@@ -6,7 +6,7 @@ import * as r from '../src/rueckblick.ts';
 
 const s = (datum: string, minuten: number, zeit = '10:00', seiten = '–', abschnitt = 'A') => `- ${datum} ${zeit} | ${minuten} min | ${seiten} | ${abschnitt}`;
 const buch = (zeilen: string[], themen: string[] = [], fertig = '') => ({
-  buch: k.parseBuch(`- [ ] A (ab S. 1)\n- [ ] B (S. 11–20)\n\n## Leseprotokoll\n${zeilen.join('\n')}`), themen, fertig, notizen: [] as { datum: string }[],
+  buch: k.parseBuch(`- [ ] A (ab S. 1)\n- [ ] B (S. 11–20)\n\n## Leseprotokoll\n${zeilen.join('\n')}`), themen, fertige: fertig ? [fertig] : [], notizen: [] as { datum: string }[],
 });
 
 test('Tagesziel mit Serie', () => {
@@ -32,7 +32,7 @@ test('Jahresrückblick', () => {
   const x = r.jahr([a, b], '2026');
   assert.deepEqual([x.minuten, x.seiten, x.tage, x.serie, x.notizen], [280, 20, 3, 2, 1]);
   assert.deepEqual([x.monate[0], x.monate[2]], [270, 10]);
-  assert.deepEqual(x.fertig, [a]);
+  assert.deepEqual(x.fertig.map((y) => y.b), [a]);
   assert.deepEqual(x.themen, [{ name: 'Theologie', minuten: 280 }, { name: 'Ethik', minuten: 200 }]);
   assert.deepEqual(x.kapitel.map((y) => [y.titel, y.minuten]), [['A', 200], ['A', 50], ['B', 30]]);
   assert.deepEqual(r.jahre([a, b], '2027-01-01'), ['2027', '2026', '2025']);

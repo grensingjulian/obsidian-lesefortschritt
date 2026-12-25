@@ -7,6 +7,7 @@ const P = Node.prototype; // auch für Fragmente
 P.createEl = function (t, o = {}) { const e = document.createElement(t); if (o.cls) e.className = o.cls; if (o.text != null) e.textContent = o.text; if (o.value != null) e.value = o.value; for (const [k, v] of Object.entries(o.attr ?? {})) e.setAttribute(k, v); this.append(e); return e; };
 P.createDiv = function (o) { return this.createEl('div', o); };
 P.createSpan = function (o) { return this.createEl('span', o); };
+P.instanceOf = function (t) { return this instanceof t; };
 P.empty = function () { this.replaceChildren(); };
 P.addClass = function (c) { this.classList.add(c); };
 P.setText = function (t) { this.textContent = t; };
@@ -49,6 +50,7 @@ export class PluginSettingTab { constructor(app) { this.app = app; this.containe
 export class Modal {
   constructor(app) { this.app = app; }
   open() {
+    window.offenerDialog = this;
     this.containerEl = document.body.createDiv({ cls: 'modal-container' });
     this.containerEl.createDiv({ cls: 'modal-bg' }).addEventListener('click', () => this.close());
     this.m = this.containerEl.createDiv({ cls: 'modal' });

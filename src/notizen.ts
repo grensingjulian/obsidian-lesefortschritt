@@ -11,6 +11,8 @@ export interface Eintrag {
   text: string;
   /** Ganzer Text ohne Datum und Quellenangabe */
   voll: string;
+  /** Eigener Text unter einem Zitat. Er gehört nicht zum Wortlaut. */
+  eigenes?: string;
   datum: string; offen: boolean; zeile: number;
   /** Ohne #, aus der Datumszeile und aus dem Text */
   stichworte: string[];
@@ -29,37 +31,65 @@ export const alsStichwort = (s: string) => s.normalize('NFC').replace(/^#/, '').
 
 export function parseNotizen(text: string): Eintrag[] {
   const r: Eintrag[] = [];
-  const inhalt: string[][] = [];
+  const inhalt: { z: string; wort: boolean }[][] = [];
+  // Eine fremde Überschrift beendet den Eintrag; nur seine Datumszeile darf noch folgen.
+  let zu = false, zaun = false, quelle = false;
   text.split(/\r?\n/).forEach((z, zeile) => {
     const k = KOPF.exec(z);
     if (k) {
       r.push({ seite: liesZahl(k[1] ?? k[2] ?? k[3] ?? '') || null, art: k[4] as Art, kapitel: k[5] ?? '', stichworte: [], bibel: [], bilder: [], text: '', voll: '', datum: '', offen: false, zeile });
       inhalt.push([]);
+      zu = zaun = quelle = false;
       return;
     }
     const e = r.at(-1);
     if (!e || !z.trim()) return;
+    if (/^\s*(```|~~~)/.test(z)) zaun = !zaun;
+    if (!zaun && /^#{1,2}\s/.test(z)) zu = true;
     const fuss = FUSS.exec(z.trim());
-    if (fuss) {
+    if (fuss && !(zu && e.datum)) {
       e.datum = fuss[1]!;
       e.stichworte.push(...schlagworte(fuss[3]!));
       e.bibel.push(...bibelstellen(fuss[2] ?? '', true));
       return;
     }
+    if (zu) return;
     const bild = /^!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(z.trim());
     if (bild) { e.bilder.push(bild[1]!); return; }
     if (e.art === 'Frage' && /^- \[ \] /.test(z)) e.offen = true;
     // Die Quelle unter dem Zitat ergibt sich schon aus Buch und Seite.
-    if (e.art === 'Zitat' && inhalt.at(-1)!.length && /^\(.*\)$/.test(z.trim())) return;
-    inhalt.at(-1)!.push(z.replace(/^(?:- \[.\] |> ?)/, '').replace(/^\\#/, '#').replace(e.art === 'Definition' ? /^\*\*(.+?)\*\*/ : /^$/, '$1').trim());
+    if (e.art === 'Zitat' && !quelle && inhalt.at(-1)!.length && /^\(.*\)$/.test(z.trim())) { quelle = true; return; }
+    const roh = z.replace(/^(?:- \[.\] |> ?)/, '').replace(/^\\#/, '#');
+    inhalt.at(-1)!.push({ z: (e.art === 'Definition' ? roh.replace(/^\*\*(.+?)\*\*/, '$1') : roh).trim(), wort: z.startsWith('>') });
   });
   r.forEach((e, i) => {
-    e.text = inhalt[i]![0] ?? '';
-    e.voll = inhalt[i]!.join('\n');
-    e.stichworte = [...new Map([...e.stichworte, ...schlagworte(e.voll)].map((x) => [x.toLowerCase(), x])).values()];
-    e.bibel.push(...bibelstellen(`${e.kapitel}\n${e.voll}`));
+    const zeilen = inhalt[i]!, nurWortlaut = e.art === 'Zitat' && zeilen.some((x) => x.wort);
+    const text = (x: typeof zeilen) => x.map((y) => y.z).join('\n').trim();
+    e.voll = text(nurWortlaut ? zeilen.filter((x) => x.wort) : zeilen);
+    const eigenes = nurWortlaut ? text(zeilen.filter((x) => !x.wort)) : '';
+    if (eigenes) e.eigenes = eigenes;
+    e.text = e.voll.split('\n')[0]!;
+    e.stichworte = [...new Map([...e.stichworte, ...schlagworte(`${e.voll}\n${eigenes}`)].map((x) => [x.toLowerCase(), x])).values()];
+    e.bibel.push(...bibelstellen(`${e.kapitel}\n${e.voll}\n${eigenes}`));
   });
   return r;
+}
+
+/** Was im Dialog steht, bevor es gespeichert ist. Je Buch eines. */
+export interface Entwurf { text: string; art: Art; seite: string; bibel: string; stichworte: string[] }
+/** `entwurf` ist der einzelne Entwurf aus Versionen vor 0.15. */
+export interface Entwuerfe { entwuerfe: Record<string, Partial<Entwurf>>; entwurf: { pfad: string; text: string } | null }
+/** Ein Entwurf aus einer früheren Version kennt nur den Text. */
+export function entwurfVon(d: Entwuerfe, pfad: string): (Partial<Entwurf> & { text: string }) | null {
+  const alt = d.entwurf?.pfad === pfad && d.entwurf.text ? { text: d.entwurf.text } : null;
+  const neu = d.entwuerfe?.[pfad];
+  return neu ? { ...neu, text: neu.text ?? '' } : alt;
+}
+/** Nur Seite, Art und Stichworte sind noch kein Entwurf, sie stehen beim Öffnen ohnehin vorbelegt da. */
+export function merkeEntwurf(d: Entwuerfe, pfad: string, e: Entwurf | null) {
+  const { [pfad]: _, ...andere } = d.entwuerfe ?? {};
+  d.entwuerfe = e && (e.text.trim() || e.bibel.trim()) ? { ...andere, [pfad]: e } : andere;
+  if (d.entwurf?.pfad === pfad) d.entwurf = null;
 }
 
 export type Auswahl = '' | 'offen' | Art;
@@ -67,13 +97,13 @@ export interface Filter { suche: string; art: Auswahl; stichwort: string; bibel:
 /** Alle Suchwörter müssen vorkommen, egal ob im Text, im Kapitel oder im Buchtitel. „Röm 3“ findet auch „Röm 3,21–31“. */
 export function findeNotizen<B extends { name: string; notizen: Eintrag[] }>(buecher: B[], f: Filter): { b: B; e: Eintrag }[] {
   const stellen = [...bibelstellen(f.suche, true), ...bibelstellen(f.bibel, true)];
-  const worte = bibelstellen(f.suche, true).reduce((s, x) => s.replace(x.text, ' '), f.suche).toLowerCase().split(/\s+/).filter(Boolean);
+  const worte = bibelstellen(f.suche, true).reduce((s, x) => s.replace(x.text, ' '), f.suche).toLowerCase().split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test(x));
   const gleich = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   return buecher.flatMap((b) => b.notizen.map((e) => ({ b, e })))
     .filter(({ b, e }) => (!f.art || (f.art === 'offen' ? e.offen : e.art === f.art))
       && (!f.stichwort || e.stichworte.some((x) => gleich(x, f.stichwort)))
       && stellen.every((s) => e.bibel.some((x) => beruehrt(x, s)))
-      && worte.every((w) => `${b.name}\n${e.kapitel}\n${e.voll}\n${e.stichworte.map((x) => `#${x}`).join(' ')}`.toLowerCase().includes(w)))
+      && worte.every((w) => `${b.name}\n${e.kapitel}\n${e.voll}\n${e.eigenes ?? ''}\n${e.stichworte.map((x) => `#${x}`).join(' ')}`.toLowerCase().includes(w)))
     // Definitionen allein sind ein Glossar, darum alphabetisch.
     .sort((x, y) => (f.art === 'Definition' ? x.e.text.localeCompare(y.e.text, 'de') : y.e.datum.localeCompare(x.e.datum)));
 }

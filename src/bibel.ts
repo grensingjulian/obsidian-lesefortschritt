@@ -12,11 +12,14 @@ const BUECHER: [string, ...string[]][] = [
   ['Hos', 'Hosea'], ['Joel'], ['Am', 'Amos'], ['Obd', 'Obadja'], ['Jona', 'Jon'], ['Mi', 'Micha'], ['Nah', 'Nahum'], ['Hab', 'Habakuk'], ['Zef', 'Zefanja', 'Zephanja', 'Zeph'],
   ['Hag', 'Haggai'], ['Sach', 'Sacharja'], ['Mal', 'Maleachi'],
   ['Mt', 'Matthäus', 'Matth'], ['Mk', 'Markus'], ['Lk', 'Lukas', 'Luk'], ['Joh', 'Johannes'], ['Apg', 'Apostelgeschichte', 'Act'], ['Röm', 'Römer', 'Römerbrief'],
-  ['1 Kor', '1 Korinther'], ['2 Kor', '2 Korinther'], ['Gal', 'Galater', 'Galaterbrief'], ['Eph', 'Epheser', 'Epheserbrief'], ['Phil', 'Philipper', 'Philipperbrief'], ['Kol', 'Kolosser', 'Kolosserbrief'],
-  ['1 Thess', '1 Thessalonicher'], ['2 Thess', '2 Thessalonicher'], ['1 Tim', '1 Timotheus'], ['2 Tim', '2 Timotheus'], ['Tit', 'Titus'], ['Phlm', 'Philemon'],
-  ['Hebr', 'Hebräer', 'Hebräerbrief', 'Heb'], ['Jak', 'Jakobus', 'Jakobusbrief'], ['1 Petr', '1 Petrus'], ['2 Petr', '2 Petrus'], ['1 Joh', '1 Johannes'], ['2 Joh', '2 Johannes'], ['3 Joh', '3 Johannes'],
+  ['1 Kor', '1 Korinther', '1 Korintherbrief'], ['2 Kor', '2 Korinther', '2 Korintherbrief'], ['Gal', 'Galater', 'Galaterbrief'], ['Eph', 'Epheser', 'Epheserbrief'], ['Phil', 'Philipper', 'Philipperbrief'], ['Kol', 'Kolosser', 'Kolosserbrief'],
+  ['1 Thess', '1 Thessalonicher', '1 Thessalonicherbrief'], ['2 Thess', '2 Thessalonicher', '2 Thessalonicherbrief'], ['1 Tim', '1 Timotheus', '1 Timotheusbrief'], ['2 Tim', '2 Timotheus', '2 Timotheusbrief'], ['Tit', 'Titus', 'Titusbrief'], ['Phlm', 'Philemon', 'Philemonbrief'],
+  ['Hebr', 'Hebräer', 'Hebräerbrief', 'Heb'], ['Jak', 'Jakobus', 'Jakobusbrief'], ['1 Petr', '1 Petrus', '1 Petrusbrief'], ['2 Petr', '2 Petrus', '2 Petrusbrief'], ['1 Joh', '1 Johannes', '1 Johannesbrief'], ['2 Joh', '2 Johannes', '2 Johannesbrief'], ['3 Joh', '3 Johannes', '3 Johannesbrief'],
   ['Jud', 'Judas', 'Judasbrief'], ['Offb', 'Offenbarung', 'Apk', 'Johannesoffenbarung'],
 ];
+/** Zahl der Kapitel je Buch, gleiche Reihenfolge: „Am 24,12.“ und „Mi 18,30 Uhr“ sind keine Bibelstellen. */
+const KAPITEL = [50, 40, 27, 36, 34, 24, 21, 4, 31, 24, 22, 25, 29, 36, 10, 13, 14, 16, 10, 16, 15, 42, 150, 31, 12, 8, 19, 51, 66, 52, 5, 6, 48, 14,
+  14, 4, 9, 1, 4, 7, 3, 3, 3, 2, 14, 3, 28, 16, 24, 21, 28, 16, 16, 13, 6, 6, 4, 4, 5, 3, 6, 4, 3, 1, 13, 5, 5, 3, 5, 1, 1, 1, 22];
 const klein = (s: string) => s.toLowerCase().replace(/[.\s]/g, '');
 const NACH = new Map(BUECHER.flatMap((x, i) => x.map((name) => [klein(name), i] as const)));
 // Diese Abkürzungen sind auch Wörter, Namen oder Abkürzungen. Im Fließtext gelten sie nur mit Vers: „Am 3,5“, nicht „Am 3. Mai“.
@@ -25,28 +28,67 @@ const MEHRDEUTIG = new Set(['Am', 'Hab', 'Mi', 'Est', 'Bar', 'Mal', 'Jona', 'Jon
 
 const NAMEN = BUECHER.flat().sort((a, b) => b.length - a.length)
   .map((n) => n.replace(/^(\d) /, '$1\\.?\\s?').replace(/^(\d)\. /, '$1\\.\\s?')).join('|');
+// Von den mehrdeutigen sind diese als ganzes Kapitel üblich: „vgl. Phil 2“. Nicht mit Punkt („Kol. 2“ ist auch eine Spalte) und nicht vor einem Hauptwort.
+const AUCH_KAPITEL = new Set(['Ex', 'Phil', 'Kol', 'Dan', 'Num', 'Jos', 'Spr', 'Ri', 'Tob', 'Hag', 'Römer', 'Matthäus'].map(klein));
+const HAUPTWORT = /^\s+(?:\p{Lu}|mal\b)|^\s?[%€$]|^\s?(?:kg|km|cm|mm|m|g|l)(?!\p{L})/u;
+// Auch ohne „Bibelstelle“ gewöhnliche Wörter: „Am 3, 5 und 7 Uhr“ zählt nicht, „Am 3,5“ schon, „Am 3,5 Prozent“ wieder nicht.
+const WOERTER = new Set(['Am', 'Mi', 'Mal', 'Hab', 'Bar', 'Job', 'Hi', 'Nah', 'Act'].map(klein));
+const MENGE = /^\s?(?:[%€$°]|(?:Prozent|Uhr|Euro|Dollar|Kilo\p{L}*|Grad|Meter|Liter|Tagen?|Stunden?|Minuten?|Jahren?|Punkten?|Mio|Millionen|Mrd|Milliarden|kg|km|cm|mm|m|g|l)(?!\p{L}))/u;
+
 // Nach Komma und Leerzeichen kann auch die nächste Stelle beginnen: „Röm 3, 1 Kor 13“.
 const VERS = '(?:[,:](?:\\s(?=\\d{1,3}(?!\\d|\\.?\\s?(?:Sam|Kön|Chr|Makk|Kor|Thess|Tim|Petr|Joh|Mose))))?(\\d{1,3}))?';
-const STELLE = `(${NAMEN})\\.?\\s?(\\d{1,3})${VERS}(?:[a-e]?\\s?[–—-]\\s?(\\d{1,3})${VERS})?(?!\\d|(?!ff?(?!\\p{L}))\\p{L}{2})`;
+const BIS = `(?:[a-e]?\\s?[–—-]\\s?(\\d{1,3})${VERS})?`;
+const STELLE = `(${NAMEN})\\.?\\s?(\\d{1,3})${VERS}${BIS}(?!\\d|(?!(?:ff?|parr?|[a-e]{2})(?!\\p{L}))\\p{L}{2})`;
 const GENAU = new RegExp(`(^|[^\\p{L}\\p{N}])${STELLE}`, 'gu'), LOCKER = new RegExp(GENAU.source, 'giu');
+const FOLGENDE = /^[a-e]?\s?(ff?)(?!\p{L})\.?/u;
+// Im selben Buch geht es weiter: „1 Kor 13,1.4.7“ und „Mt 5,3–12; 6,9“
+const WEITERE_VERSE = /^[a-e]?\.(\d{1,3})(?:[–—-](\d{1,3}))?(?![\d,:]|\.\d{4})/;
+const WEITERES_KAPITEL = new RegExp(`^[a-e]{0,2}\\s?;\\s?(\\d{1,3})[,:](\\d{1,3})${BIS}(?!\\d)`);
+const VERSE = 176; // Ps 119
 
-/** Von und bis sind Kapitel × 1000 + Vers; ein ganzes Kapitel reicht von 0 bis 999. */
+/** Von und bis sind Kapitel × 1000 + Vers; ein ganzes Kapitel reicht von 0 bis 999. Bei „Mt 5,3; 6,9“ steht der ganze Text bei der ersten Stelle, die zweite hat keinen. */
 export interface Bibelstelle { buch: number; von: number; bis: number; text: string }
 
-/** `suche`: Groß- und Kleinschreibung egal, auch mehrdeutige Abkürzungen gelten. */
+/** `suche`: Groß- und Kleinschreibung egal, auch mehrdeutige Abkürzungen gelten. Im Zweifel wird eine Stelle eher übersehen als falsch gezeigt. */
 export function bibelstellen(text: string, suche = false): Bibelstelle[] {
   const r: Bibelstelle[] = [];
   for (const m of text.matchAll(suche ? LOCKER : GENAU)) {
     const [ganz, davor, name, k1, v1, z1, z2] = m as unknown as string[];
-    const buch = NACH.get(klein(name!));
-    if (buch === undefined || (!suche && !v1 && MEHRDEUTIG.has(klein(name!)))) continue;
-    const kap = Number(k1), vers = v1 ? Number(v1) : 0;
-    if (kap < 1 || kap > 150) continue;
-    const von = kap * 1000 + vers;
-    // „3,21–31“ endet im selben Kapitel, „3,21–4,25“ und „3–5“ in einem anderen.
-    let bis = z2 ? Number(z1) * 1000 + Number(z2) : z1 ? (v1 ? kap * 1000 + Number(z1) : Number(z1) * 1000 + 999) : v1 ? von : von + 999;
-    if (bis < von) bis = v1 ? von : von + 999;
-    r.push({ buch, von, bis, text: ganz!.slice(davor!.length).trim() });
+    const kurz = klein(name!), buch = NACH.get(kurz);
+    if (buch === undefined) continue;
+    const anfang = m.index + davor!.length;
+    let ende = m.index + ganz!.length, rest = text.slice(ende);
+    const weiter = (n: number) => { ende += n; rest = rest.slice(n); };
+    if (!suche && MEHRDEUTIG.has(kurz)) {
+      if (!v1 && !(AUCH_KAPITEL.has(kurz) && !ganz!.includes('.') && !HAUPTWORT.test(rest))) continue;
+      if (v1 && (MENGE.test(rest) || (WOERTER.has(kurz) && /[,:]\s/.test(ganz!)))) continue;
+    }
+    const max = KAPITEL[buch]!;
+    const dazu = (k: string, v: string | undefined, b1: string | undefined, b2: string | undefined): number => {
+      let kap = Number(k), vers = v ? Number(v) : 0, z = b1 ? Number(b1) : 0;
+      // Der Judasbrief hat nur ein Kapitel: „Jud 5“ und „Phlm 8–20“ sind Verse.
+      if (max === 1 && !vers && kap > 1) { vers = kap; kap = 1; }
+      else if (!vers && z > max) z = 0;
+      if (kap < 1 || kap > max || vers > VERSE) return 0;
+      const von = kap * 1000 + vers;
+      // „3,21–31“ endet im selben Kapitel, „3,21–4,25“ und „3–5“ in einem anderen.
+      let bis = b2 && z <= max ? z * 1000 + Number(b2) : z && !b2 ? (vers ? kap * 1000 + z : z * 1000 + 999) : vers ? von : von + 999;
+      if (bis < von) bis = vers ? von : von + 999;
+      const folgende = vers && bis === von ? FOLGENDE.exec(rest) : null;
+      if (folgende) { bis = folgende[1] === 'f' ? von + 1 : kap * 1000 + 999; weiter(folgende[0].length - Number(folgende[0].endsWith('.'))); }
+      r.push({ buch, von, bis, text: '' });
+      return kap;
+    };
+    const erste = r.length;
+    let kapitel = dazu(k1!, v1, z1, z2);
+    while (kapitel && v1) {
+      const v = WEITERE_VERSE.exec(rest), k = v ? null : WEITERES_KAPITEL.exec(rest), n = v ?? k;
+      if (!n) break;
+      if (k && (MENGE.test(rest.slice(n[0].length)) || Number(k[1]) > max)) break;
+      weiter(n[0].length);
+      kapitel = v ? dazu(String(kapitel), v[1], v[2], undefined) : dazu(k![1]!, k![2], k![3], k![4]);
+    }
+    if (r[erste]) r[erste].text = text.slice(anfang, ende).trim();
   }
   return r;
 }
@@ -57,7 +99,7 @@ export function bibelkapitel(notizen: Bibelstelle[][]): { name: string; anzahl: 
   const je = new Map<number, number>();
   for (const stellen of notizen) {
     const kapitel = new Set<number>();
-    for (const s of stellen) for (let k = Math.floor(s.von / 1000); k <= Math.min(150, Math.floor(s.bis / 1000)); k++) kapitel.add(s.buch * 1000 + k);
+    for (const s of stellen) for (let k = Math.floor(s.von / 1000); k <= Math.floor(s.bis / 1000); k++) kapitel.add(s.buch * 1000 + k);
     for (const x of kapitel) je.set(x, (je.get(x) ?? 0) + 1);
   }
   return [...je].sort((a, b) => a[0] - b[0]).map(([x, anzahl]) => ({ name: `${BUECHER[Math.floor(x / 1000)]![0]} ${x % 1000}`, anzahl }));

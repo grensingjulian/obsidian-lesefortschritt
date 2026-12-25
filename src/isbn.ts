@@ -1,6 +1,6 @@
 // ISBN prüfen und Antworten der Buchdienste lesen. Ohne Obsidian und ohne Netz, damit es testbar ist.
 
-import type { Verlagsangaben } from './quelle.ts';
+import { umgedreht, type Verlagsangaben } from './quelle.ts';
 
 export interface BuchInfo extends Verlagsangaben { titel: string; autor: string; seiten: number | null; cover: string[] }
 
@@ -9,11 +9,15 @@ const pruefziffer = (zwoelf: string) =>
 
 /** ISBN-10 oder -13 mit oder ohne Striche als ISBN-13; null bei falscher Prüfziffer. */
 export function isbn13(text: string): string | null {
-  const s = text.replace(/^\s*ISBN(?:-1[03])?:?/i, '').replace(/[\s‐-―-]/g, '').toUpperCase();
-  if (/^97[89]\d{10}$/.test(s)) return pruefziffer(s.slice(0, 12)) === s[12] ? s : null;
-  if (!/^\d{9}[\dX]$/.test(s)) return null;
-  const summe = [...s].reduce((n, z, i) => n + (z === 'X' ? 10 : Number(z)) * (10 - i), 0);
-  return summe % 11 ? null : `978${s.slice(0, 9)}${pruefziffer(`978${s.slice(0, 9)}`)}`;
+  // Kopiertes bringt oft etwas mit: „ISBN 978-3-16-148410-0 (Ln)“, weiche Trennzeichen, Minus statt Bindestrich.
+  const glatt = text.replace(/ISBN(?:-?1[03]\b)?/gi, ' ').replace(/[\u00ad\u200b-\u200d\ufeff]/g, '').replace(/[‐-―−]/g, '-').toUpperCase();
+  for (const m of glatt.matchAll(/(?:^|[^\dX-])((?:97[89][\s-]*)?(?:\d[\s-]*){9}[\dX])(?!-?\d)/g)) {
+    const s = m[1]!.replace(/[\s-]/g, '');
+    if (s.length === 13) { if (pruefziffer(s.slice(0, 12)) === s[12]) return s; continue; }
+    const summe = [...s].reduce((n, z, i) => n + (z === 'X' ? 10 : Number(z)) * (10 - i), 0);
+    if (!(summe % 11)) return `978${s.slice(0, 9)}${pruefziffer(`978${s.slice(0, 9)}`)}`;
+  }
+  return null;
 }
 
 export const adressen = (isbn: string) => ({
@@ -30,32 +34,64 @@ const klar = (s: string) => s
   .replace(/[\u0080-\u009f]/g, '') // Nichtsortierzeichen der DNB („Die“, „Der“)
   .normalize('NFC').replace(/\s+/g, ' ').trim();
 
-/** „XVIII, 710 S.“ ergibt 710; römische Seiten und Bandangaben zählen nicht. */
+/** „XVIII, 710 S.“ ergibt 710, „8, 1626, 118 S.“ und „VIII, 1626, [16] S.“ 1626; römische Seiten und Bandangaben zählen nicht. */
 export function seitenAusUmfang(text: string): number | null {
-  const zahlen = [...text.matchAll(/(\d+)\s*(?:ungezählte\s+)?(?:S\.|S\b|Seiten|p\.|pages)/gi)].map((m) => Number(m[1]));
+  const zahlen = [...text.matchAll(/((?:\[?(?:\d+|[ivxlcdm]+)\]?\s*,\s*)*\[?\d+\]?)\s*(?:ungezählte\s+)?(?:S\.|S\b|Seiten|p\.|pages)/gi)]
+    .flatMap((m) => m[1]!.match(/\d+/g)!.map(Number));
   return zahlen.length ? Math.max(...zahlen) : null;
 }
 
-export function liesDnb(xml: string): Partial<BuchInfo> | null {
+/** Personen eines Satzes: Verfasser, sonst Herausgeber mit „(Hg.)“. Übersetzer und Illustratoren zählen nicht. */
+function autorAus(felder: { tag: string; sub: Map<string, string[]> }[]): string {
+  const personen = felder.filter(({ sub }) => sub.has('a') && !sub.has('t')).map(({ tag, sub }) => {
+    const rollen = sub.get('4') ?? [], wort = (sub.get('e') ?? []).join(' ');
+    const rolle = rollen.includes('aut') || (!rollen.length && (/verfasser/i.test(wort) || (tag === '100' && !wort))) ? 'aut'
+      : rollen.includes('edt') || (!rollen.length && /herausgeb/i.test(wort)) ? 'edt' : rollen.length || wort ? '' : 'unklar';
+    // b ist die Zählung: „Benedikt XVI.“
+    return { rolle, name: [sub.get('a')![0], sub.get('b')?.[0]].filter(Boolean).join(' ') };
+  });
+  const mit = (rolle: string) => [...new Set(personen.filter((p) => p.rolle === rolle).map((p) => p.name))].join('; ');
+  return mit('aut') || (mit('edt') && `${mit('edt')} (Hg.)`) || mit('unklar');
+}
+
+/** „ein Praxisbuch für Studierende“ → „Ein Praxisbuch …“, ohne Zusätze der Katalogisierung nach „;“ und in Klammern. */
+function untertitelAus(b: string): string {
+  const s = b.replace(/\[[^\]]*\]/g, ' ').split(/\s;(?:\s|$)/)[0]!.replace(/\s+:\s+/g, ': ').replace(/\s*[:/]\s*$/, '').replace(/\s+/g, ' ').trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Alle Bücher einer Antwort. Eine ISBN kann doppelt vergeben sein; Gesamtwerke ohne Seitenzahl treten hinter den Band zurück. */
+export function alleDnb(xml: string): Partial<BuchInfo>[] {
   const saetze = [...xml.matchAll(/<(?:\w+:)?record\b[^>]*type="Bibliographic"[^>]*>([\s\S]*?)<\/(?:\w+:)?record>/g)].map(([, satz]) => {
     const feld = (tag: string, codes: string) => {
       const f = new RegExp(`<(?:\\w+:)?datafield\\b[^>]*tag="${tag}"[^>]*>([\\s\\S]*?)</(?:\\w+:)?datafield>`).exec(satz!);
       return f ? [...f[1]!.matchAll(/<(?:\w+:)?subfield\b[^>]*code="(\w)"[^>]*>([^<]*)</g)]
         .filter((m) => codes.includes(m[1]!)).map((m) => klar(m[2]!)).filter(Boolean) : [];
     };
+    const personen = [...satz!.matchAll(/<(?:\w+:)?datafield\b[^>]*tag="([17]00)"[^>]*>([\s\S]*?)<\/(?:\w+:)?datafield>/g)].map((m) => {
+      const sub = new Map<string, string[]>();
+      for (const x of m[2]!.matchAll(/<(?:\w+:)?subfield\b[^>]*code="(\w)"[^>]*>([^<]*)</g)) sub.set(x[1]!, [...(sub.get(x[1]!) ?? []), klar(x[2]!)]);
+      return { tag: m[1]!, sub };
+    });
+    const untertitel = untertitelAus(feld('245', 'b')[0] ?? '');
     // ind2=1 ist der Verlag, ind2=4 nur das Urheberrecht; ältere Sätze benutzen 260.
     const verlag = (code: string) => (feld('264" ind1=" " ind2="1', code)[0] ?? feld('264', code)[0] ?? feld('260', code)[0] ?? '').replace(/\s*[:;,]$/, '');
     return {
-      auflage: feld('250', 'a')[0] ?? '', ort: verlag('a').replace(/^\[(.*)\]$/, '$1'), verlag: verlag('b'), jahr: /\d{4}/.exec(verlag('c'))?.[0] ?? '',
+      auflage: (feld('250', 'a')[0] ?? '').replace(/^\[(.*)\]$/, '$1'), ort: verlag('a').replace(/^\[(.*)\]$/, '$1'), verlag: verlag('b'), jahr: /\d{4}/.exec(verlag('c'))?.[0] ?? '',
       // n und p: Bandzählung und Bandtitel, bei mehrbändigen Dogmatiken entscheidend
-      titel: feld('245', 'anp').map((t) => t.replace(/\s*[:/]$/, '')).join(', '),
-      autor: feld('100', 'a')[0] ?? feld('700', 'a')[0] ?? '',
+      titel: feld('245', 'anp').map((t) => t.replace(/\s+\/\s.*$/, '').replace(/\s*[:/]$/, '')).join(', '),
+      ...(untertitel ? { untertitel } : {}),
+      autor: autorAus(personen),
       seiten: seitenAusUmfang(feld('300', 'a').join(' ')),
     };
   }).filter((s) => s.titel);
-  // Bei mehreren Treffern (Gesamtwerk und Band) ist der mit Seitenzahl das konkrete Buch.
-  return saetze.find((s) => s.seiten) ?? saetze[0] ?? null;
+  const mit = saetze.filter((s) => s.seiten), gesehen = new Set<string>();
+  return (mit.length ? mit : saetze).filter((s) => {
+    const x = [s.titel, s.autor, s.jahr].join('|').toLowerCase();
+    return !gesehen.has(x) && !!gesehen.add(x);
+  });
 }
+export const liesDnb = (xml: string): Partial<BuchInfo> | null => alleDnb(xml)[0] ?? null;
 
 export function liesOpenLibrary(json: unknown, isbn: string): Partial<BuchInfo> | null {
   const b = (json as Record<string, any> | null)?.[`ISBN:${isbn}`];
@@ -64,7 +100,8 @@ export function liesOpenLibrary(json: unknown, isbn: string): Partial<BuchInfo> 
   const name = (x: any) => klar(String((Array.isArray(x) && x[0]?.name) || ''));
   return {
     titel: klar(b.title),
-    autor: Array.isArray(b.authors) ? b.authors.map((a: any) => klar(String(a?.name ?? ''))).filter(Boolean).join('; ') : '',
+    autor: Array.isArray(b.authors) ? b.authors.map((a: any) => klar(String(a?.name ?? ''))).filter(Boolean).map(umgedreht).join('; ') : '',
+    ...(b.subtitle ? { untertitel: klar(String(b.subtitle)) } : {}),
     auflage: '', ort: name(b.publish_places), verlag: name(b.publishers), jahr: /\d{4}/.exec(String(b.publish_date ?? ''))?.[0] ?? '',
     seiten: Number.isInteger(seiten) && seiten > 0 ? seiten : null,
   };
@@ -78,11 +115,20 @@ export function vereine(isbn: string, dnb: Partial<BuchInfo> | null, ol: Partial
   if (!titel) return null;
   // Ort, Verlag und Jahr vom selben Dienst, sonst mischen sich verschiedene Ausgaben.
   const q = [a, b].find((x) => x?.verlag) ?? a ?? b;
+  const untertitel = a?.titel ? a.untertitel : b?.untertitel;
   return {
+    ...(untertitel ? { untertitel } : {}),
     auflage: q?.auflage || '', ort: q?.ort || '', verlag: q?.verlag || '', jahr: q?.jahr || '',
     titel, autor: a?.autor || b?.autor || '', seiten: a?.seiten ?? b?.seiten ?? null,
     cover: deutsch ? [dnbCover(isbn), olCover(isbn)] : [olCover(isbn), dnbCover(isbn)],
   };
+}
+
+/** Alle Bücher zu einer ISBN. Open Library ergänzt bei mehreren nur das mit demselben Titel. */
+export function treffer(isbn: string, dnb: Partial<BuchInfo>[], ol: Partial<BuchInfo> | null): BuchInfo[] {
+  if (dnb.length < 2) return [vereine(isbn, dnb[0] ?? null, ol)].filter((x) => x !== null);
+  const wie = (x: Partial<BuchInfo> | null) => x?.titel?.toLowerCase().slice(0, 12);
+  return dnb.flatMap((d) => vereine(isbn, d, wie(d) === wie(ol) ? ol : null) ?? []);
 }
 
 /** Dateiendung nach Inhalt; null für Fehlerseiten und leere 1×1-Platzhalter. */

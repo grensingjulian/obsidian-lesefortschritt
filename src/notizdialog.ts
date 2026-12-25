@@ -18,35 +18,53 @@ export class NotizSchreiben extends Modal {
   private plugin: Lesefortschritt;
   private g: Geladen;
   private start: { art?: n.Art; foto?: boolean };
+  /** Angehängt, aber noch nicht gespeichert. Für den Entwurf sind Bilder zu groß. */
+  private bilder: string[] = [];
+  private gewarnt = false;
+  private offen = false;
   /** `foto` öffnet gleich die Bildauswahl. */
   constructor(plugin: Lesefortschritt, g: Geladen, start: { art?: n.Art; foto?: boolean } = {}) { super(plugin.app); this.plugin = plugin; this.g = g; this.start = start; }
 
+  /** Auch ein Tipp neben den Dialog kommt hier an: Bilder nicht wortlos verwerfen. */
+  override close() {
+    if (this.bilder.length && !this.gewarnt) {
+      this.gewarnt = true;
+      new Notice(this.bilder.length === 1 ? 'Das Bild ist noch nicht gespeichert. Noch einmal schließen verwirft es.' : 'Die Bilder sind noch nicht gespeichert. Noch einmal schließen verwirft sie.', 6000);
+      window.setTimeout(() => { this.gewarnt = false; }, 6000);
+      return;
+    }
+    super.close();
+  }
+
   override onOpen() {
     const { g, plugin, contentEl: el } = this;
-    const { uhr, entwurf } = plugin.daten;
+    const { uhr } = plugin.daten;
+    const entwurf = n.entwurfVon(plugin.daten, g.datei.path);
     const { einheit, roemisch } = g.buch;
     this.titleEl.setText('Lesenotiz');
-    let art: n.Art = this.start.art ?? 'Gedanke', laeuft = false;
-    const start = (uhr?.pfad === g.datei.path ? uhr.seite : null) ?? k.weiterlesen(g.buch)?.seite ?? null;
-    let seite = start ? k.zahlText(start) : '', bibel = '';
-    let stichworte: string[] = [], bilder: string[] = [];
+    let art: n.Art = entwurf?.art ?? this.start.art ?? 'Gedanke', laeuft = false;
+    const start = (uhr?.pfad === g.datei.path ? uhr.seite : null) ?? k.lesezeichen(g.buch);
+    let seite = entwurf ? entwurf.seite ?? '' : start ? k.zahlText(start) : '', bibel = entwurf?.bibel ?? '';
+    let stichworte: string[] = entwurf?.stichworte ?? [];
+    const { bilder } = this;
 
     const reihe = el.createDiv({ cls: 'lf-arten', attr: { role: 'group', 'aria-label': 'Art' } });
-    const knoepfe = n.ARTEN.map((a) => knopf(reihe, a, () => { art = a; zeige(); feld.focus(); }));
+    const knoepfe = n.ARTEN.map((a) => knopf(reihe, a, () => { art = a; merke(); zeige(); feld.focus(); }));
     const kapitel = () => k.abschnittZuSeite(g.buch, k.liesZahl(seite))?.titel ?? '';
     let seitenfeld!: HTMLInputElement;
     new Setting(el).setName(k.WORT[einheit].eins).addText((t) => {
       seitenfeld = t.inputEl;
-      if (!roemisch) { t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric'; }
-      t.setPlaceholder('optional').setValue(seite).onChange((v) => { seite = v.trim(); zeige(); });
+      if (!roemisch && !/^[ivxlcd]+$/i.test(seite)) { t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric'; }
+      t.setPlaceholder('optional').setValue(seite).onChange((v) => { seite = v.trim(); merke(); zeige(); });
     });
     const ort = el.createDiv({ cls: 'lf-leise' });
     const feld = el.createEl('textarea', { cls: 'lf-gliederung', attr: { rows: '6', 'aria-label': 'Notiz' } });
     // Entwurf sichern: iOS kann Obsidian mitten im Schreiben beenden, und ein Tipp daneben schließt den Dialog.
-    if (entwurf?.pfad === g.datei.path) feld.value = entwurf.text;
-    const sichere = debounce(() => void plugin.sichere(), 500);
+    if (entwurf) feld.value = entwurf.text;
+    const sichere = debounce(() => { if (this.offen) { this.offen = false; void plugin.sichere().catch(meldung); } }, 500);
     const merke = () => {
-      plugin.daten.entwurf = feld.value ? { pfad: g.datei.path, text: feld.value } : null;
+      n.merkeEntwurf(plugin.daten, g.datei.path, { text: feld.value, art, seite, bibel, stichworte });
+      this.offen = true;
       sichere();
     };
     feld.addEventListener('input', merke);
@@ -56,19 +74,27 @@ export class NotizSchreiben extends Modal {
       feld.placeholder = HINWEISE[art];
     };
     zeige();
-    /** „Seite 123“ am Ende einer Abschrift gehört ins Seitenfeld. */
+    /** „Seite 123“ am Ende einer Abschrift gehört ins Seitenfeld. Zählt das Buch Prozent oder Nummern, bleibt die Zeile stehen. */
     const uebernimm = (roh: string) => {
       const a = scan.liesAbschrift(roh);
-      if (a.seite && !einheit) {
-        // In einem Zahlenfeld verschwände „IX“.
-        if (k.liesZahl(a.seite) < 0) seitenfeld.type = 'text';
-        seitenfeld.value = seite = a.seite;
-      }
+      if (!a.seite || einheit) return roh.trim();
+      // In einem Zahlenfeld verschwände „IX“.
+      if (k.liesZahl(a.seite) < 0) seitenfeld.type = 'text';
+      seitenfeld.value = seite = a.seite;
       return a.text;
     };
+    // Die Antwort aus der Claude-App wird eingefügt. Selbst Getipptes und andere Notizen bleiben, wie sie sind.
+    feld.addEventListener('paste', (ev) => {
+      const roh = ev.clipboardData?.getData('text/plain') ?? '';
+      if (art !== 'Zitat' || einheit || !scan.liesAbschrift(roh).seite) return;
+      ev.preventDefault();
+      feld.setRangeText(uebernimm(roh), feld.selectionStart, feld.selectionEnd, 'end');
+      merke();
+      zeige();
+    });
 
     const fotos = el.createDiv({ cls: 'lf-fotos' });
-    knopf(fotos, 'Zitat aus Foto', () => new FotoLesen(plugin.app, plugin.schluessel(), {
+    knopf(fotos, 'Zitat aus Foto', () => { if (!feld.value.trim()) { art = 'Zitat'; zeige(); } new FotoLesen(plugin.app, plugin.schluessel(), {
       titel: 'Zitat aus Foto', hoechstens: 4, dauer: 'Liest das Foto. Das dauert ein paar Sekunden.',
       aufnahme: 'Fotografiere die Seite aufrecht und bei gutem Licht. Ist eine Stelle angestrichen, wird nur sie abgeschrieben, sonst die ganze Seite.',
       kopf: (x) => x.createEl('p', { cls: 'lf-leise', text: 'Am iPhone meist auch kostenlos: lange ins Notizfeld tippen und „Text scannen“ wählen, je nach iOS-Version unter „Autom. ausfüllen“.' }),
@@ -81,7 +107,7 @@ export class NotizSchreiben extends Modal {
         merke();
         zeige();
       },
-    }).open());
+    }).open(); });
     const anhaengen = fotoknopf(fotos, 'Bild anhängen', 'Bilder', async (dateien) => {
       try { for (const d of dateien) bilder.push(await alsJpeg(d)); } catch (e) { meldung(e); }
       zeigeBilder();
@@ -100,27 +126,28 @@ export class NotizSchreiben extends Modal {
     // In einem Biologiebuch wäre das Feld nur im Weg.
     const biblisch = !g.themen.length || g.themen.some((x) => /theolog|bibel|relig|dogmati|exege|predigt/i.test(x)) || g.notizen.some((e) => e.bibel.length);
     let bibelfeld: HTMLInputElement | null = null;
-    if (biblisch) new Setting(el).setName('Bibelstelle').addText((t) => { bibelfeld = t.inputEl; t.setPlaceholder('Röm 3,28').onChange((v) => { bibel = v; }); });
+    if (biblisch) new Setting(el).setName('Bibelstelle').addText((t) => { bibelfeld = t.inputEl; t.setPlaceholder('Röm 3,28').setValue(bibel).onChange((v) => { bibel = v; merke(); }); });
     // Auf die häufigsten beschränken, sonst schieben die Vorschläge den Knopf aus dem Bild.
-    begriffe(el, 'Stichworte', 'Gnade, Freier Wille', plugin.stichworte.slice(0, 8), [], (v) => { stichworte = v; });
+    begriffe(el, 'Stichworte', 'Gnade, Freier Wille', plugin.stichworte.slice(0, 8), stichworte, (v) => { if (v.join() !== stichworte.join()) { stichworte = v; merke(); } });
 
     const speichern = async (weiter: boolean) => {
       if (laeuft) return;
-      const text = uebernimm(feld.value);
+      const text = feld.value;
       if (!text.trim() && !bilder.length) return void new Notice('Die Notiz ist leer.');
       const stelle = seite ? k.liesZahl(seite) : null;
       if (Number.isNaN(stelle) || (einheit && stelle && stelle < 0)) return void new Notice('Die Seite passt nicht.');
       laeuft = true;
       try {
         await plugin.speichereNotiz(g.datei, { seite: stelle, art, kapitel: kapitel(), text, einheit, stichworte, bibel, datum: k.lokal(new Date()).datum, quelle: zitation(g.quelle) }, bilder);
-        plugin.daten.entwurf = null;
+        n.merkeEntwurf(plugin.daten, g.datei.path, null);
+        this.offen = false;
+        bilder.length = 0;
         await plugin.sichere();
         if (!weiter) return this.close();
         feld.value = '';
         // Die Bibelstelle gehört zur gespeicherten Notiz, Seite und Stichworte passen oft weiter.
         bibel = '';
         if (bibelfeld) bibelfeld.value = '';
-        bilder = [];
         zeigeBilder();
         zeige();
         feld.focus();
@@ -132,5 +159,8 @@ export class NotizSchreiben extends Modal {
       .addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => void speichern(false)));
     if (this.start.foto) anhaengen.click(); else feld.focus();
   }
-  override onClose() { this.contentEl.empty(); }
+  override onClose() {
+    if (this.offen) { this.offen = false; void this.plugin.sichere().catch(meldung); }
+    this.contentEl.empty();
+  }
 }
