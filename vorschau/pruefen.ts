@@ -12,12 +12,8 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   s.setDefaultTimeout(5000);
   const fehler: string[] = [];
   s.on('pageerror', (e: Error) => fehler.push(e.message));
-  await s.route('http://test/', (r: any) => r.fulfill({ contentType: 'text/html', body: `<meta charset=utf8><style>
-  *{box-sizing:border-box} .modal{max-height:760px;overflow:auto} body{margin:0;font:15px system-ui;color:var(--t);background:var(--b);--font-ui-smaller:12px;--font-ui-small:13px;--interactive-accent:#7c5cdb;--text-warning:#c80}
-  .theme-light{--t:#222;--b:#fff;--background-primary:#fff;--background-secondary:#f3f3f3;--text-on-accent:#fff;--text-normal:#222;--text-muted:#666;--background-modifier-border:#ddd} .theme-dark{--t:#ddd;--b:#1e1e1e;--background-primary:#1e1e1e;--background-secondary:#2a2a2a;--text-on-accent:#fff;--text-normal:#ddd;--text-muted:#aaa;--background-modifier-border:#3a3a3a}
-  body.theme-dark{color-scheme:dark} button{color:inherit;font:inherit;padding:6px 12px} select,input{font:inherit;padding:5px} #app{padding:12px}
-  .modal{position:fixed;inset:60px 12px auto;background:var(--b);border:1px solid #888;border-radius:10px;padding:16px;z-index:9} .setting{display:flex;justify-content:space-between;margin:8px 0}
-  ${readFileSync('styles.css', 'utf8')}</style><body class="theme-${thema}"><div id=app></div>` }));
+  await s.route('http://test/', (r: any) => r.fulfill({ contentType: 'text/html', body: `<meta charset=utf8><style>${readFileSync('vorschau/obsidian.css', 'utf8')}
+  ${readFileSync('styles.css', 'utf8')}</style><body class="theme-${thema} is-mobile is-phone"><div id=app class=view-content></div>` }));
   await s.clock.install({ time: new Date(2026, 11, 24, 21, 0) }); // unabhängig von der echten Uhrzeit
   await s.goto('http://test/');
   await s.addScriptTag({ path: 'vorschau/bundle.js' });
@@ -568,6 +564,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByLabel('4.2 Zwei-Naturen-Lehre nicht mehr wiederholen').click();
   await s.getByLabel('4.2 Zwei-Naturen-Lehre nicht mehr wiederholen').waitFor({ state: 'detached' });
   assert.match(await notiz(), /\[x\] 4\.2/);
+  await s.locator('.notice > .lf-ruecknahme > span').click(); // verdeckt sonst „Meine Bücher“
   // Alle Notizen
   await zuBereich('Notizen');
   await s.getByText('4 Notizen').waitFor();

@@ -11,6 +11,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
+    "lucide": "^1.96.0",
     "obsidian": "^1.16.0",
     "typescript": "^7.1.2"
   },
