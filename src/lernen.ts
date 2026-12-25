@@ -1,5 +1,5 @@
 // Wiederholen, Termine und Sammlungen. Zugeordnet wird über Schlagwörter in der Kapitelzeile, reine Logik ohne Obsidian.
-import { abdeckung, seitenzahl, verteile, zeitpunkt, type Abschnitt, type Buch, type Einheit, type Seiten } from './kern.ts';
+import { abdeckung, istGelesen, seitenzahl, verteile, zaehleSeiten, zeitpunkt, type Abschnitt, type Buch, type Einheit, type Seiten } from './kern.ts';
 
 export type Art = 'sammlung' | 'termin';
 /** Das erste Schlagwort vergibt das Plugin, die übrigen stammen aus früheren Versionen und gelten weiter. */
@@ -70,24 +70,24 @@ export interface Plan<B> {
 
 export function plan<B extends { buch: Buch }>(buecher: B[], marke: string, datum: string, heute: string): Plan<B> {
   const kapitel = buecher.flatMap((b) => b.buch.abschnitte.filter((a) => hatMarke(a, marke)).map((abschnitt) => ({ b, abschnitt })));
-  const fertig = (a: Abschnitt) => a.status === 'x' || a.status === '>';
   const arten = new Set(kapitel.flatMap((x) => (x.abschnitt.seiten ? [x.abschnitt.seiten.einheit ?? ''] : [])));
   const einheit = (arten.size === 1 ? [...arten][0]! : '') as Einheit;
   const zaehlt = (s: Seiten | null): s is Seiten => !!s && (s.einheit ?? '') === einheit;
   let seiten = 0, offen = 0, morgens = 0, ohneSeiten = 0, zeit = 0, gelesen = 0;
   let naechstes: Plan<B>['naechstes'] = null;
-  for (const x of kapitel) {
-    const { abschnitt: a, b } = x;
-    const jetzt = fertig(a) ? 1 : abdeckung(a, b.buch.sitzungen);
-    if (jetzt < 1) naechstes ??= x;
-    if (!zaehlt(a.seiten)) { if (jetzt < 1) ohneSeiten++; continue; }
-    const n = seitenzahl(a.seiten);
+  for (const b of new Set(kapitel.map((x) => x.b))) {
+    const { sitzungen } = b.buch, eigene = kapitel.flatMap((x) => (x.b === b ? [x.abschnitt] : [])), mit = eigene.filter((a) => zaehlt(a.seiten));
+    const jetzt = zaehleSeiten(mit, sitzungen);
     // Heute vollständig gelesene Kapitel stehen schon auf „gelesen“, zählen aber zum heutigen Ziel.
-    const vonHand = fertig(a) && abdeckung(a, b.buch.sitzungen) < 1;
-    const frueh = vonHand ? 1 : abdeckung(a, b.buch.sitzungen.filter((s) => s.datum < heute));
-    seiten += n;
-    offen += n * (1 - jetzt);
-    morgens += n * (1 - frueh);
+    const frueh = zaehleSeiten(mit, sitzungen.filter((s) => s.datum < heute), (a) => istGelesen(a) && abdeckung(a, sitzungen) < 1);
+    for (const abschnitt of eigene) {
+      const x = jetzt.get(abschnitt);
+      if (x ? x.gelesen < x.seiten : !istGelesen(abschnitt) && abdeckung(abschnitt, sitzungen) < 1) naechstes ??= { b, abschnitt };
+      else continue;
+      if (!x) ohneSeiten++;
+    }
+    for (const x of jetzt.values()) { seiten += x.seiten; offen += x.seiten - x.gelesen; }
+    for (const x of frueh.values()) morgens += x.seiten - x.gelesen;
   }
   for (const b of new Set(kapitel.map((x) => x.b))) for (const s of b.buch.sitzungen) {
     if (zaehlt(s.seiten)) { zeit += s.minuten; gelesen += seitenzahl(s.seiten); }

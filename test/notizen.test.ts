@@ -17,7 +17,21 @@ test('ohne Seitenzahl des Buchs wächst das letzte Kapitel mit', () => {
   const t = k.neueNotiz('A 1\nB 10');
   assert.equal(k.parseBuch(t).endeOffen, true);
   const mit = k.trageEin(t, { datum: '2026-12-01', zeit: '10:00', minuten: 30, seiten: { von: 8, bis: 25 }, abschnitt: 'A' });
-  assert.deepEqual(seiten(mit), [['A', 1, 9], ['B', 10, 25]]);
+  // Eine Seite mehr als gelesen, sonst wäre das Buch nach der ersten Lesezeit fertig.
+  assert.deepEqual(seiten(mit), [['A', 1, 9], ['B', 10, 26]]);
+});
+
+test('Buch nur mit Titel lässt sich lesen und ist nach der ersten Lesezeit nicht fertig', () => {
+  for (const format of ['Buch', 'Randnummern', 'E-Book'] as const) {
+    let t = k.neueNotiz('', { format });
+    assert.deepEqual(k.weiterlesen(k.parseBuch(t))?.seite, 1);
+    const einheit = k.einheitVon(format);
+    t = k.bucheSitzung(t, { datum: '2026-12-01', zeit: '10:00', minuten: 30, seiten: k.bereich(1, 25, einheit), abschnitt: 'Ganzes Buch' }, null);
+    const b = k.parseBuch(t);
+    assert.equal(k.weiterlesen(b)?.seite, 26);
+    assert.equal(b.abschnitte[0]!.status, '/');
+    assert.equal(k.lesestand('', '', b.sitzungen, k.fortschritt(k.werte(b))).stand, 'Lese ich');
+  }
 });
 
 test('Kapitel nachträglich ergänzen', () => {

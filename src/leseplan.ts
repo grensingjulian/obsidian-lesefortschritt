@@ -7,7 +7,8 @@ export interface Termin { marke: string; datum: string }
 export interface Planung { termine: Termin[]; ziele: Ziel[] }
 
 const ALLE = 'Alle Bücher';
-const TERMIN = /^\s*[-*+] (\d{4}-\d{2}-\d{2}) \| #?((?:termin|prüfung)\/\S+)\s*$/iu;
+// Dahinter darf Eigenes stehen, etwa „(Raum 5)“.
+const TERMIN = /^\s*[-*+] (\d{4}-\d{2}-\d{2}) \| #?((?:termin|prüfung)\/\S+)(\s.*)?$/iu;
 const ZIEL = /^\s*[-*+] (.+) \| (\d+) min \| (Tag|Woche)\s*$/;
 export const PLANDATEI = `---
 leseplan: true
@@ -43,16 +44,16 @@ export function vereinePlaene(plaene: Planung[]): Planung {
 }
 
 /** Ersetzt die erste passende Zeile und entfernt weitere. Alles andere in der Notiz bleibt stehen. */
-function ersetze(text: string, ueberschrift: string, trifft: (z: string) => boolean, neu: string | null): string {
+function ersetze(text: string, ueberschrift: string, trifft: (z: string) => boolean, neu: string | null, zusatz = (_: string) => ''): string {
   const zeilen = text.split('\n');
   const i = zeilen.findIndex(trifft);
   if (i < 0) return neu ? haengeAn(text, ueberschrift, neu) : text;
-  return zeilen.flatMap((z, j) => (j === i ? neu ?? [] : trifft(z) ? [] : z)).join('\n');
+  return zeilen.flatMap((z, j) => (j === i ? (neu ? neu + zusatz(z) : []) : trifft(z) ? [] : z)).join('\n');
 }
 
 export function setzeTermin(text: string, weg: string[], neu: Termin | null): string {
   return ersetze(text, 'Termine', (z) => { const t = liesTermin(z); return !!t && weg.some((m) => gleicheMarke(m, t.marke)); },
-    neu && `- ${neu.datum} | #${neu.marke}`);
+    neu && `- ${neu.datum} | #${neu.marke}`, (z) => TERMIN.exec(z)![3]?.trimEnd() ?? '');
 }
 export function setzeZiel(text: string, weg: Ziel[], neu: Ziel | null): string {
   return ersetze(text, 'Leseziele', (z) => { const x = liesZiel(z); return !!x && weg.some((y) => gleichesZiel(x, y)); },

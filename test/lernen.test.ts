@@ -9,7 +9,7 @@ const b = (t: string) => ({ buch: k.parseBuch(t) });
 
 test('Marken lesen, setzen und beim Bearbeiten behalten', () => {
   const { abschnitte } = k.parseBuch(NOTIZ);
-  assert.deepEqual(abschnitte.map((a) => [a.titel, a.marken, a.seiten?.von]), [['A', ['prüfung/Dogmatik_I', 'lehrstück/Taufe'], 1], ['B', ['prüfung/Dogmatik_I'], 41], ['C #3 (ab S. 61) #andere', [], undefined]]);
+  assert.deepEqual(abschnitte.map((a) => [a.titel, a.marken, a.seiten?.von]), [['A', ['prüfung/Dogmatik_I', 'lehrstück/Taufe'], 1], ['B', ['prüfung/Dogmatik_I'], 41], ['C #3', [], 61]]);
   const t = k.setzeMarken(NOTIZ, 'A', ['lehrstück/Taufe']);
   assert.match(t, /- \[ \] A \(ab S\. 1\) #lehrstück\/Taufe\n/);
   assert.match(k.setzeMarken(t, 'A', []), /- \[ \] A \(ab S\. 1\)\n/);

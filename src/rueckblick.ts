@@ -11,11 +11,13 @@ export interface Zielstand {
   /** So oft in Folge erreicht. Der laufende Zeitraum zählt erst, wenn er geschafft ist. */
   folge: number;
 }
+/** Groß- und Kleinschreibung ist bei Themen egal. */
+const gilt = (z: Ziel, themen: string[]) => !z.thema || themen.some((x) => x.toLowerCase() === z.thema.toLowerCase());
 /** Montag = 0 */
 const wochentag = (d: string) => (new Date(zeitpunkt(d, '12:00')).getUTCDay() + 6) % 7;
 
 export function zielstand(ziel: Ziel, buecher: { themen: string[]; buch: Buch }[], heute: string): Zielstand {
-  const je = minutenJeTag(buecher.filter((b) => !ziel.thema || b.themen.includes(ziel.thema)).flatMap((b) => b.buch.sitzungen));
+  const je = minutenJeTag(buecher.filter((b) => gilt(ziel, b.themen)).flatMap((b) => b.buch.sitzungen));
   const laenge = ziel.je === 'tag' ? 1 : 7;
   const beginn = ziel.je === 'tag' ? heute : plusTage(heute, -wochentag(heute));
   const zeit = (ab: string) => summe(je, Array.from({ length: laenge }, (_, i) => plusTage(ab, i)));
@@ -27,7 +29,7 @@ export function zielstand(ziel: Ziel, buecher: { themen: string[]; buch: Buch }[
 
 /** Ziel, das beim Lesen dieses Buchs zählt: am Tag vor der Woche, alle Bücher vor einem Thema. */
 export const passendesZiel = (ziele: Ziel[], themen: string[]): Ziel | null =>
-  ziele.filter((z) => !z.thema || themen.includes(z.thema))
+  ziele.filter((z) => gilt(z, themen))
     .sort((a, b) => Number(a.je === 'woche') - Number(b.je === 'woche') || Number(!!a.thema) - Number(!!b.thema))[0] ?? null;
 
 export interface Jahr<B> {

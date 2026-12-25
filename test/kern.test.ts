@@ -157,7 +157,9 @@ test('Weiterlesen', () => {
   const b = k.parseBuch(t); // die spätere Uhrzeit zählt, nicht die Reihenfolge im Text
   assert.deepEqual([k.weiterlesen(b)!.seite, k.weiterlesen(b)!.abschnitt.titel], [21, 'Kap 2']);
   assert.deepEqual(b.abschnitte.map((a) => k.weiterIn(b, a)), [1, 21, 66, null]);
-  assert.equal(k.weiterlesen(k.parseBuch(k.trageEin(ROMAN, sitzung(80, 90, 30, 'Kap 3')))), null);
+  // Am Buchende geht es vorne mit dem ersten offenen Kapitel weiter, erst ganz ohne offene ist Schluss.
+  assert.equal(k.weiterlesen(k.parseBuch(k.trageEin(ROMAN, sitzung(80, 90, 30, 'Kap 3'))))!.seite, 1);
+  assert.equal(k.weiterlesen(k.parseBuch(k.trageEin(ROMAN, sitzung(1, 90, 30, 'Kap 3')))), null);
   assert.equal(k.weiterlesen(k.parseBuch('- [ ] ohne Seiten')), null);
 });
 

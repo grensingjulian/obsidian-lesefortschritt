@@ -24,7 +24,10 @@ export function zwillinge<B extends { isbn: string; buch: Buch }>(buecher: B[]):
 
 /** Lesezeiten, die in `quelle` stehen und in `ziel` fehlen. */
 export function fehlende(ziel: Buch, quelle: Buch): Sitzung[] {
-  const da = new Set(ziel.sitzungen.map(schluessel));
-  return quelle.sitzungen.filter((s) => !da.has(schluessel(s)));
+  const da = new Set(ziel.sitzungen.map(schluessel)), dort = new Set(quelle.sitzungen.map(schluessel));
+  // Gleicher Beginn und gleiches Kapitel, aber andere Dauer oder Seiten: Das ist dieselbe Lesezeit, in einer Notiz korrigiert.
+  const beginn = (s: Sitzung) => [s.datum, s.zeit, s.abschnitt].join('|');
+  const korrigiert = new Set(ziel.sitzungen.filter((s) => !dort.has(schluessel(s))).map(beginn));
+  return quelle.sitzungen.filter((s) => !da.has(schluessel(s)) && !korrigiert.has(beginn(s)));
 }
 export const ergaenzeSitzungen = (text: string, quelle: Buch) => fehlende(parseBuch(text), quelle).reduce((t, s) => bucheSitzung(t, s, null), text);
