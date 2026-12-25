@@ -5,7 +5,7 @@ import * as n from './notizen.ts';
 import type Lesefortschritt from './main.ts';
 import { abschnittKarte, ablesung, auswahl, balken, bildknopf, kacheln, klappkarte, knopf, komma, loeschknopf, meldung, merkeFokus, prozent, rang, reiter, saeulen, symbol, titelbild } from './bausteine.ts';
 import { restText, restzeit } from './restzeit.ts';
-import { endeUnklar, jahresAnsicht, kalender, kapitelSeiten, NochmalLesen, planAnsicht, notizAnsicht, notizzeile, startblock, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
+import { endeUnklar, jahresAnsicht, kalender, kapitelSeiten, NochmalLesen, planAnsicht, notizAnsicht, notizzeile, startblock, SYMBOLE, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
 import { passendesZiel, zielstand } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
 import { NotizSchreiben } from './notizdialog.ts';
@@ -123,7 +123,7 @@ export class Ansicht extends ItemView {
     const box = el.createDiv({ cls: 'lf-lesen' });
     titelbild(box, g.bild, g.titel);
     box.createDiv({ cls: 'lf-held-titel', text: g.titel });
-    const titel = g.buch.abschnitte.find((a) => a.id === uhr.abschnitt)?.titel ?? uhr.abschnitt;
+    const a = g.buch.abschnitte.find((x) => x.id === uhr.abschnitt), titel = a ? k.kapitelname(a) : uhr.abschnitt;
     box.createDiv({ cls: 'lf-leise', text: [titel, uhr.seite ? `ab\u00a0${k.ortFest(uhr.seite, g.buch.einheit)}` : ''].filter(Boolean).join(' · ') });
     this.uhrText = box.createDiv({ cls: 'lf-uhr-zeit', attr: { role: 'timer' } });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
@@ -212,7 +212,7 @@ export class Ansicht extends ItemView {
     if (ansicht === ALLE) {
       const g = daten.uhr ? null : k.aktuelles(buecher);
       const w = g && k.weiterlesen(g.buch);
-      if (g && w) this.held(el, g, { oben: [w.seite ? `Ab ${k.ortFest(w.seite, g.buch.einheit)}` : '', w.abschnitt.titel].filter(Boolean).join(' · '), unten: '', knopf: w.neu ? 'Anfangen' : 'Weiterlesen' }, true);
+      if (g && w) this.held(el, g, { oben: [w.seite ? `Ab ${k.ortFest(w.seite, g.buch.einheit)}` : '', k.kapitelname(w.abschnitt)].filter(Boolean).join(' · '), unten: '', knopf: w.neu ? 'Anfangen' : 'Weiterlesen' }, true);
       startblock(el, this.plugin, buecher, (wohin) => this.gehe(wohin));
       this.doppelt(el, null);
       this.katalog(el, buecher);
@@ -290,7 +290,7 @@ export class Ansicht extends ItemView {
     this.fehlend(el);
     this.doppelt(el, g);
     const w = k.weiterlesen(g.buch);
-    this.held(el, g, { oben: [g.autor, k.oftText(g)].filter(Boolean).join(' · '), unten: [g.frueher.length ? `${g.frueher.length + 1}. Durchgang` : '', w?.abschnitt.titel].filter(Boolean).join(' · '), knopf: !w ? '' : w.seite ? `Ab ${k.ortFest(w.seite, einheit)} lesen` : w.neu ? 'Anfangen' : 'Weiterlesen' }, false);
+    this.held(el, g, { oben: [g.autor, k.oftText(g)].filter(Boolean).join(' · '), unten: [g.frueher.length ? `${g.frueher.length + 1}. Durchgang` : '', w && k.kapitelname(w.abschnitt)].filter(Boolean).join(' · '), knopf: !w ? '' : w.seite ? `Ab ${k.ortFest(w.seite, einheit)} lesen` : w.neu ? 'Anfangen' : 'Weiterlesen' }, false);
 
     const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
     const seiten = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
@@ -533,14 +533,14 @@ export class Ansicht extends ItemView {
         }
       }
       const zeile = liste.createDiv({ cls: 'lf-zeile' });
-      const st = zeile.createEl('button', { cls: 'lf-status', attr: { 'aria-label': `${a.titel}: ${k.STATUS[w.stand]}. Tippen zum Ändern` } });
-      setIcon(st, { ' ': 'circle', '/': 'circle-dot', x: 'circle-check', '>': 'rotate-ccw' }[w.stand]);
+      const st = zeile.createEl('button', { cls: 'lf-status', attr: { 'aria-label': `${k.kapitelname(a)}: ${k.STATUS[w.stand]}. Tippen zum Ändern` } });
+      setIcon(st, SYMBOLE[w.stand]);
       st.addEventListener('click', () => void plugin.wechsleStatus(g.datei, a, k.wirksam(k.naechsterStatus(w.stand), w.auto)).catch(meldung));
       zeile.createDiv({ cls: `lf-marke lf-stufe-${k.stufe(v, max)}` });
       const mitte = zeile.createEl('button', { cls: 'lf-mitte lf-kapitel', attr: { 'aria-expanded': String(this.auf.has(merker)) } });
-      mitte.createDiv({ text: a.titel });
+      mitte.createDiv({ text: k.kapitelname(a) });
       mitte.createDiv({ cls: 'lf-leise', text: [kapitelSeiten(g, a), kurz(w)].filter(Boolean).join(' · ') });
-      if (!plugin.daten.uhr) symbol(zeile, 'play', `Lesezeit für ${a.titel} starten`, () => void plugin.starte(g.datei, a.id, k.weiterIn(g.buch, a)).catch(meldung));
+      if (!plugin.daten.uhr) symbol(zeile, 'play', `Lesezeit für ${k.kapitelname(a)} starten`, () => void plugin.starte(g.datei, a.id, k.weiterIn(g.buch, a)).catch(meldung));
       const mehr = liste.createDiv({ cls: 'lf-mehr' });
       mehr.hidden = !this.auf.has(merker);
       mehr.createDiv({ cls: 'lf-leise', text: [k.STATUS[w.stand], w.minuten ? wertText(w, v) : '', w.zuletzt ? `zuletzt ${k.datumKurz(w.zuletzt)}` : '', ...a.marken.map(markenName)].filter(Boolean).join(' · ') });
@@ -598,7 +598,7 @@ export class Ansicht extends ItemView {
     const spitze = laeufe.reduce((a, b) => (b.wert > a.wert ? b : a));
     const von = k.kartenseite(s, spitze.ab), bis = k.kartenseite(s, spitze.ab + spitze.laenge - 1);
     const spitzeText = von === bis || von < 0 !== bis < 0 ? k.ortFest(von, buch.einheit) : k.seitenFest(k.bereich(von, bis, buch.einheit));
-    const name = (seite: number) => k.abschnittZuSeite(buch, seite)?.titel ?? 'kein Kapitel';
+    const name = (seite: number) => { const a = k.abschnittZuSeite(buch, seite); return a ? k.kapitelname(a) : 'kein Kapitel'; };
     const zeile = karte.createDiv({
       cls: 'lf-ablesung',
       text: schmal ? '' : spitze.wert ? `Am intensivsten: ${spitzeText}, ${name(von)}, ${komma(spitze.wert)}\u00a0${je}` : 'Noch keine Lesezeit erfasst',
@@ -716,7 +716,7 @@ export class Ansicht extends ItemView {
     for (const s of ['', 'Wann', 'Dauer', 'Seiten', 'Kapitel']) kopf.createEl('th', { text: s });
     for (const { s, b } of alle.slice(0, 200)) {
       const auf = [...k.verteile(b.buch, s).keys()];
-      const wo = auf.length > 1 ? auf.map((id) => b.buch.abschnitte.find((a) => a.id === id)!.titel).join(' + ') : auf[0] ?? s.abschnitt;
+      const wo = auf.length > 1 ? auf.map((id) => k.kapitelname(b.buch.abschnitte.find((a) => a.id === id)!)).join(' + ') : auf[0] ?? s.abschnitt;
       const z = t.createEl('tr');
       symbol(z.createEl('td'), 'pencil', `Lesezeit vom ${k.datumKurz(s.datum)} ${s.zeit} ändern`, () => new Eintrag(this.app, this.plugin, b, s.abschnitt, null, null, s).open());
       for (const text of [`${k.datumKurz(s.datum)}${s.datum.slice(0, 4)} ${s.zeit}${vermerk(s).replace(' |', '')}`, k.dauer(s.minuten), k.seitenFest(s.seiten), wo]) z.createEl('td', { text });

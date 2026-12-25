@@ -35,6 +35,30 @@ test('Wiederholen: Abstand wächst mit jedem vollständigen Lesen', () => {
   assert.equal(l.wiederholungen([b(t)], '2026-12-30').find((x) => x.abschnitt.titel === 'A')!.faellig, '2027-01-02');
 });
 
+test('Wiederholen: Ein angefangenes Kapitel bleibt fällig, bis es ganz gelesen ist', () => {
+  let t = k.bucheSitzung(k.setzeStatus(NOTIZ, 'A', '>'), s('2026-12-01', 1, 40, 'A'), null);
+  const eins = (heute: string) => l.wiederholungen([b(t)], heute).map((x) => [x.mal, x.anteil, x.faellig])[0];
+  assert.deepEqual(eins('2026-12-10'), [1, 0, '2026-12-02']);
+  t = k.bucheSitzung(t, s('2026-12-10', 1, 10, 'A'), null);
+  assert.deepEqual(eins('2026-12-10'), [1, 0.25, '2026-12-02']);
+  // Dieselben Seiten noch einmal machen es nicht fertig, eine Lesezeit ohne Seiten auch nicht
+  for (const zeit of ['21:00', '21:30', '22:00', '22:30']) t = k.bucheSitzung(t, { ...s('2026-12-10', 1, 10, 'A'), zeit }, null);
+  t = k.bucheSitzung(t, { ...s('2026-12-10', 1, 1, 'A'), seiten: null }, null);
+  assert.deepEqual(eins('2026-12-10'), [1, 0.25, '2026-12-02']);
+  t = k.bucheSitzung(t, s('2026-12-11', 11, 40, 'A'), null);
+  assert.deepEqual(eins('2026-12-11'), [2, 0, '2026-12-14']);
+  // Zum ersten Mal begonnen; ohne Seitenangabe beim Kapitel zählt jede Lesezeit
+  t = k.bucheSitzung(k.setzeStatus(NOTIZ, 'B', '>'), s('2026-12-10', 41, 45, 'B'), null);
+  assert.deepEqual(eins('2026-12-10'), [0, 0.25, '2026-12-10']);
+  t = k.bucheSitzung('- [>] A\n', { ...s('2026-12-10', 1, 1, 'A'), seiten: null }, null);
+  assert.deepEqual(eins('2026-12-10'), [1, 0, '2026-12-11']);
+});
+
+test('„Kapitelanfang“ aus früheren Scans zeigt den Namen des Hauptkapitels', () => {
+  const namen = (t: string) => k.parseBuch(t).abschnitte.map(k.kapitelname);
+  assert.deepEqual(namen('- [ ] Kapitelanfang (ab S. 1)\n## 2. Gotteslehre\n- [ ] Kapitelanfang (ab S. 5)\n- [ ] a. Trinität (ab S. 9)'), ['Kapitelanfang', '2. Gotteslehre', 'a. Trinität']);
+});
+
 test('Prüfungsplan rechnet mit dem Stand von heute früh', () => {
   const P = 'prüfung/dogmatik_i';
   let t = NOTIZ.replace(' #andere', '');

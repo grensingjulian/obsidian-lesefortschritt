@@ -1,5 +1,5 @@
 // Wiederholen, Termine und Sammlungen. Zugeordnet wird über Schlagwörter in der Kapitelzeile, reine Logik ohne Obsidian.
-import { abdeckung, abgehakt, gelesen, seitenzahl, verteile, zaehleSeiten, zeitpunkt, type Abschnitt, type Buch, type Einheit, type Seiten } from './kern.ts';
+import { abdeckung, abgehakt, gelesen, malGelesen, seitenzahl, zaehleSeiten, zeitpunkt, type Abschnitt, type Buch, type Einheit, type Seiten } from './kern.ts';
 
 export type Art = 'sammlung' | 'termin';
 /** Das erste Schlagwort vergibt das Plugin, die übrigen stammen aus früheren Versionen und gelten weiter. */
@@ -30,25 +30,17 @@ export function alleMarken(buecher: { buch: Buch }[], art: Art): string[] {
 // ---------- Wiederholen ----------
 
 export const ABSTAENDE = [1, 3, 7, 14, 30, 60];
-export interface Wiederholung<B> { b: B; abschnitt: Abschnitt; mal: number; zuletzt: string; faellig: string }
+/** `anteil`: wie viel vom nächsten Mal schon gelesen ist */
+export interface Wiederholung<B> { b: B; abschnitt: Abschnitt; mal: number; anteil: number; faellig: string }
 
-/** Kapitel mit Status „nochmal lesen“. Mit jedem vollständigen Lesen wächst der Abstand bis zum nächsten Mal. */
+/** Kapitel mit Status „nochmal lesen“. Mit jedem vollständigen Lesen wächst der Abstand bis zum nächsten Mal. Ein nur angefangenes bleibt fällig. */
 export function wiederholungen<B extends { buch: Buch }>(buecher: B[], heute: string): Wiederholung<B>[] {
-  const r: Wiederholung<B>[] = [];
-  for (const b of buecher) {
-    const offen = b.buch.abschnitte.filter((a) => a.status === '>');
-    if (!offen.length) continue;
-    const verteilt = b.buch.sitzungen.map((s) => ({ s, auf: verteile(b.buch, s) }));
-    for (const abschnitt of offen) {
-      const eigene = verteilt.filter((x) => x.auf.has(abschnitt.id));
-      // Nach einem Flug nach Westen kann die letzte Lesezeit von morgen sein.
-      const letzte = eigene.reduce((m, { s }) => (s.datum > m ? s.datum : m), ''), zuletzt = letzte > heute ? heute : letzte;
-      const seiten = eigene.reduce((n, x) => n + x.auf.get(abschnitt.id)!.seiten, 0);
-      const mal = !eigene.length ? 0 : Math.max(1, abschnitt.seiten ? Math.round(seiten / seitenzahl(abschnitt.seiten)) : eigene.length);
-      r.push({ b, abschnitt, mal, zuletzt, faellig: zuletzt ? plusTage(zuletzt, ABSTAENDE[Math.min(mal, ABSTAENDE.length) - 1]!) : heute });
-    }
-  }
-  return r.sort((x, y) => x.faellig.localeCompare(y.faellig));
+  return buecher.flatMap((b) => b.buch.abschnitte.filter((a) => a.status === '>').map((abschnitt) => {
+    const { mal, zuletzt, anteil } = malGelesen(b.buch, abschnitt);
+    // Nach einem Flug nach Westen kann die letzte Lesezeit von morgen sein.
+    const ab = zuletzt > heute ? heute : zuletzt;
+    return { b, abschnitt, mal, anteil, faellig: ab ? plusTage(ab, ABSTAENDE[Math.min(mal, ABSTAENDE.length) - 1]!) : heute };
+  })).sort((x, y) => x.faellig.localeCompare(y.faellig));
 }
 
 // ---------- Terminplan ----------

@@ -105,7 +105,7 @@ export class Eintrag extends Modal {
       if (auf.length < 2) return;
       verteilung.createDiv({ text: `Wird nach ${viele} aufgeteilt:` });
       for (const [id, x] of auf) {
-        verteilung.createDiv({ cls: 'lf-leise', text: `${g.buch.abschnitte.find((y) => y.id === id)!.titel}: ${x.seiten} ${x.seiten === 1 ? eins : viele}, ${k.dauer(x.minuten)}` });
+        verteilung.createDiv({ cls: 'lf-leise', text: `${k.kapitelname(g.buch.abschnitte.find((y) => y.id === id)!)}: ${x.seiten} ${x.seiten === 1 ? eins : viele}, ${k.dauer(x.minuten)}` });
       }
     };
     if (a && !alt) new Zeile(mehr).setName('Status').addDropdown((d) => d

@@ -51,6 +51,9 @@ export interface Buch {
   roemisch: boolean;
 }
 
+/** Name für die Anzeige. Bis 0.19 schrieb der Scan den Anfang eines Hauptkapitels als „Kapitelanfang“, gemeint ist die Überschrift darüber. */
+export const kapitelname = (a: Abschnitt) => (a.teil && /^kapitelanfang$/i.test(a.titel) ? a.teil : a.titel);
+
 export const PROTOKOLL = 'Leseprotokoll';
 const AUFGABE = /^(\s*[-*+] \[)(.)(\]\s+)(.*)$/;
 // „(S. 9–32)“ ist ein fester Bereich, „(ab S. 9)“ reicht bis zum nächsten Kapitel.
@@ -668,6 +671,24 @@ function ungelesen(gelesen: Bereich[], von: number, bis: number): number | null 
 /** Anteil der Seiten, die im Protokoll stehen, unabhängig vom Status. Doppelt gelesene zählen einmal. */
 export const abdeckung = (a: Abschnitt, sitzungen: Sitzung[]) =>
   (a.seiten ? seitenIn(gelesene(sitzungen), a.seiten.von, a.seiten.bis) / seitenzahl(a.seiten) : 0);
+
+/**
+ * Wie oft ein Kapitel ganz gelesen wurde und wann zuletzt, über alle Durchgänge. Je Mal zählt jede Seite einmal.
+ * `anteil` ist, was vom nächsten Mal schon gelesen ist. Ohne Seitenangabe beim Kapitel gilt jede Lesezeit als ganz.
+ */
+export function malGelesen(buch: Buch, a: Abschnitt): { mal: number; zuletzt: string; anteil: number } {
+  let mal = 0, zuletzt = '', da: Bereich[] = [];
+  for (const s of nachZeit(buch.sitzungen)) {
+    if (a.seiten) {
+      da = vereint([...da, s.seiten]);
+      if (ungelesen(da, a.seiten.von, a.seiten.bis) !== null) continue;
+    } else if (s.abschnitt !== a.id) continue;
+    mal++;
+    da = [];
+    if (s.datum > zuletzt) zuletzt = s.datum;
+  }
+  return { mal, zuletzt, anteil: a.seiten ? seitenIn(da, a.seiten.von, a.seiten.bis) / seitenzahl(a.seiten) : 0 };
+}
 
 /** Das Buch in Stücken mit denselben Kapiteln: Bei Ober- und Unterkapiteln liegen mehrere übereinander. */
 interface Stueck { von: number; bis: number; kapitel: Abschnitt[]; innerstes: Abschnitt }

@@ -11,7 +11,7 @@ import type { Geladen } from './typen.ts';
 import { istZitat, Weitergeben, zitatstelle } from './weitergeben.ts';
 import { werkzahl } from './quelle.ts';
 import { mitFundstelle } from './zitate.ts';
-import { abschnittKarte, auswahl, balken, bildknopf, kacheln, knopf, kopiere, loeschknopf, meldung, prozent, rang, saeulen, symbol, Zeile } from './bausteine.ts';
+import { abschnittKarte, auswahl, balken, bildknopf, kacheln, knopf, kopiere, loeschknopf, meldung, prozent, rang, saeulen, symbol, titelbild, Zeile } from './bausteine.ts';
 
 const datumLang = (d: string) => `${k.datumKurz(d)}${d.slice(0, 4)}`;
 
@@ -91,16 +91,34 @@ export function planAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: G
   sammlungen(el, plugin, buecher);
 }
 
-/** Zeile für ein Kapitel aus irgendeinem Buch: Antippen öffnet das Buch, daneben nachtragen und starten. */
-function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k.Abschnitt, unten: string) {
-  const zeile = el.createDiv({ cls: 'lf-zeile' });
+/** Titelbild und Titel, darunter die Kapitel eines Buchs. Die Bücher kommen in der Reihenfolge ihres ersten Kapitels. */
+function jeBuch<T>(el: HTMLElement, plugin: Lesefortschritt, eintraege: T[], buch: (x: T) => Geladen, unten: (g: Geladen, eigene: T[]) => string, kapitel: (el: HTMLElement, eigene: T[], g: Geladen) => void) {
+  for (const g of new Set(eintraege.map(buch))) {
+    const eigene = eintraege.filter((x) => buch(x) === g);
+    const box = el.createDiv({ cls: 'lf-planbuch' });
+    const kopf = box.createEl('button', { cls: 'lf-planbuch-kopf' });
+    titelbild(kopf, g.bild, g.titel);
+    const text = kopf.createDiv();
+    text.createDiv({ cls: 'lf-buch-name', text: g.titel });
+    text.createDiv({ cls: 'lf-leise', text: [g.autor, unten(g, eigene)].filter(Boolean).join(' · ') });
+    kopf.addEventListener('click', () => plugin.merke({ buch: g.datei.path }));
+    kapitel(box, eigene, g);
+  }
+}
+
+export const SYMBOLE: Record<k.Status, string> = { ' ': 'circle', '/': 'circle-dot', x: 'circle-check', '>': 'rotate-ccw' };
+/** Zeile für ein Kapitel unter seinem Buch: Antippen öffnet das Buch, daneben nachtragen und starten. */
+function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k.Abschnitt, unten: string, stand?: k.Status) {
+  const zeile = el.createDiv({ cls: 'lf-zeile' }), name = k.kapitelname(a);
+  if (stand) setIcon(zeile.createSpan({ cls: 'lf-icon lf-planstand', attr: { 'aria-hidden': 'true' } }), SYMBOLE[stand]);
   const mitte = zeile.createEl('button', { cls: 'lf-mitte lf-kapitel' });
-  mitte.createDiv({ text: a.titel });
-  mitte.createDiv({ cls: 'lf-leise', text: [g.titel, unten].filter(Boolean).join(' · ') });
+  mitte.createDiv({ text: name });
+  // „Einleitung“ gibt es oft in jedem Teil.
+  mitte.createDiv({ cls: 'lf-leise', text: [a.teil === name ? '' : a.teil, unten].filter(Boolean).join(' · ') });
   mitte.addEventListener('click', () => plugin.merke({ buch: g.datei.path }));
   const seite = k.weiterIn(g.buch, a);
-  symbol(zeile, 'plus', `Lesezeit für ${a.titel} nachtragen`, () => plugin.nachtragen(g, a.id, seite));
-  if (!plugin.daten.uhr) symbol(zeile, 'play', `Lesezeit für ${a.titel} starten`, () => void plugin.starte(g.datei, a.id, seite).catch(meldung));
+  symbol(zeile, 'plus', `Lesezeit für ${name} nachtragen`, () => plugin.nachtragen(g, a.id, seite));
+  if (!plugin.daten.uhr) symbol(zeile, 'play', `Lesezeit für ${name} starten`, () => void plugin.starte(g.datei, a.id, seite).catch(meldung));
   return zeile;
 }
 
@@ -120,16 +138,19 @@ function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[
     return;
   }
   if (!faellig.length) karte.createDiv({ text: 'Heute ist nichts fällig.' });
-  const zeige = (x: (typeof alle)[number], wann: string) => {
-    const z = kapitelZeile(karte, plugin, x.b, x.abschnitt, [wann, x.mal ? `${x.mal}-mal gelesen` : 'noch ohne Lesezeit'].join(' · '));
-    symbol(z, 'check', `${x.abschnitt.titel} nicht mehr wiederholen`, () => void plugin.wechsleStatus(x.b.datei, x.abschnitt, k.ohneWiederholen(x.b.buch, x.abschnitt)).catch(meldung));
+  const zeige = (wo: HTMLElement, x: (typeof alle)[number], wann: string) => {
+    const begonnen = x.anteil ? `angefangen${endeUnklar(x.b, x.abschnitt) ? '' : `, ${prozent(x.anteil)}`}` : '';
+    const z = kapitelZeile(wo, plugin, x.b, x.abschnitt, [wann, begonnen, x.mal ? `${x.mal}-mal gelesen` : begonnen ? '' : 'noch nicht ganz gelesen'].filter(Boolean).join(' · '));
+    symbol(z, 'check', `${k.kapitelname(x.abschnitt)} nicht mehr wiederholen`, () => void plugin.wechsleStatus(x.b.datei, x.abschnitt, k.ohneWiederholen(x.b.buch, x.abschnitt)).catch(meldung));
   };
-  for (const x of faellig) {
+  const gruppen = (liste: typeof alle, wann: (x: (typeof alle)[number]) => string) =>
+    jeBuch(karte, plugin, liste, (x) => x.b, () => '', (wo, eigene) => { for (const x of eigene) zeige(wo, x, wann(x)); });
+  gruppen(faellig, (x) => {
     const n = l.tageBis(x.faellig, heute);
-    zeige(x, n ? `seit ${n === 1 ? '1 Tag' : `${n} Tagen`} fällig` : 'heute fällig');
-  }
+    return n ? `seit ${n === 1 ? '1 Tag' : `${n} Tagen`} fällig` : 'heute fällig';
+  });
   if (spaeter.length) karte.createDiv({ cls: 'lf-teil', text: 'Demnächst' });
-  for (const x of spaeter.slice(0, 5)) zeige(x, `ab ${k.datumKurz(x.faellig)}`);
+  gruppen(spaeter.slice(0, 5), (x) => `ab ${k.datumKurz(x.faellig)}`);
   if (spaeter.length > 5) karte.createDiv({ cls: 'lf-leise', text: `und ${spaeter.length - 5} weitere` });
 }
 
@@ -157,20 +178,21 @@ function termine(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
       box.createDiv({ cls: 'lf-weiter-titel', text: p.heute >= p.heuteZiel ? `Heute geschafft: ${p.heute} von ${p.heuteZiel}\u00a0${viele}`
         : `Heute: ${p.heute} von ${p.heuteZiel}\u00a0${viele}${p.minuten ? `, etwa ${k.dauer(p.minuten)}` : ''}` });
     }
-    // Alle Kapitel, auch gelesene und auch nach dem Termin: Offene zuerst, ab dem sechsten eingeklappt.
+    // Alle Kapitel, auch gelesene und auch nach dem Termin: Offene zuerst, ab dem sechsten je Buch eingeklappt.
     const zeilen = p.kapitel.map((x) => ({ ...x, w: x.b.werte.find((w) => w.abschnitt.id === x.abschnitt.id)! }));
     const fertig = (x: (typeof zeilen)[number]) => Number(x.abschnitt.status === 'x' || x.abschnitt.status === '>' || x.w.anteil >= 1);
     zeilen.sort((x, y) => fertig(x) - fertig(y));
     const zeige = (wo: HTMLElement, x: (typeof zeilen)[number]) =>
-      kapitelZeile(wo, plugin, x.b, x.abschnitt, [x.abschnitt === p.naechstes?.abschnitt ? 'als Nächstes' : '', kapitelStand(x.b, x.w)].filter(Boolean).join(' · '));
-    for (const x of zeilen.slice(0, 5)) zeige(box, x);
-    if (zeilen.length > 5) {
-      const rest = box.createEl('details', { cls: 'lf-rest' });
-      rest.open = plugin.offeneTermine.has(marke);
-      rest.addEventListener('toggle', () => { if (rest.open) plugin.offeneTermine.add(marke); else plugin.offeneTermine.delete(marke); });
-      rest.createEl('summary', { text: zeilen.length === 6 ? '1 weiteres Kapitel' : `${zeilen.length - 5} weitere Kapitel` });
-      for (const x of zeilen.slice(5)) zeige(rest, x);
-    }
+      kapitelZeile(wo, plugin, x.b, x.abschnitt, [x.abschnitt === p.naechstes?.abschnitt ? 'als Nächstes' : '', kapitelStand(x.b, x.w)].filter(Boolean).join(' · '), x.w.stand);
+    jeBuch(box, plugin, zeilen, (x) => x.b, (_, eigene) => `${eigene.filter(fertig).length} von ${eigene.length} Kapiteln gelesen`, (wo, eigene, g) => {
+      for (const x of eigene.slice(0, 5)) zeige(wo, x);
+      if (eigene.length <= 5) return;
+      const merker = `${marke}\n${g.datei.path}`, rest = wo.createEl('details', { cls: 'lf-rest' });
+      rest.open = plugin.offeneTermine.has(merker);
+      rest.addEventListener('toggle', () => { if (rest.open) plugin.offeneTermine.add(merker); else plugin.offeneTermine.delete(merker); });
+      rest.createEl('summary', { text: eigene.length === 6 ? '1 weiteres Kapitel' : `${eigene.length - 5} weitere Kapitel` });
+      for (const x of eigene.slice(5)) zeige(rest, x);
+    });
   }
 }
 
@@ -190,7 +212,7 @@ function sammlungen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]
   }
   const werte = buecher.flatMap((g) => g.werte.filter((w) => l.hatMarke(w.abschnitt, marke)).map((w) => ({ g, w })));
   karte.createDiv({ cls: 'lf-leise', text: `${werte.length} Kapitel, ${k.dauer(werte.reduce((n, x) => n + x.w.minuten, 0))} gelesen` });
-  for (const { g, w } of werte) kapitelZeile(karte, plugin, g, w.abschnitt, kapitelStand(g, w));
+  jeBuch(karte, plugin, werte, (x) => x.g, () => '', (wo, eigene) => { for (const { g, w } of eigene) kapitelZeile(wo, plugin, g, w.abschnitt, kapitelStand(g, w), w.stand); });
 }
 
 /** Ob mit alter oder neuer Vorsilbe: Zwei gleiche Namen wären nicht zu unterscheiden. */
@@ -249,14 +271,16 @@ class Zuordnen extends Modal {
         for (const x of da) { x.haken.checked = an; if (an) gewaehlt.add(x.id); else gewaehlt.delete(x.id); }
         zaehle();
       });
+      let teil = '', ueber: HTMLElement | null = null;
       const zeilen = g.buch.abschnitte.map((a) => {
         const id = schluessel(g, a);
+        if (a.teil !== teil) ueber = (teil = a.teil) ? box.createDiv({ cls: 'lf-leise lf-wahlteil', text: teil }) : null;
         const zeile = box.createEl('label', { cls: 'lf-wahl' });
         const haken = zeile.createEl('input', { attr: { type: 'checkbox' } });
         haken.checked = gewaehlt.has(id);
         haken.addEventListener('change', () => { if (haken.checked) gewaehlt.add(id); else gewaehlt.delete(id); zaehle(); });
-        zeile.createSpan({ text: `${a.titel}${a.seiten ? ` (${k.seitenFest(a.seiten)})` : ''}` });
-        return { id, zeile, haken, text: [g.titel, a.teil, a.titel, ...a.marken.map(l.markenName)].join(' ').toLowerCase() };
+        zeile.createSpan({ text: `${k.kapitelname(a)}${a.seiten ? ` (${k.seitenFest(a.seiten)})` : ''}` });
+        return { id, zeile, haken, ueber, text: [g.titel, a.teil, a.titel, ...a.marken.map(l.markenName)].join(' ').toLowerCase() };
       });
       const gruppe = { box, alle, zeilen };
       return gruppe;
@@ -265,7 +289,11 @@ class Zuordnen extends Modal {
     const zeige = () => {
       const worte = suche.value.toLowerCase().split(/\s+/).filter(Boolean);
       for (const { box, zeilen } of gruppen) {
-        for (const x of zeilen) x.zeile.hidden = !worte.every((w) => x.text.includes(w));
+        for (const x of zeilen) if (x.ueber) x.ueber.hidden = true;
+        for (const x of zeilen) {
+          x.zeile.hidden = !worte.every((w) => x.text.includes(w));
+          if (x.ueber && !x.zeile.hidden) x.ueber.hidden = false;
+        }
         box.hidden = zeilen.every((x) => x.zeile.hidden);
       }
       leer.hidden = gruppen.some((x) => !x.box.hidden);

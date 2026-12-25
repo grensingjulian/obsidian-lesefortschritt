@@ -35,7 +35,7 @@ export default class Lesefortschritt extends Plugin {
   /** Suche in „Notizen“ und Jahr des Rückblicks gelten nur bis zum Neustart. */
   filter: n.Filter = { suche: '', art: '', stichwort: '', bibel: '' };
   jahr = '';
-  /** Suche über „Meine Bücher“, Monat und aufgeklappter Tag im Kalender, aufgeklappte Termine */
+  /** Suche über „Meine Bücher“, Monat und aufgeklappter Tag im Kalender, aufgeklappte Kapitel je Termin und Buch */
   suche = '';
   kalendermonat = '';
   kalendertag = '';
@@ -340,7 +340,7 @@ export default class Lesefortschritt extends Plugin {
     const heute = k.lokal(new Date()).datum, { gemerkt, weg } = await this.buche(datei, heute, (t) => k.setzeStatus(t, a.id, neu));
     this.zeichne(); // gleich, sonst verpufft der zweite von zwei schnellen Tipps
     // Nur wenn der Status inzwischen nicht anders geändert wurde.
-    this.zuruecknehmbar(`${k.STATUS[neu][0]!.toUpperCase()}${k.STATUS[neu].slice(1)}: ${a.titel}`, async () => {
+    this.zuruecknehmbar(`${k.STATUS[neu][0]!.toUpperCase()}${k.STATUS[neu].slice(1)}: ${k.kapitelname(a)}`, async () => {
       await this.aendere(datei, (t) => (k.parseBuch(t).abschnitte.find((x) => x.id === a.id)?.status === neu ? k.setzeStatus(t, a.id, a.status) : t));
       if (gemerkt || weg) await this.app.fileManager.processFrontMatter(datei, (f) => { if (weg) f.fertig ??= heute; else if (f.fertig === gemerkt) delete f.fertig; });
     });
