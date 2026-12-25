@@ -87,6 +87,6 @@ export function zeittafel(el: HTMLElement, plugin: Lesefortschritt, gelesen: (bu
   waehle(wahl.buch !== null && knoepfe.has(wahl.buch) ? wahl.buch : null);
   const legende = karte.createDiv({ cls: 'lf-bibellegende lf-leise' });
   for (const [stufe, text] of [[0, 'nicht gelesen'], [1, 'teilweise'], [3, 'ganz gelesen']] as const) { const x = legende.createSpan(); x.createSpan({ cls: `lf-feld lf-zeit-${stufe}` }); x.createSpan({ text }); }
-  karte.createDiv({ cls: 'lf-leise', text: `Traditionelle Datierung, viele Jahre sind ungefähr. „?“ heißt: auch nach der Überlieferung unsicher.${at ? ' Vor dem Auszug ist die Zeit gestaucht.' : ''}` });
+  karte.createDiv({ cls: 'lf-leise', text: `Traditionelle Datierung nach MacArthur Study Bible und ESV Global Study Bible, viele Jahre sind ungefähr. „?“ heißt: auch nach der Überlieferung unsicher.${at ? ' Vor dem Auszug ist die Zeit gestaucht.' : ''}` });
   rahmen.scrollLeft = wahl.links[wahl.teil];
 }

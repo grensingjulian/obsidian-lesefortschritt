@@ -1392,7 +1392,7 @@ const bibeljahr = async ({ s, thema, zuBereich, breit }: Seite) => {
   await s.getByLabel('Zeit der Balken').selectOption('schrift');
   await s.waitForFunction(() => (document.querySelector('.lf-zeitbalken[aria-label^="2 Könige"]') as HTMLElement).offsetWidth < 50);
   await s.getByLabel('Testament', { exact: true }).selectOption('nt');
-  await s.getByLabel(/^Hebräer, geschrieben: 64–69 n\.\sChr\. \(unsicher\)\. Der Verfasser ist nicht bekannt/).click();
+  await s.getByLabel(/^Hebräer, geschrieben: 60–70 n\.\sChr\. \(unsicher\)\. Der Verfasser ist nicht bekannt/).click();
   assert.equal(await s.locator('.lf-zeitbalken').count(), 27);
   await s.locator('.lf-karte:has(.lf-zeitrahmen)').screenshot({ path: `vorschau/zeittafel-${thema}.png` });
   assert.equal(await breit(), 390, 'die Zeittafel rollt in sich');
