@@ -89,6 +89,12 @@ test('Verschachtelte Kapitel: jede Seite zählt einmal', () => {
   assert.equal(k.fortschritt(k.werte(k.parseBuch(gelesen))), 0.4);
   // Oberkapitel ziehen mit
   assert.equal(stand(k.bucheSitzung(k.neueNotiz('1 A (S. 1–40)\n1.1 B 1\n1.2 C (S. 21–40)'), am('2026-12-24', 40, 21, 40, '1.2 C'), null)), '/ x');
+  // Unterkapitel auch, wenn die Lesezeit beim Oberkapitel steht
+  const oben = k.neueNotiz('1 A (S. 1–40)\n1.1 B (S. 1–20)\n1.2 C (S. 21–40)\n2 D (S. 40–50)'), voll = k.bucheSitzung(oben, am('2026-12-24', 40, 1, 40, '1 A'), null);
+  assert.deepEqual([stand(voll), stand(k.bucheSitzung(oben, am('2026-12-24', 40, 1, 30, '1 A'), null)), stand(k.aendereSitzung(voll, k.parseBuch(voll).sitzungen[0]!, null))], ['xxx ', '/x/ ', '    ']);
+  // Seiten, die bei einem Kapitel ohne Seitenangabe eingetragen waren, fehlen nach dem Löschen auch im Kapitel mit Seiten
+  const lose = k.bucheSitzung(k.trageEin('- [ ] A (S. 1–20)\n- [ ] Exkurs\n', am('2026-12-23', 30, 1, 10, 'Exkurs')), am('2026-12-24', 30, 11, 20, 'A'), null);
+  assert.deepEqual([stand(lose), stand(k.aendereSitzung(lose, k.parseBuch(lose).sitzungen[0]!, null))], ['x ', '/ ']);
   const plan = l.plan([{ buch: k.parseBuch(gelesen.replace(/(\(ab S\. \d+\))/g, '$1 #termin/P')) }], 'termin/P', '2026-12-26', '2026-12-24');
   assert.deepEqual([plan.seiten, plan.offen, plan.heute, plan.naechstes!.abschnitt.titel], [100, 60, 40, '1.1 B']);
 });
@@ -148,4 +154,15 @@ test('Eine korrigierte Dauer zählt beim Zusammenführen nicht doppelt', () => {
   assert.deepEqual(k.parseBuch(ergaenzeSitzungen(neu, k.parseBuch(t))).sitzungen.map((s) => s.minuten), [50]);
   // Zwei in derselben Minute nachgetragene Lesezeiten bleiben zwei
   assert.equal(k.parseBuch(ergaenzeSitzungen(t, k.parseBuch(k.trageEin(t, am('2026-12-20', 25, 31, 40, 'A'))))).sitzungen.length, 2);
+});
+
+test('Ein umbenanntes Kapitel verdoppelt beim Zusammenführen keine Lesezeit', () => {
+  const alt = k.trageEin(k.trageEin(BUCH, am('2026-12-20', 60, 1, 30, 'A')), am('2026-12-21', 20, null, null, 'A'));
+  const neu = k.bearbeiteKapitel(alt, edits(alt, (a) => (a.id === 'A' ? { titel: 'Anfang' } : {})), new Map()).text;
+  assert.equal(ergaenzeSitzungen(neu, k.parseBuch(alt)), neu);
+  assert.equal(ergaenzeSitzungen(alt, k.parseBuch(neu)), alt);
+  // Wirklich Neues kommt weiter dazu, auch zwei zur selben Minute nachgetragene Kapitel ohne Seiten
+  assert.equal(k.parseBuch(ergaenzeSitzungen(neu, k.parseBuch(k.trageEin(alt, am('2026-12-22', 60, 1, 30, 'A'))))).sitzungen.length, 3);
+  const b = k.trageEin(BUCH, am('2026-12-21', 20, null, null, 'B')), c = k.trageEin(BUCH, am('2026-12-21', 20, null, null, 'C'));
+  assert.equal(k.parseBuch(ergaenzeSitzungen(b, k.parseBuch(c))).sitzungen.length, 2);
 });

@@ -155,3 +155,27 @@ test('Unbekannte Zone lässt die bisherige stehen', () => {
   z.setzeHeimat('Mars/Olympus');
   assert.equal(z.heimatversatz({ datum: '2026-07-01', zeit: '12:00' }), 120);
 });
+
+test('Die Sommerzeit daheim ist kein Flug: Ein ausgelassener Tag bleibt eine Lücke', () => {
+  // Samstag 23:40 und Montag 0:10 liegen wegen der Umstellung nur 23,5 Stunden auseinander.
+  const s = [dort('Europe/Vienna', '2026-03-28T22:40:00Z', 5, null, null), dort('Europe/Vienna', '2026-03-29T22:10:00Z', 5, null, null)];
+  assert.deepEqual(s.map((x) => [x.datum, x.zeit]), [['2026-03-28', '23:40'], ['2026-03-30', '00:10']]);
+  assert.equal(z.ausgefallen(s).size, 0);
+  assert.equal(z.ausgefallen(k.parseBuch(lies(...s)).sitzungen).size, 0);
+});
+
+test('Links auf eine Zeile im Protokoll überstehen Zeitzone, Ändern und Umbenennen', () => {
+  const ohne = lies(dort('America/New_York', '2026-12-26T01:30:00Z', 20, null, null), dort('Europe/Vienna', '2026-12-27T19:00:00Z', 30, 1, 20));
+  const t = ohne.replace('UTC-05:00', '$& ^abc123').replace('S. 1–20 | A', '$& ^def'), [ny, wien] = k.parseBuch(t).sitzungen;
+  assert.deepEqual([ny!.abschnitt, ny!.zone, wien!.abschnitt], ['A', -300, 'A']);
+  assert.equal(protokoll(k.aendereSitzung(t, ny!, { ...ny!, minuten: 25 }))[0], '- 2026-12-25 20:30 | 25 min | – | A | UTC-05:00 ^abc123');
+  assert.equal(protokoll(k.aendereSitzung(t, wien!, { ...wien!, abschnitt: 'B' }))[1], '- 2026-12-27 20:00 | 30 min | S. 1–20 | B ^def');
+  const edits = k.parseBuch(t).abschnitte.map((a) => ({ id: a.id, titel: a.titel === 'A' ? 'Neu' : a.titel, von: a.seiten!.von, weg: false }));
+  assert.deepEqual(protokoll(k.bearbeiteKapitel(t, edits, new Map()).text), ['- 2026-12-25 20:30 | 20 min | – | Neu | UTC-05:00 ^abc123', '- 2026-12-27 20:00 | 30 min | S. 1–20 | Neu ^def']);
+});
+
+test('Zusammenführen: Unterwegs Gelesenes bleibt im laufenden Durchgang', () => {
+  const eins = k.neueRunde(lies(dort('Europe/Vienna', '2026-12-20T19:00:00Z', 60, 1, 300)), '2026-12-25', { fertig: '2026-12-20', bewertung: 0, fazit: '' });
+  const andere = k.bucheSitzung(eins, dort('America/New_York', '2026-12-25T03:00:00Z', 30, 1, 40), null, true); // dort noch der 24.
+  assert.equal(ergaenzeSitzungen(eins, k.parseBuch(andere)), andere);
+});

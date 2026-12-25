@@ -36,6 +36,13 @@ export function fehlende(ziel: Buch, quelle: Buch): Sitzung[] {
   // Gleicher Beginn und gleiches Kapitel, aber andere Dauer oder Seiten: Das ist dieselbe Lesezeit, in einer Notiz korrigiert.
   const beginn = (s: Sitzung) => [wann(s), s.abschnitt].join('|');
   const korrigiert = new Set(ziel.sitzungen.filter((s) => !dort.has(schluessel(s))).map(beginn));
-  return quelle.sitzungen.filter((s) => !da.has(schluessel(s)) && !korrigiert.has(beginn(s)));
+  // Bis auf das Kapitel gleich: In einer Notiz wurde das Kapitel umbenannt oder berichtigt. Ohne Seiten könnten es zwei nachgetragene sein, wenn es beide Kapitel gibt.
+  const ohneKapitel = (s: Sitzung) => [wann(s), s.minuten, seitenText(s.seiten)].join('|');
+  const umbenannt = new Set(ziel.sitzungen.filter((s) => !dort.has(schluessel(s))).map(ohneKapitel)), kapitel = new Set(ziel.abschnitte.map((a) => a.id));
+  return quelle.sitzungen.filter((s) => !da.has(schluessel(s)) && !korrigiert.has(beginn(s)) && !(umbenannt.has(ohneKapitel(s)) && (s.seiten || !kapitel.has(s.abschnitt))));
 }
-export const ergaenzeSitzungen = (text: string, quelle: Buch) => fehlende(parseBuch(text), quelle).reduce((t, s) => bucheSitzung(t, s, null), text);
+/** Was in der anderen Notiz zum selben Durchgang gehört, gehört auch hier dazu, selbst mit einem Datum davor. */
+export const ergaenzeSitzungen = (text: string, quelle: Buch) => {
+  const ziel = parseBuch(text), letzte = ziel.runden.length - 1;
+  return fehlende(ziel, quelle).reduce((t, s) => bucheSitzung(t, s, null, !!s.runde && s.runde === letzte), text);
+};

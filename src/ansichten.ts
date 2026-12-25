@@ -75,9 +75,7 @@ class Bewerten extends Modal {
     fazit.value = g.fazit;
     new Zeile(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => {
       this.plugin.app.fileManager.processFrontMatter(g.datei, (f) => {
-        if (bewertung) f.bewertung = bewertung; else delete f.bewertung;
-        const text = fazit.value.replace(/\s+/g, ' ').trim();
-        if (text) f.fazit = text; else delete f.fazit;
+        k.setzeErgebnis(f, g, { bewertung, fazit: fazit.value });
         if (g.stand === 'Fertig' && k.istDatum(fertig)) f.fertig = fertig;
       }).then(() => this.close()).catch(meldung);
     }));
@@ -124,7 +122,7 @@ function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[
   if (!faellig.length) karte.createDiv({ text: 'Heute ist nichts fällig.' });
   const zeige = (x: (typeof alle)[number], wann: string) => {
     const z = kapitelZeile(karte, plugin, x.b, x.abschnitt, [wann, x.mal ? `${x.mal}-mal gelesen` : 'noch ohne Lesezeit'].join(' · '));
-    symbol(z, 'check', `${x.abschnitt.titel} nicht mehr wiederholen`, () => void plugin.wechsleStatus(x.b.datei, x.abschnitt, 'x').catch(meldung));
+    symbol(z, 'check', `${x.abschnitt.titel} nicht mehr wiederholen`, () => void plugin.wechsleStatus(x.b.datei, x.abschnitt, k.ohneWiederholen(x.b.buch, x.abschnitt)).catch(meldung));
   };
   for (const x of faellig) {
     const n = l.tageBis(x.faellig, heute);

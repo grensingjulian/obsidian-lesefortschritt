@@ -140,7 +140,7 @@ export class Eintrag extends Modal {
         await this.plugin.buche(g.datei, w.datum, (t) => {
           const da = schon && k.steht(t, schon) ? schon : alt;
           return da ? k.aendereSitzung(t, da, neu) : k.bucheSitzung(t, neu, w.wahl, gestoppt);
-        });
+        }, alt?.datum);
         // Wer weiterliest, hat das Buch nicht mehr weggelegt.
         if (uhr && g.standVonHand && (g.stand === 'Pausiert' || g.stand === 'Abgebrochen')) await this.plugin.setzeStand(g.datei, '');
         if (uhr) await this.plugin.stoppe();
@@ -148,7 +148,7 @@ export class Eintrag extends Modal {
       } catch (e) { meldung(e); } finally { laeuft = false; }
     };
     const unten = new Zeile(el.createDiv({ cls: 'lf-fuss' }));
-    if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void this.plugin.aendere(g.datei, (t) => k.aendereSitzung(t, alt, null)).then(() => this.close()).catch(meldung));
+    if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void this.plugin.loescheSitzung(g.datei, alt).then(() => this.close()).catch(meldung));
     const verwirf = () => { void this.plugin.stoppe().catch(meldung); this.close(); };
     if (versehen) knopf(unten.controlEl, 'Verwerfen', verwirf, true);
     else if (uhr) loeschknopf(unten.controlEl, 'Verwerfen', verwirf, 'Wirklich verwerfen?');

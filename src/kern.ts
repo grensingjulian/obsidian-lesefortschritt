@@ -1,6 +1,6 @@
 // Reine Logik ohne Obsidian: Buchnotiz lesen, ändern, auswerten.
 import type { Verlagsangaben } from './quelle.ts';
-import { nachZeit, trenneZone, vermerk, wann, type Ortszeit } from './zeit.ts';
+import { BLOCK_ID, nachZeit, trenneZone, vermerk, wann, zonenname, type Ortszeit } from './zeit.ts';
 export { lokal } from './zeit.ts';
 
 export type Status = ' ' | '/' | 'x' | '>';
@@ -471,8 +471,8 @@ function zieheNach(vorher: Buch, zeilen: Zeile[]): { text: string; ids: Map<stri
     const ziel = ids.get(s.abschnitt) ?? (weg.has(s.abschnitt) && vergeben.has(s.abschnitt) ? `${s.abschnitt} (gelöscht)` : s.abschnitt);
     if (ziel === s.abschnitt) continue;
     const z = zeilen[wo.get(s.zeile!)!]!;
-    const roh = SITZUNG.exec(z.text)![5]!;
-    z.text = z.text.slice(0, z.text.length - roh.length) + ziel + roh.trim().slice(trenneZone(roh.trim()).kapitel.length);
+    const roh = SITZUNG.exec(z.text)![5]!, { zone } = trenneZone(roh.trim());
+    z.text = z.text.slice(0, z.text.length - roh.length) + ziel + (zone === undefined ? '' : ` | ${zonenname(zone)}`) + (BLOCK_ID.exec(roh)?.[0] ?? '').trimEnd();
   }
   const text = zeilen.map((z) => z.text).join('\n');
   const nachher = new Map(parseBuch(text).abschnitte.map((a) => [a.zeile, a.id]));
@@ -627,6 +627,12 @@ export function gelesen(buch: Buch, a: Abschnitt): number {
   return abdeckung(a, buch.jetzt);
 }
 
+/** Status nach „nicht mehr wiederholen“. In einem neuen Durchgang stammt „nochmal lesen“ vom vorigen, gelesen ist das Kapitel damit noch nicht. */
+export function ohneWiederholen(buch: Buch, a: Abschnitt): Status {
+  const wie = gelesen(buch, a);
+  return wie === 1 ? 'x' : wie ? '/' : ' ';
+}
+
 /** Aufsteigend und ohne Überschneidung. Gerechnet wird mit Bereichen, damit ein Tippfehler wie „S. 1–99999999“ nichts lahmlegt. */
 interface Bereich { von: number; bis: number }
 function vereint(bereiche: (Bereich | null)[]): Bereich[] {
@@ -727,11 +733,13 @@ export function werte(buch: Buch): Wert[] {
   });
 }
 
-/** Kapitel, auf die eine Sitzung fällt, samt den Oberkapiteln, in denen sie liegen. */
+/** Kapitel, auf die eine Sitzung fällt, samt den Oberkapiteln, in denen sie liegen, und den gelesenen Unterkapiteln darin. */
 function beruehrt(buch: Buch, s: Sitzung): Set<string> {
   const innen = new Set(verteile(buch, s).keys()), r = new Set(innen);
   for (const { seiten: t } of buch.abschnitte.filter((a) => a.seiten && innen.has(a.id))) {
-    for (const a of buch.abschnitte) if (a.seiten && a.seiten.von <= t!.von && t!.bis <= a.seiten.bis) r.add(a.id);
+    for (const { id, seiten: x } of buch.abschnitte) {
+      if (x && ((x.von <= t!.von && t!.bis <= x.bis) || (s.seiten && t!.von <= x.von && x.bis <= t!.bis && s.seiten.von <= x.bis && x.von <= s.seiten.bis))) r.add(id);
+    }
   }
   return r;
 }
@@ -760,12 +768,17 @@ export function aendereSitzung(text: string, alt: Sitzung, neu: Sitzung | null):
   const gleiche = vorher.sitzungen.filter((s) => alsEintrag(s) === alsEintrag(alt));
   const ziel = gleiche.find((s) => s.zeile === alt.zeile) ?? gleiche[0];
   if (!ziel) throw new Error('Dieser Eintrag wurde inzwischen geändert. Bitte noch einmal öffnen.');
-  const zeilen = text.split('\n');
-  zeilen.splice(ziel.zeile!, 1, ...(neu ? [alsEintrag(neu)] : []));
+  // Ein berichtigtes Datum kann in einen anderen Durchgang gehören. Am Tag des Wechsels bleibt die Zeile, wo sie ist.
+  const { ab } = vorher.runden[ziel.runde ?? 0]!, danach = vorher.runden[(ziel.runde ?? 0) + 1]?.ab;
+  if (neu && neu.datum !== alt.datum && (neu.datum < ab || (danach && neu.datum > danach))) return bucheSitzung(aendereSitzung(text, ziel, null), neu, null);
+  const zeilen = text.split('\n'), id = BLOCK_ID.exec(zeilen[ziel.zeile!]!)?.[0] ?? '';
+  zeilen.splice(ziel.zeile!, 1, ...(neu ? [alsEintrag({ ...neu, abschnitt: neu.abschnitt.replace(BLOCK_ID, '') }) + id] : []));
   let ergebnis = zeilen.join('\n');
   if ((ziel.runde ?? 0) < vorher.runden.length - 1) return ergebnis;
   const nachher = parseBuch(ergebnis);
-  const betroffen = new Set([...beruehrt(vorher, alt), ...(neu ? beruehrt(nachher, neu) : [])]);
+  // Steht die Lesezeit bei einem Kapitel ohne Seitenangabe, können ihre Seiten trotzdem ein anderes vollständig gemacht haben.
+  const voll = vorher.abschnitte.filter((a) => a.status === 'x' && abdeckung(a, vorher.jetzt) === 1).map((a) => a.id);
+  const betroffen = new Set([...voll, ...beruehrt(vorher, alt), ...(neu ? beruehrt(nachher, neu) : [])]);
   const angefangen = new Set(nachher.jetzt.flatMap((s) => [...beruehrt(nachher, s)]));
   for (const id of betroffen) {
     // Nach dem Protokoll ist eine Zeile nur Kapitel, solange sie Lesezeit hat.
@@ -816,6 +829,24 @@ export function fertigMerken(vorher: Buch, nachher: Buch, gesetzt: string, tag: 
   const ganz = (b: Buch) => istGanz(werte(b));
   if (istDatum(gesetzt) || !ganz(nachher) || fertigLaut(nachher)) return '';
   return ganz(vorher) ? lesestand('', '', vorher, 1).fertig : tag;
+}
+
+/** Ein Kapitel ist wieder offen oder eine Lesezeit gelöscht: Ein Fertig-Datum von dem Tag, der das Buch fertig gemacht hat, stimmt dann nicht mehr. */
+export const wiederOffen = (vorher: Buch, nachher: Buch) => istGanz(werte(vorher)) && !istGanz(werte(nachher));
+
+interface Ergebnis { bewertung: number; fazit: string }
+type Eigenschaften = Record<string, unknown>;
+/** Ändert nur, was im Dialog geändert wurde. Eine eigene Skala wie „bewertung: 8“ kennt das Plugin nicht und lässt sie stehen. */
+export function setzeErgebnis(f: Eigenschaften, alt: Ergebnis, neu: Ergebnis) {
+  const glatt = (s: string) => s.replace(/\s+/g, ' ').trim(), fazit = glatt(neu.fazit);
+  if (neu.bewertung !== alt.bewertung) { if (neu.bewertung) f['bewertung'] = neu.bewertung; else delete f['bewertung']; }
+  if (fazit !== glatt(alt.fazit)) { if (fazit) f['fazit'] = fazit; else delete f['fazit']; }
+}
+/** Für einen neuen Durchgang: Weg kommt nur, was ins Protokoll gewandert ist oder den alten Stand festhält. */
+export function raeumeErgebnis(f: Eigenschaften, bisher: Ergebnis) {
+  if (STAENDE.some((x) => x === f['lesestatus'])) delete f['lesestatus'];
+  if (istDatum(String(f['fertig']))) delete f['fertig'];
+  setzeErgebnis(f, bisher, { bewertung: 0, fazit: '' });
 }
 
 // ---------- Themen ----------
