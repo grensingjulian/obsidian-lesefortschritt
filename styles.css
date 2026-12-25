@@ -8,10 +8,15 @@
 }
 .lf { container-type: inline-size; }
 .lf > * { max-width: 760px; margin-inline: auto; }
+/* Eigene Knöpfe haben keinen Schatten, damit fehlte der Tastaturfokus, den Obsidian als Schatten zeichnet. */
+.lf :is(button, select, input, summary, [tabindex]):focus-visible, :is(.lf-dialog, .lf-dialoginhalt, .lf-karte, .lf-wahlliste, .lf-themen, .lf-arten, .lf-edit, .lf-fuss) :is(button, summary):focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.lf .lf-reiter button:focus-visible, .lf .lf-block button:focus-visible, .lf summary:focus-visible { outline-offset: -2px; }
 .lf-leise { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .lf-kopf { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .lf-kopf select { flex: 1 1 200px; min-width: 0; }
 .lf [hidden] { display: none; }
+/* Ein Finger braucht 44 Punkte. */
+.is-mobile :where(.lf) :is(button, select):where(:not(.lf-tag)) { min-height: 44px; }
 /* Platz für die schwebende Leiste, die Obsidian am Handy über den Inhalt legt. */
 .is-phone .lf { padding-bottom: calc(var(--navbar-height, 64px) + var(--navbar-bottom-offset, 12px) + 24px); }
 .lf .lf-uhr { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 48px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--interactive-accent); border-radius: 14px; background: none; box-shadow: none; text-align: left; white-space: normal; }
@@ -22,26 +27,47 @@
 .lf-uhr-zeit { font-weight: 600; font-variant-numeric: tabular-nums; }
 .lf-pausiert .lf-uhr-zeit { color: var(--text-muted); }
 
+/* Erster Start */
+.lf-anfang { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 420px; padding: 12vh 8px 24px; text-align: center; }
+.lf-anfang h3, .lf-anfang p { margin: 0; }
+.lf-anfang p { line-height: 1.5; }
+.lf-anfang .lf-icon { color: var(--interactive-accent); }
+.lf-anfang .lf-icon svg { width: 40px; height: 40px; }
+.lf .lf-anfang button { min-height: 44px; padding-inline: 24px; border-radius: 22px; }
+
 .lf button.lf-bildknopf { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; height: auto; white-space: normal; }
 .lf-icon { display: flex; flex: none; }
 .lf-icon svg { width: 18px; height: 18px; }
-.lf button.lf-zurueck, .lf button.lf-filter { padding: 0 4px; gap: 4px; background: none; box-shadow: none; border: 0; color: var(--text-muted); }
+.lf button.lf-zurueck, .lf button.lf-filter { min-width: 44px; padding: 0 4px; gap: 4px; background: none; box-shadow: none; border: 0; color: var(--text-muted); }
 .lf button.lf-zurueck { justify-content: flex-start; width: 100%; margin-bottom: 4px; }
-.lf button.lf-filter { text-align: right; }
+.lf button.lf-filter { margin-left: auto; text-align: right; }
+.lf button.lf-breit { width: 100%; min-height: 44px; margin-top: 4px; }
 
 .lf-held { display: flex; gap: 14px; padding: 14px; margin-bottom: 10px; border-radius: 18px; background: var(--background-secondary); }
 .lf-held .lf-bild { flex: none; align-self: flex-start; width: 92px; font-size: var(--font-ui-smaller); }
+@container (max-width: 330px) { .lf-held .lf-bild { width: 72px; } .lf-held .lf-bild-ersatz { padding: 4px; font-size: 11px; } }
 .lf-held-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.lf-held-titel { font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.lf button.lf-held-titel { height: auto; padding: 0; background: none; box-shadow: none; border: 0; text-align: left; justify-content: flex-start; white-space: normal; }
+.lf-held-titel { font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: break-word; hyphens: auto; }
+.lf-held .lf-held-titel span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.lf-held-text > .lf-leise:not(.lf-restzeit) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lf-stand { display: flex; align-items: center; gap: 8px; }
+.lf-stand .lf-balken { flex: 1; }
+.lf-stand .lf-leise { flex: none; font-variant-numeric: tabular-nums; }
+.lf button.lf-held-titel { width: 100%; height: auto; min-height: 44px; margin-block: -10px; padding: 10px 0; background: none; box-shadow: none; border: 0; text-align: left; justify-content: flex-start; white-space: normal; }
 .lf-held .lf-balken { height: 6px; }
-.lf-held-knoepfe { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; padding-top: 4px; }
+.lf-held-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
 .lf .lf-held-knoepfe .lf-bildknopf { flex: 1 1 auto; max-width: 320px; padding-inline: 10px; border-radius: 22px; white-space: nowrap; }
-.lf .lf-held-knoepfe button.lf-symbol { height: 44px; }
 
-.lf button.lf-zielzeile { display: grid; grid-template-columns: 1fr minmax(80px, 34%); align-items: center; gap: 12px; width: 100%; height: auto; min-height: 44px; padding: 8px 14px; margin-bottom: 10px; border: 0; border-radius: 14px; background: var(--background-secondary); box-shadow: none; text-align: left; white-space: normal; }
-.lf-zielzeile .lf-balken { height: 6px; }
-.lf-zielzeile strong { font-weight: 600; }
+.lf-block { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 1px; margin-bottom: 14px; border-radius: 14px; overflow: hidden; background: var(--background-modifier-border); }
+.lf-block:empty { display: none; }
+.lf .lf-block button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; height: auto; min-height: 56px; padding: 9px 12px; border: 0; border-radius: 0; background: var(--background-secondary); box-shadow: none; text-align: left; white-space: normal; line-height: 1.3; }
+/* Eine ungerade Zahl soll keine leere Ecke lassen. */
+.lf .lf-block button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.lf-blockfeld .lf-icon { padding-top: 1px; color: var(--text-muted); }
+.lf-blockfeld strong { font-weight: 600; }
+.lf-blockfeld > div { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.lf-blockfeld .lf-balken { height: 4px; margin-top: 5px; background: var(--background-modifier-border); }
+.lf-blockfeld .lf-balken > div { background: var(--lf-blau); }
 
 .lf-reiter { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px; margin-bottom: 14px; border-radius: 14px; background: var(--background-secondary); }
 .lf .lf-reiter button { flex-direction: column; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; border-radius: 11px; background: none; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
@@ -61,16 +87,25 @@
 .lf-vier, .lf-zwei { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; margin-top: 20px; }
 .lf .lf-vier button { flex-direction: column; gap: 6px; min-height: 72px; padding: 4px 2px; border: 0; border-radius: 16px; background: var(--background-secondary); box-shadow: none; font-size: var(--font-ui-smaller); }
 .lf .lf-zwei button { border-radius: 22px; }
+/* Tipps gehen durch den Hinweis hindurch auf den Knopf darunter. */
+.notice:has(.lf-ruecknahme) { pointer-events: none; }
 .lf-ruecknahme { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.lf-ruecknahme button { flex: none; min-height: 36px; }
+.lf-ruecknahme span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lf-ruecknahme button { pointer-events: auto; flex: none; min-height: 44px; }
 .lf-weiter-titel { font-weight: 600; }
 .lf-verteilung { margin: 8px 0; }
 .lf-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-bottom: 12px; }
-.lf-kachel, .lf-karte { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 12px; }
-.lf-karte { margin-bottom: 12px; }
+.lf-kachel, .lf-karte { border: 1px solid var(--background-modifier-border); border-radius: 14px; padding: 10px 14px; }
+.lf-karte { margin-bottom: 10px; }
 .lf-wert { font-size: 20px; font-weight: 600; }
-.lf-karte-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+@container (max-width: 330px) { .lf-wert { font-size: 18px; } }
+.lf-karte-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .lf-karte-kopf h3 { margin: 0; font-size: 16px; }
+.lf-klappkarte { padding-block: 0; }
+.lf-klappkarte > summary { margin-inline: -14px; padding: 12px 14px; min-height: 44px; font-size: 16px; font-weight: 600; cursor: pointer; }
+.lf-klappkarte[open] { padding-bottom: 12px; }
+.lf-ablesbar { touch-action: pan-y; cursor: crosshair; }
+.lf-zelle.lf-gewaehlt, .lf-gewaehlt > .lf-saeule { outline: 2px solid var(--text-normal); outline-offset: 1px; }
 
 .lf-stufe-0, .lf-zeit-0 { background: var(--lf-0); }
 .lf-stufe-1 { background: var(--lf-1); } .lf-stufe-2 { background: var(--lf-2); }
@@ -90,34 +125,37 @@
 .lf-tick-teil { height: 10px; border-left-width: 2px; }
 .lf-tick span { position: absolute; top: 9px; left: -2px; white-space: nowrap; }
 .lf-ablesung { margin-top: 8px; min-height: 2.8em; line-height: 1.4; font-size: var(--font-ui-small); }
+.lf-saeulen + * + .lf-ablesung, .lf-saeulen + .lf-ablesung { min-height: 1.4em; }
 .lf-legende { display: flex; align-items: center; gap: 3px; }
 .lf-legende span:first-child { margin-right: 5px; } .lf-legende span:last-child { margin-left: 5px; }
 .lf-feld { width: 16px; height: 10px; border-radius: 2px; }
 
+.lf-teil > .lf-leise { flex: none; white-space: nowrap; }
 .lf-teil { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; padding-bottom: 4px; font-weight: 600; border-bottom: 1px solid var(--background-modifier-border); }
 .lf-zeile { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
 .lf-kapitelliste { margin-block: 4px 14px; }
 .lf-kapitelliste .lf-teil { border: 0; font-size: 16px; }
 .lf-kapitelliste .lf-zeile { min-height: 52px; border-top: 1px solid var(--background-modifier-border); }
-.lf-mehr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 0 0 10px 55px; }
+.lf-mehr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 0 0 10px 59px; }
 .lf-marke { width: 5px; align-self: stretch; border-radius: 3px; flex: none; }
-.lf-mitte { flex: 1; min-width: 0; padding-left: 4px; overflow-wrap: anywhere; }
-.lf button.lf-status, .lf button.lf-symbol { flex: none; width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; background: none; box-shadow: none; border: 0; color: var(--text-muted); }
+.lf-mitte { flex: 1; min-width: 0; padding-left: 4px; overflow-wrap: break-word; hyphens: auto; }
+.lf button.lf-status, .lf button.lf-symbol { flex: none; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; background: none; box-shadow: none; border: 0; color: var(--text-muted); }
 
 .lf-katalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 14px 12px; margin-bottom: 16px; }
 .lf-buch { position: relative; min-width: 0; }
 .lf button.lf-buch-oeffnen { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; width: 100%; height: auto; padding: 0; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; }
 .lf-bild { position: relative; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--background-secondary); border: 1px solid var(--background-modifier-border); }
 .lf-bild img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.lf-bild-ersatz { height: 100%; display: flex; align-items: center; justify-content: center; padding: 6px; text-align: center; font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }
-.lf-buch-name { font-size: var(--font-ui-small); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }
+.lf-bild-ersatz { height: 100%; display: flex; align-items: center; justify-content: center; padding: 6px; text-align: center; font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.3; overflow-wrap: break-word; hyphens: auto; }
+.lf-bild-ersatz span { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; }
+.lf-buch-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--font-ui-small); font-weight: 600; line-height: 1.3; overflow-wrap: break-word; hyphens: auto; }
 .lf-buch-start { position: absolute; inset: 0 0 auto; aspect-ratio: 2 / 3; display: flex; align-items: flex-end; justify-content: flex-end; padding: 4px; pointer-events: none; }
 .lf .lf-buch-start button.lf-symbol { pointer-events: auto; border-radius: 50%; background: var(--background-primary); color: var(--text-normal); box-shadow: 0 1px 4px rgb(0 0 0 / 30%); }
 .lf-buch-neu .lf-bild { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--background-modifier-border); background: none; color: var(--text-muted); }
 .lf-balken { flex: none; height: 8px; border-radius: 4px; background: var(--lf-0); overflow: hidden; }
 .lf-balken > div { height: 100%; background: var(--lf-blau); }
 
-.lf-saeulen { display: flex; height: 130px; padding-top: 20px; position: relative; border-bottom: 1px solid var(--background-modifier-border); }
+.lf-saeulen { display: flex; height: 108px; padding-top: 20px; position: relative; border-bottom: 1px solid var(--background-modifier-border); }
 .lf-saeulen::before { content: ''; position: absolute; inset: 20px 0 auto; border-top: 1px solid var(--background-modifier-border); }
 .lf-max { position: absolute; top: 0; left: 0; }
 .lf-spalte { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding: 0 1px; position: relative; }
@@ -141,34 +179,36 @@
 .lf-notiz-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; }
 .lf-notizreihe + button, .lf-notiz + button:not(.lf-notiz):not(.lf-symbol) { margin-top: 12px; }
 .lf-arten { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.lf-arten button { flex: 1 1 90px; padding: 6px 2px; min-height: 40px; }
+.lf-arten button { flex: 1 1 90px; padding: 6px 2px; min-height: 44px; }
 .lf-arten button[aria-pressed="true"] { background: var(--interactive-accent); color: var(--text-on-accent); }
-.lf .lf-rang { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; width: 100%; height: auto; padding: 8px 0; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; }
+.lf .lf-rang { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; width: 100%; height: auto; padding: 7px 0; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; }
 .lf-rang-name { overflow-wrap: anywhere; }
 .lf-rang .lf-balken { grid-column: 1 / -1; }
-.lf-edit { display: grid; grid-template-columns: minmax(0, 1fr) 76px 40px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.lf-edit { display: grid; grid-template-columns: minmax(0, 1fr) 76px 44px; gap: 6px; align-items: center; margin-bottom: 6px; }
 .lf-edit input, input.lf-edit-teil { width: 100%; min-width: 0; }
 input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
-.lf-edit button { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.lf-edit button { width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; }
 .lf-weg input { text-decoration: line-through; opacity: 0.5; }
 .lf-fuss { position: sticky; bottom: 0; background: var(--modal-background, var(--background-primary)); box-shadow: 0 16px 0 var(--modal-background, var(--background-primary)); }
 .lf-scannen { width: 100%; margin-bottom: 8px; }
 .lf-themenraster { grid-template-columns: minmax(64px, 26%) repeat(12, 1fr); }
 .lf-themenraster > :nth-child(-n+13) { text-align: center; }
 .lf-themen { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.lf-themen button { height: auto; min-height: 36px; padding: 6px 12px; }
+.lf-themen button { height: auto; min-height: 44px; padding: 6px 12px; }
 .lf-themen button[aria-pressed="true"] { background: var(--interactive-accent); color: var(--text-on-accent); }
 .lf-sterne { font-size: 20px; letter-spacing: 2px; }
 .lf-fazit { margin: 4px 0; line-height: 1.5; overflow-wrap: anywhere; }
 .lf-sternwahl { display: flex; gap: 6px; margin-bottom: 12px; }
 .lf-sternwahl button { flex: 1; min-height: 44px; font-size: 24px; }
-.lf-tabelle button.lf-symbol { width: 32px; height: 32px; }
-.lf-dialog select { max-width: 60vw; }
+.lf-tabelle td:first-child { padding-block: 0; }
+.lf-tabelle td { vertical-align: middle; }
+body:not(.is-phone) .lf-dialog select { max-width: 60vw; }
 .modal input.lf-isbn { min-width: 0; }
 .lf button.lf-kapitel { height: auto; padding: 0 0 0 4px; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; display: block; }
 .lf-pruefung .lf-teil { align-items: center; }
 .lf-pruefung .lf-balken { margin: 8px 0; }
 .lf-karte-kopf .lf-symbol { margin-left: auto; }
+.lf-karte-kopf .lf-filter + .lf-symbol { margin-left: 0; }
 .lf-wahlliste { max-height: 38vh; overflow-y: auto; border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 0 12px 8px; margin: 8px 0; }
 .lf-wahlliste .lf-teil { align-items: center; margin-top: 8px; }
 .lf-wahlliste [hidden] { display: none; }
@@ -178,9 +218,11 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf button.lf-rang { cursor: pointer; }
 .lf div.lf-rang { cursor: auto; }
 .lf-notiz-lang { -webkit-line-clamp: 8; white-space: pre-line; }
-.lf input.lf-suche { width: 100%; margin-bottom: 8px; }
+.lf input.lf-suche { display: block; width: 100%; min-height: 44px; margin-bottom: 8px; }
+.lf-ziel .lf-teil, .lf-pruefung .lf-teil { margin-top: 4px; padding: 0; border: 0; }
 .lf-ziel .lf-teil { align-items: center; }
-.lf-ziel .lf-balken { margin: 8px 0; }
+.lf-ziel .lf-balken { margin: 0 0 6px; }
+.lf-trefferzeile { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .lf-fotos, .lf-bilder { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .lf-bilder:empty { display: none; }
 .lf-bilder button { position: relative; width: 72px; height: 72px; padding: 0; overflow: hidden; }
@@ -188,7 +230,7 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-bilder span { position: absolute; top: 2px; right: 2px; width: 20px; line-height: 20px; border-radius: 10px; background: var(--background-primary); }
 .lf-notizbild { display: block; max-width: 100%; max-height: 220px; margin: 6px 0; border-radius: 6px; }
 .lf-quellenfelder { margin: 8px 0; }
-.lf-quellenfelder summary { padding: 8px 0; cursor: pointer; }
+.lf-quellenfelder summary, .lf-vorschau summary { padding: 12px 0; cursor: pointer; }
 .lf-quelle { overflow-wrap: anywhere; user-select: text; }
 .lf-isbnwahl:empty { display: none; }
 .lf-isbnwahl { margin: 4px 0 12px; }
@@ -211,12 +253,6 @@ textarea.lf-gliederung, button:has(+ textarea.lf-gliederung), .modal-content > .
 .lf-quellen label + label { border-top: 1px solid var(--background-modifier-border); }
 .lf-quellen input { flex: none; margin: 0; }
 
-/* Startseite: Lesetage in Folge, nächster Termin, Jahresrückblick */
-.lf-hinweise { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
-.lf-hinweise:empty { display: none; }
-.lf .lf-hinweise button.lf-hinweiszeile { grid-template-columns: auto minmax(0, 1fr); gap: 10px; margin: 0; padding: 8px 12px; }
-.is-phone .lf-hinweiszeile:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.lf-hinweiszeile > div { min-width: 0; overflow-wrap: anywhere; }
 .lf-rest summary { padding: 12px 4px; cursor: pointer; color: var(--text-muted); }
 
 /* Lesekalender */
@@ -224,16 +260,17 @@ textarea.lf-gliederung, button:has(+ textarea.lf-gliederung), .modal-content > .
 .lf-pfeile button:disabled { opacity: .3; }
 .lf-kalender { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 520px; margin: 10px 0; }
 .lf-kalender > .lf-leise { text-align: center; }
-.lf .lf-tag { position: relative; display: block; width: 100%; height: auto; min-width: 0; aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--background-secondary); box-shadow: none; color: var(--text-muted); }
+.lf .lf-tag { position: relative; display: block; width: 100%; height: auto; min-width: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--background-secondary); box-shadow: none; color: var(--text-muted); }
 .lf .lf-kommt { aspect-ratio: auto; min-height: 24px; background: none; opacity: .5; }
 .lf-tag img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.lf-tag-buchstabe { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--lf-z4); color: #fff; font-size: 18px; font-weight: 600; }
+.lf-tag-buchstabe { position: absolute; inset: 0; display: flex; align-items: end; padding: 0 0 3px 7px; line-height: 1.1; background: var(--lf-z4); color: #fff; font-size: 18px; font-weight: 600; }
 .theme-dark .lf-tag-buchstabe { background: var(--lf-z1); }
+@container (max-width: 330px) { .lf-tag-buchstabe { font-size: 13px; padding: 0 0 1px 5px; } }
 .lf-tag-zahl, .lf-tag-mehr, .lf-tag-fertig { position: absolute; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 5px; font-size: 11px; line-height: 17px; text-align: center; box-sizing: border-box; }
 .lf-tag-zahl { top: 2px; left: 2px; }
 button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: #fff; }
 .lf-tag-mehr { bottom: 2px; right: 2px; }
-.lf-tag-fertig { bottom: 2px; left: 2px; display: flex; align-items: center; justify-content: center; background: #1c7c3c; color: #fff; }
+.lf-tag-fertig { top: 2px; right: 2px; display: flex; align-items: center; justify-content: center; background: #1c7c3c; color: #fff; }
 .lf-tag-fertig svg { width: 12px; height: 12px; stroke-width: 3; }
 .lf .lf-heute .lf-tag-zahl { background: var(--interactive-accent); color: var(--text-on-accent); font-weight: 600; }
 .lf button.lf-tag[aria-expanded="true"] { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
@@ -243,7 +280,7 @@ button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: 
 /* Lesenotiz mit Kopierknopf */
 .lf-notizreihe { display: flex; align-items: center; border-bottom: 1px solid var(--background-modifier-border); }
 .lf .lf-notizreihe button.lf-notiz { flex: 1; min-width: 0; border: 0; }
-.lf .lf-notizreihe button.lf-symbol { width: 44px; height: 44px; margin: 0; }
+.lf .lf-notizreihe button.lf-symbol { margin: 0; }
 
 /* Zitate auswählen */
 .lf-weitergeben [hidden] { display: none; }
@@ -252,5 +289,11 @@ button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: 
 .lf-zitatwahl select { flex: 1 1 140px; }
 .lf-zitatwahl label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .lf-zitatwahl input { margin: 0; }
+
+/* Dialoge: gemerkter Entwurf, Knöpfe am unteren Rand */
+.lf-entwurf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; margin-bottom: 8px; }
+.lf-entwurf button { min-height: 44px; }
+.is-phone .lf-fuss .setting-item-control { flex-wrap: wrap; }
+.is-phone .lf-fuss .setting-item-control button { flex: 1 1 auto; width: auto; min-height: 44px; }
 
 .lf-durchgang { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }

@@ -64,7 +64,7 @@ const uhr = (pfad: string) => ({ uhr: { pfad, abschnitt: 'Eins', start: Date.now
   await s.locator('.lf-notiz-text').getByText('Ein Gedanke.').waitFor();
   await s.getByText('Meine Bücher', { exact: true }).click();
   await s.locator('.lf-buch-name').getByText('Neu', { exact: true }).waitFor();
-  await s.getByText(/^Heute .* von 45 min$/).waitFor();
+  await s.locator('.lf-blockfeld', { hasText: 'von 45 min' }).waitFor();
   assert.deepEqual(fehler, []);
   assert.ok((await hinweise()).every((x) => x.includes('EIO')));
 }
@@ -73,7 +73,7 @@ const uhr = (pfad: string) => ({ uhr: { pfad, abschnitt: 'Eins', start: Date.now
   const { s, fehler, hinweise } = await seite({ 'A.md': BUCH }, ['A.md'], uhr('A.md'));
   await s.getByText('Buchnotiz nicht lesbar').waitFor();
   assert.equal(await s.getByText('Verwerfen').count(), 0);
-  assert.equal(await s.getByText('Noch kein Buch').count(), 0);
+  assert.equal(await s.getByText('Erstes Buch anlegen').count(), 0);
   await s.evaluate(() => (window as any).plugin.beende());
   assert.match((await hinweise()).at(-1)!, /Die Lesezeit läuft weiter/);
   assert.ok(await s.evaluate(() => (window as any).plugin.daten.uhr));
@@ -104,14 +104,14 @@ const uhr = (pfad: string) => ({ uhr: { pfad, abschnitt: 'Eins', start: Date.now
   await s.waitForFunction(() => (window as any).hinweise?.length, undefined, { timeout: 1500 });
   assert.ok(await s.evaluate(() => (window as any).geoeffnetNach) < 500);
   assert.deepEqual(await hinweise(), ['Kein Buch zum Weiterlesen gefunden.']);
-  await s.getByText('Noch kein Buch').waitFor();
+  await s.getByText('Erstes Buch anlegen').waitFor();
   assert.deepEqual(fehler, []);
 }
 
 // ---------- Uhr, Zeitzonen und eigene Eigenschaften ----------
 const eintraege = (t: string) => t.split('\n').filter((x) => /^- \d{4}/.test(x));
 const fertig = async (s: any, bis: string) => {
-  await s.getByText('Fertig', { exact: true }).click();
+  await s.getByText('Beenden', { exact: true }).click();
   await s.getByLabel('Bis Seite').fill(bis);
   await s.locator('.modal').getByText('Speichern', { exact: true }).click();
 };
@@ -131,6 +131,7 @@ const fertig = async (s: any, bis: string) => {
   await s.evaluate(async () => { const { plugin } = window as any; const [g] = await plugin.ladeBuecher(); plugin.nachtragen(g, 'Eins', 6); });
   await s.getByLabel('Minuten', { exact: true }).fill('10');
   await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').getByText('Ohne Seite speichern', { exact: true }).click(); // erst beim zweiten Tipp
   await s.locator('.modal').waitFor({ state: 'detached' });
   assert.equal(eintraege((await texte())['A.md']!).at(-1), '- 2026-12-24 19:10 | 10 min | – | Eins | UTC-05:00');
   assert.deepEqual(fehler, []);
@@ -139,7 +140,7 @@ const fertig = async (s: any, bis: string) => {
 {
   const jetzt = new Date(Date.UTC(2026, 11, 24, 12));
   const { s, fehler } = await seite({ 'A.md': BUCH }, [], { uhr: { pfad: 'A.md', abschnitt: 'Eins', start: jetzt.getTime() + 3600000, seite: 1 } }, jetzt);
-  await s.getByText('Fertig', { exact: true }).click();
+  await s.getByText('Beenden', { exact: true }).click();
   await s.getByText(/zurückgestellt\. Wie lange/).waitFor();
   assert.equal(await s.getByLabel('Minuten', { exact: true }).inputValue(), '');
   assert.deepEqual(fehler, []);

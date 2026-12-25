@@ -3,9 +3,9 @@ import * as k from './kern.ts';
 import * as isbn from './isbn.ts';
 import * as scan from './scan.ts';
 import * as n from './notizen.ts';
-import { abschnittKarte, ablesung, auswahl, balken, begriffe, bildknopf, kacheln, knopf, komma, linkziel, loeschknopf, meldung, merkeFokus, prozent, rang, reiter, saeulen, symbol, text, titelbild } from './bausteine.ts';
+import { abschnittKarte, ablesung, auswahl, balken, begriffe, bildknopf, kacheln, klappkarte, knopf, komma, linkziel, loeschknopf, meldung, merkeFokus, prozent, rang, reiter, saeulen, symbol, text, titelbild } from './bausteine.ts';
 import { restText, restzeit } from './restzeit.ts';
-import { jahresAnsicht, kalender, NochmalLesen, planAnsicht, notizAnsicht, notizzeile, startzeilen, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
+import { jahresAnsicht, kalender, NochmalLesen, NOTIZEN_SCHRITT, planAnsicht, notizAnsicht, notizzeile, startblock, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
 import { passendesZiel, zielstand, type Ziel } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
 import type { Fundstelle } from './zitate.ts';
@@ -26,10 +26,13 @@ const STATISTIK = '#statistik'; // kein gültiger Pfad einer Notiz
 const PLANEN = '#lernen';
 const NOTIZEN = '#notizen';
 const JAHR = '#jahr';
+const LESEN = '#lesen';
 const REITER: [string, string, string][] = [[ALLE, 'Bücher', 'library'], [PLANEN, 'Planen', 'calendar-check'], [NOTIZEN, 'Notizen', 'sticky-note'], [STATISTIK, 'Statistik', 'chart-column']];
+/** So heißt der Weg zurück. */
+const BEREICH: Record<string, string> = { ...Object.fromEntries(REITER.map(([id, name]) => [id, name])), [ALLE]: 'Meine Bücher', [JAHR]: 'Jahresrückblick' };
 type Buchreiter = 'kapitel' | 'notizen' | 'verlauf' | 'buch';
 export interface Uhr extends k.Lauf { pfad: string; abschnitt: string; seite: number | null;
-  /** Zeitzone beim Start, in Minuten östlich von UTC. Fehlt bei Uhren aus Versionen vor 0.16. */
+  /** Zeitzone beim Start, in Minuten östlich von UTC. Fehlt bei Uhren aus Versionen vor 0.17. */
   versatz?: number }
 export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; /** Lesenotizen, die noch nicht gespeichert sind, je Buchpfad; `entwurf` nur noch zum Übernehmen */ entwuerfe: n.Entwuerfe['entwuerfe']; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe; thema: string; stand: '' | k.Stand; lehrstueck: string; zitat: boolean;
   /** Form der Fundstelle beim Kopieren von Zitaten, `literatur` hängt die Bücher an */
@@ -75,7 +78,11 @@ export default class Lesefortschritt extends Plugin {
   lesen = true;
   reiter: Buchreiter = 'kapitel';
   filterOffen = false;
+  notizfilterOffen = false;
+  /** So viele Lesenotizen zeigt „Notizen“ schon, damit man nach einem Abstecher ins Buch wieder dort landet. */
+  notizenGezeigt = NOTIZEN_SCHRITT;
   private ruecknahme: Notice | null = null;
+  private rueckbox: HTMLElement | null = null;
   private fragt = false;
   private frageAb = 0;
   /** Pfade der zuletzt gezeichneten Bücher und Lesenotizen */
@@ -338,16 +345,22 @@ export default class Lesefortschritt extends Plugin {
   async wechsleStatus(datei: TFile, a: k.Abschnitt, neu: k.Status) {
     const gemerkt = await this.buche(datei, k.lokal(new Date()).datum, (t) => k.setzeStatus(t, a.id, neu));
     // Nur wenn der Status inzwischen nicht anders geändert wurde.
-    this.zuruecknehmbar(`${a.titel}: ${k.STATUS[neu]}`, async () => {
+    this.zuruecknehmbar(`${k.STATUS[neu][0]!.toUpperCase()}${k.STATUS[neu].slice(1)}: ${a.titel}`, async () => {
       await this.aendere(datei, (t) => (k.parseBuch(t).abschnitte.find((x) => x.id === a.id)?.status === neu ? k.setzeStatus(t, a.id, a.status) : t));
       if (gemerkt) await this.app.fileManager.processFrontMatter(datei, (f) => { if (f.fertig === gemerkt) delete f.fertig; });
     });
   }
 
+  /** Der Hinweis liegt über den Knöpfen am Rand. Tipps gehen durch ihn hindurch (styles.css), und wer darunter tippt, braucht ihn nicht mehr. */
+  weicheAus(e: MouseEvent) {
+    const r = this.rueckbox?.closest('.notice')?.getBoundingClientRect();
+    if (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) this.ruecknahme?.hide();
+  }
+
   private zuruecknehmbar(was: string, zurueck: () => Promise<unknown>) {
     this.ruecknahme?.hide();
     this.ruecknahme = new Notice(createFragment((f) => {
-      const box = f.createDiv({ cls: 'lf-ruecknahme' });
+      const box = this.rueckbox = f.createDiv({ cls: 'lf-ruecknahme' });
       box.createSpan({ text: was });
       knopf(box, 'Rückgängig', () => void zurueck().catch(meldung));
     }), 7000);
@@ -397,12 +410,17 @@ export default class Lesefortschritt extends Plugin {
     }
   }
 
-  /** Für das Buch, das gerade gelesen wird, sonst für das zuletzt gewählte. */
+  /** Für das Buch, das gerade gelesen wird, sonst für das geöffnete, sonst für das zuletzt gelesene. */
   async schreibeNotiz() {
     const pfad = this.daten.uhr?.pfad ?? this.daten.buch;
-    const g = (await this.ladeBuecher()).find((b) => b.datei.path === pfad);
-    if (!g) { new Notice('Bitte zuerst ein Buch auswählen.'); return; }
-    new NotizSchreiben(this, g).open();
+    const buecher = await this.ladeBuecher();
+    const g = buecher.find((b) => b.datei.path === pfad)
+      ?? buecher.filter((b) => buecher.length === 1 || b.buch.sitzungen.length).sort((a, b) => k.zuletzt(b.buch) - k.zuletzt(a.buch))[0];
+    if (!g) { new Notice('Bitte zuerst das Buch öffnen, zu dem die Notiz gehört.'); return; }
+    const dialog = new NotizSchreiben(this, g);
+    dialog.open();
+    // Das Buch wurde nicht gewählt, sondern angenommen: Dann muss man es sehen.
+    if (g.datei.path !== pfad) dialog.titleEl.setText(`Lesenotiz zu „${g.titel}“`);
   }
 
   /** Lädt das erste brauchbare Titelbild in den Vault, damit es auch ohne Netz da ist. */
@@ -516,7 +534,11 @@ class Ansicht extends ItemView {
   private rest: { el: HTMLElement; fehlt: number; name: string } | null = null;
   /** Aufgeklappte Kapitel */
   private auf = new Set<string>();
+  /** Aufgeklappte Karten und ganz gezeigte Ranglisten */
+  private offen = new Set<string>();
   private gezeigt: string | null = null;
+  /** Bereich, aus dem man ins Buch oder zum Lesen gegangen ist, und wie weit er gerollt war */
+  private herkunft = { bereich: ALLE, oben: 0 };
   private plugin: Lesefortschritt;
 
   constructor(blatt: WorkspaceLeaf, plugin: Lesefortschritt) {
@@ -529,6 +551,7 @@ class Ansicht extends ItemView {
 
   override async onOpen() {
     this.registerInterval(window.setInterval(() => this.tick(), 1000));
+    this.registerDomEvent(this.contentEl, 'click', (e) => this.plugin.weicheAus(e), { capture: true });
     await this.zeichne();
   }
 
@@ -549,11 +572,13 @@ class Ansicht extends ItemView {
     const el = this.contentEl;
     const { daten } = this.plugin;
     const liest = this.plugin.lesen && daten.uhr ? buecher.find((b) => b.datei.path === daten.uhr!.pfad) : undefined;
-    // Nach einem Wechsel der Ansicht oben beginnen, sonst die Stelle halten.
-    const hier = liest ? '#lesen' : daten.buch;
-    const oben = this.gezeigt === hier ? el.scrollTop : 0;
+    const gewaehlt = buecher.find((b) => b.datei.path === daten.buch);
+    // Nach einem Wechsel der Ansicht oben beginnen, außer es geht dorthin zurück, wo man herkam. Sonst die Stelle halten.
+    const hier = liest ? LESEN : gewaehlt ? daten.buch : BEREICH[daten.buch] ? daten.buch : ALLE;
+    const warBereich = this.gezeigt !== null && this.gezeigt in BEREICH;
+    if (warBereich && this.gezeigt !== hier) this.herkunft = { bereich: this.gezeigt!, oben: el.scrollTop };
+    const oben = this.gezeigt === hier ? el.scrollTop : !warBereich && hier === this.herkunft.bereich ? this.herkunft.oben : 0;
     this.gezeigt = hier;
-    const offen = !!el.querySelector('details.lf-karte[open]');
     const fokussiere = merkeFokus(el);
     el.empty();
     el.addClass('lf');
@@ -563,14 +588,17 @@ class Ansicht extends ItemView {
     this.rest = null;
     if (liest) this.lesebild(el, liest, buecher);
     else {
-      this.uhrleiste(el, buecher);
-      this.fehlend(el);
-      const gewaehlt = buecher.find((b) => b.datei.path === daten.buch);
-      if (gewaehlt) this.buchseite(el, gewaehlt, offen);
-      else if (!buecher.length && !this.plugin.unlesbar.length) {
-        el.createEl('p', { text: 'Noch kein Buch. Lege eines an oder setze in einer Notiz die Eigenschaft „lesebuch“ auf wahr.' });
-        knopf(el, 'Neues Buch', () => new NeuesBuch(this.app, this.plugin).open(), true);
-      } else this.uebersicht(el, buecher, offen);
+      if (gewaehlt) this.buchseite(el, gewaehlt, buecher);
+      else if (buecher.length || this.plugin.unlesbar.length) this.uebersicht(el, buecher);
+      else {
+        this.uhrleiste(el, buecher);
+        const box = el.createDiv({ cls: 'lf-anfang' });
+        setIcon(box.createSpan({ cls: 'lf-icon', attr: { 'aria-hidden': 'true' } }), 'library');
+        box.createEl('h3', { text: 'Welches Buch liest du gerade?' });
+        box.createEl('p', { text: 'Hier siehst du, wie weit du in deinen Büchern bist und wie viel Zeit du mit ihnen verbringst. Beim Lesen läuft eine Uhr mit, und Gedanken und Zitate hältst du mit der Seite fest.' });
+        knopf(box, 'Erstes Buch anlegen', () => new NeuesBuch(this.app, this.plugin).open(), true);
+        box.createEl('p', { cls: 'lf-leise', text: 'Der Titel genügt. Jedes Buch ist eine gewöhnliche Notiz in deinem Vault.' });
+      }
     }
     this.tick();
     fokussiere();
@@ -587,12 +615,12 @@ class Ansicht extends ItemView {
   /** Eigener Bildschirm, solange die Uhr läuft. */
   private lesebild(el: HTMLElement, g: Geladen, buecher: Geladen[]) {
     const uhr = this.plugin.daten.uhr!;
-    bildknopf(el, 'chevron-left', 'Übersicht', () => { this.plugin.lesen = false; this.plugin.zeichne(); }, 'lf-zurueck');
+    bildknopf(el, 'chevron-left', BEREICH[this.plugin.daten.buch] ?? 'Zum Buch', () => { this.plugin.lesen = false; this.plugin.zeichne(); }, 'lf-zurueck');
     const box = el.createDiv({ cls: 'lf-lesen' });
     titelbild(box, g.bild, g.titel);
     box.createDiv({ cls: 'lf-held-titel', text: g.titel });
     const titel = g.buch.abschnitte.find((a) => a.id === uhr.abschnitt)?.titel ?? uhr.abschnitt;
-    box.createDiv({ cls: 'lf-leise', text: [titel, uhr.seite ? `ab ${k.ort(uhr.seite, g.buch.einheit)}` : ''].filter(Boolean).join(' · ') });
+    box.createDiv({ cls: 'lf-leise', text: [titel, uhr.seite ? `ab\u00a0${k.ortFest(uhr.seite, g.buch.einheit)}` : ''].filter(Boolean).join(' · ') });
     this.uhrText = box.createDiv({ cls: 'lf-uhr-zeit', attr: { role: 'timer' } });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
     const ziel = passendesZiel(this.plugin.planung.ziele, g.themen);
@@ -606,7 +634,7 @@ class Ansicht extends ItemView {
     bildknopf(vier, 'camera', 'Foto', notiz({ foto: true }));
     const unten = box.createDiv({ cls: 'lf-zwei' });
     bildknopf(unten, uhr.pause ? 'play' : 'pause', uhr.pause ? 'Weiter' : 'Pause', () => void this.plugin.pause().catch(meldung));
-    bildknopf(unten, 'check', 'Fertig', () => void this.plugin.beende().catch(meldung), 'mod-cta');
+    bildknopf(unten, 'check', 'Beenden', () => void this.plugin.beende().catch(meldung), 'mod-cta');
   }
 
   /** Außerhalb des Lesebildschirms erinnert eine Zeile an die laufende Uhr. */
@@ -648,62 +676,70 @@ class Ansicht extends ItemView {
     const box = el.createDiv({ cls: 'lf-held' });
     const bild = titelbild(box, g.bild, g.titel);
     const text = box.createDiv({ cls: 'lf-held-text' });
-    const titel = text.createEl(zumBuch ? 'button' : 'div', { cls: 'lf-held-titel', text: g.titel });
+    const titel = text.createEl(zumBuch ? 'button' : 'div', { cls: 'lf-held-titel' });
+    titel.createSpan({ text: g.titel });
     if (zumBuch) for (const x of [bild, titel]) x.addEventListener('click', () => this.merke({ buch: g.datei.path }));
     if (zeilen.oben) text.createDiv({ cls: 'lf-leise', text: zeilen.oben });
-    balken(text, k.fortschritt(g.werte));
+    const wert = k.fortschritt(g.werte);
+    const stand = text.createDiv({ cls: 'lf-stand' });
+    balken(stand, wert, `Fortschritt in ${g.titel}`);
+    stand.createSpan({ cls: 'lf-leise', text: prozent(wert) });
     if (zeilen.unten) text.createDiv({ cls: 'lf-leise', text: zeilen.unten });
     const rest = !zumBuch && g.stand === 'Lese ich' ? restzeit(g.buch, g.werte, stichtag(g.buch.sitzungen)) : null;
-    if (rest) text.createDiv({ cls: 'lf-leise', text: restText(rest) });
+    if (rest) text.createDiv({ cls: 'lf-leise lf-restzeit', text: restText(rest).replace(/(\d) |(\d\.) /g, '$1$2\u00a0') });
     const reihe = text.createDiv({ cls: 'lf-held-knoepfe' });
     if (uhr?.pfad === g.datei.path) bildknopf(reihe, 'timer', 'Zur Lesezeit', () => this.zurUhr(), 'mod-cta');
     else if (w && !uhr) bildknopf(reihe, 'play', zeilen.knopf, () => void this.plugin.starte(g.datei, w.abschnitt.id, w.seite).catch(meldung), 'mod-cta');
     else if (!w && !zumBuch && g.werte.length) bildknopf(reihe, 'rotate-ccw', 'Noch einmal lesen', () => new NochmalLesen(this.plugin, g).open());
-    if (w && !zumBuch) symbol(reihe, 'plus', 'Weiterlesen nachtragen', () => this.plugin.nachtragen(g, w.abschnitt.id, w.seite));
+    if (w && !zumBuch) bildknopf(reihe, 'plus', 'Lesezeit nachtragen', () => this.plugin.nachtragen(g, w.abschnitt.id, w.seite));
   }
 
   // ---------- Übersicht ----------
 
-  private uebersicht(el: HTMLElement, buecher: Geladen[], offen: boolean) {
+  private uebersicht(el: HTMLElement, buecher: Geladen[]) {
     const { daten } = this.plugin;
     const ansicht = daten.buch === JAHR ? STATISTIK : REITER.find(([id]) => id === daten.buch)?.[0] ?? ALLE;
-    const leiste = () => reiter(el, 'Bereiche', REITER, ansicht, (id) => this.merke({ buch: id }));
+    // Immer ganz oben, damit die Leiste beim Umschalten nicht springt.
+    reiter(el, 'Bereiche', REITER, ansicht, (id) => this.merke({ buch: id }));
+    this.uhrleiste(el, buecher);
+    this.fehlend(el);
     if (ansicht === ALLE) {
       const g = daten.uhr ? null : k.aktuelles(buecher);
       const w = g && k.weiterlesen(g.buch);
-      if (g && w) this.held(el, g, { oben: [w.abschnitt.titel, w.seite ? `ab ${k.ort(w.seite, g.buch.einheit)}` : ''].filter(Boolean).join(' · '), unten: '', knopf: w.neu ? 'Anfangen' : 'Weiterlesen' }, true);
-      startzeilen(el, this.plugin, buecher, (wohin) => this.gehe(wohin));
-      leiste();
+      if (g && w) this.held(el, g, { oben: [w.seite ? `Ab ${k.ortFest(w.seite, g.buch.einheit)}` : '', w.abschnitt.titel].filter(Boolean).join(' · '), unten: '', knopf: w.neu ? 'Anfangen' : 'Weiterlesen' }, true);
+      startblock(el, this.plugin, buecher, (wohin) => this.gehe(wohin));
       this.doppelt(el, null);
-      if (daten.zitat) this.zitat(el, buecher);
       this.katalog(el, buecher);
+      if (daten.zitat) this.zitat(el, buecher);
       return;
     }
-    leiste();
-    this.doppelt(el, null);
     if (ansicht === PLANEN) return planAnsicht(el, this.plugin, buecher);
-    if (daten.buch === JAHR) return jahresAnsicht(el, this.plugin, buecher);
+    if (daten.buch === JAHR) {
+      bildknopf(el, 'chevron-left', BEREICH[STATISTIK]!, () => this.merke({ buch: STATISTIK }), 'lf-zurueck');
+      return jahresAnsicht(el, this.plugin, buecher);
+    }
     const { name, passende, waehle } = this.themenfilter(buecher);
-    if (this.plugin.themen.length) waehle(el.createDiv({ cls: 'lf-kopf' }));
-    if (ansicht === NOTIZEN) return notizAnsicht(el, this.plugin, passende);
+    if (ansicht === NOTIZEN) return notizAnsicht(el, this.plugin, passende, name, this.plugin.themen.length ? waehle : null);
+    const kopf = el.createDiv({ cls: 'lf-kopf' });
+    if (this.plugin.themen.length) waehle(kopf);
+    knopf(kopf, 'Jahresrückblick', () => { this.plugin.jahr = ''; this.merke({ buch: JAHR }); });
     const sitzungen = passende.flatMap((b) => b.buch.sitzungen);
     this.kacheln(el, null, sitzungen, passende);
     zielKarte(el, this.plugin, buecher);
     kalender(el, this.plugin, passende, buecher, name);
-    knopf(el.createDiv({ cls: 'lf-kopf' }), 'Jahresrückblick', () => this.merke({ buch: JAHR }));
     this.jeThema(el, buecher);
     this.jeBuch(el, passende);
     this.verlauf(el, sitzungen, false);
+    this.themenverlauf(el, buecher);
     this.raster(el, sitzungen);
-    this.protokoll(el, passende, offen);
+    this.protokoll(el, passende);
   }
 
   private gehe(wohin: Startziel) {
     const { plugin } = this;
     if (wohin === 'kalender') plugin.kalendermonat = plugin.kalendertag = '';
-    if (wohin === 'jahr') plugin.jahr = '';
-    if (wohin === 'kalender' || wohin === 'ziele') plugin.springe = `lf-${wohin}`;
-    this.merke({ buch: wohin === 'planen' ? PLANEN : wohin === 'jahr' ? JAHR : STATISTIK });
+    if (wohin !== 'planen') plugin.springe = `lf-${wohin}`;
+    this.merke({ buch: wohin === 'planen' ? PLANEN : STATISTIK });
   }
 
   private themenfilter(buecher: Geladen[]) {
@@ -733,19 +769,22 @@ class Ansicht extends ItemView {
     if (!x) return;
     const z = el.createEl('button', { cls: 'lf-zitat' });
     z.createDiv({ cls: 'lf-zitat-text', text: x.text });
-    z.createDiv({ cls: 'lf-leise', text: [x.g.titel, x.e.seite ? k.ort(x.e.seite, x.g.buch.einheit) : ''].filter(Boolean).join(', ') });
+    z.createDiv({ cls: 'lf-leise', text: [x.g.titel, x.e.seite ? k.ortFest(x.e.seite, x.g.buch.einheit) : ''].filter(Boolean).join(', ') });
     z.addEventListener('click', () => void this.app.workspace.getLeaf('tab').openFile(x.g.notiz!, { eState: { line: x.e.zeile } }).catch(meldung));
   }
 
   // ---------- Buchseite ----------
 
-  private buchseite(el: HTMLElement, g: Geladen, offen: boolean) {
+  private buchseite(el: HTMLElement, g: Geladen, buecher: Geladen[]) {
     const { plugin } = this;
     const { einheit, sitzungen } = g.buch;
-    bildknopf(el, 'chevron-left', 'Meine Bücher', () => this.merke({ buch: ALLE }), 'lf-zurueck');
+    const { bereich } = this.herkunft;
+    bildknopf(el, 'chevron-left', BEREICH[bereich]!, () => this.merke({ buch: bereich }), 'lf-zurueck');
+    this.uhrleiste(el, buecher);
+    this.fehlend(el);
     this.doppelt(el, g);
     const w = k.weiterlesen(g.buch);
-    this.held(el, g, { oben: g.autor, unten: [prozent(k.fortschritt(g.werte)), g.frueher.length ? `${g.frueher.length + 1}. Durchgang` : '', w?.abschnitt.titel].filter(Boolean).join(' · '), knopf: !w ? '' : w.seite ? `Ab ${k.ort(w.seite, einheit)} lesen` : w.neu ? 'Anfangen' : 'Weiterlesen' }, false);
+    this.held(el, g, { oben: g.autor, unten: [g.frueher.length ? `${g.frueher.length + 1}. Durchgang` : '', w?.abschnitt.titel].filter(Boolean).join(' · '), knopf: !w ? '' : w.seite ? `Ab ${k.ortFest(w.seite, einheit)} lesen` : w.neu ? 'Anfangen' : 'Weiterlesen' }, false);
 
     const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
     const seiten = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
@@ -756,7 +795,7 @@ class Ansicht extends ItemView {
     // E-Books, Hörbücher und Dokumente mit Randnummern haben keine Seiten, die man zählen könnte.
     if (einheit) { zahl(k.dauer(min.get(heute) ?? 0), 'heute'); zahl(k.dauer(k.summe(min, k.letzteTage(stichtag(sitzungen), 7))), 'in 7 Tagen'); } else {
       zahl(seiten.toLocaleString('de-AT'), 'Seiten');
-      zahl(seiten ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / seiten)} min` : '–', 'je Seite');
+      zahl(seiten ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / seiten)}\u00a0min` : '–', 'je Seite');
     }
     reiter<Buchreiter>(el, 'Bereiche des Buchs', [['kapitel', 'Kapitel', 'list'], ['notizen', `Notizen${g.notizen.length ? ` ${g.notizen.length}` : ''}`, 'sticky-note'], ['verlauf', 'Verlauf', 'chart-column'], ['buch', 'Buch', 'settings-2']],
       plugin.reiter, (id) => { plugin.reiter = id; plugin.zeichne(); });
@@ -769,12 +808,12 @@ class Ansicht extends ItemView {
       this.kacheln(el, g, sitzungen, [g]);
       this.verlauf(el, sitzungen, !!einheit);
       this.raster(el, sitzungen);
-      this.protokoll(el, [g], offen);
+      this.protokoll(el, [g]);
     }
     if (plugin.reiter === 'buch') {
       const reihe = el.createDiv({ cls: 'lf-kopf lf-buchknoepfe' });
       bildknopf(reihe, 'pencil', 'Bearbeiten', () => new Bearbeiten(this.app, plugin, g).open());
-      bildknopf(reihe, 'file-text', 'Notiz öffnen', () => void this.app.workspace.getLeaf('tab').openFile(g.datei).catch(meldung));
+      bildknopf(reihe, 'file-text', 'Buchnotiz öffnen', () => void this.app.workspace.getLeaf('tab').openFile(g.datei).catch(meldung));
       bildknopf(reihe, 'share', 'Weitergeben', () => new Weitergeben(plugin, g.titel, [{ g, notizen: g.notizen }]).open());
       standKarte(el, plugin, g);
       const angaben = abschnittKarte(el, 'Angaben');
@@ -796,14 +835,17 @@ class Ansicht extends ItemView {
     const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
     const n = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
     const kachel = kacheln(el);
-    // Fortschritt, Lesezeit, Seiten und Tempo stehen auf der Buchseite schon oben.
-    if (!g) kachel('Bücher fertig', `${buecher.filter((b) => b.stand === 'Fertig' || b.fertige.length).length} von ${buecher.length}`);
-    if (!g) kachel('Lesezeit gesamt', k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)));
-    if (!g) kachel('Gelesene Seiten', n.toLocaleString('de-AT'));
-    kachel('Heute', k.dauer(min.get(heute) ?? 0));
-    kachel('Letzte 7 Tage', k.dauer(k.summe(min, woche)));
-    if (!g?.buch.einheit) kachel('Seiten in 7 Tagen', String(k.summe(seiten, woche)));
-    if (!g) kachel('Tempo', n ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / n)} min/Seite` : '–');
+    const tag = k.dauer(min.get(heute) ?? 0), sieben = k.dauer(k.summe(min, woche)), seitenwort = (x: number) => `${x.toLocaleString('de-AT')} ${x === 1 ? 'Seite' : 'Seiten'}`;
+    if (g) {
+      // Fortschritt, Lesezeit, Seiten und Tempo stehen auf der Buchseite schon oben.
+      kachel('Heute', tag);
+      kachel('Letzte 7 Tage', sieben, g.buch.einheit ? '' : seitenwort(k.summe(seiten, woche)));
+      return;
+    }
+    kachel('Letzte 7 Tage', sieben, `heute ${tag}`);
+    kachel('Lesezeit gesamt', k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)), seitenwort(n));
+    kachel('Bücher fertig', String(buecher.filter((b) => b.stand === 'Fertig' || b.fertige.length).length), `von ${buecher.length}`);
+    kachel('Tempo', n ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / n)}\u00a0min` : '–', 'je Seite');
   }
 
   /** Rangliste nach Lesezeit im gewählten Zeitraum, Antippen führt weiter. */
@@ -819,12 +861,22 @@ class Ansicht extends ItemView {
       return { ...e, minuten };
     }).filter((x) => x.minuten).sort((x, y) => y.minuten - x.minuten);
     if (!zeiten.length) karte.createDiv({ cls: 'lf-leise', text: 'In diesem Zeitraum ist keine Lesezeit erfasst.' });
-    rang(karte, zeiten);
+    const alle = this.offen.has(titel);
+    rang(karte, zeiten, alle ? Infinity : 5);
+    if (zeiten.length > 5) knopf(karte, alle ? 'Weniger anzeigen' : `Alle ${zeiten.length} anzeigen`, () => {
+      if (alle) this.offen.delete(titel); else this.offen.add(titel);
+      this.plugin.zeichne();
+    }).classList.add('lf-breit');
     return karte;
   }
 
   private jeBuch(el: HTMLElement, buecher: Geladen[]) {
     this.rangliste(el, 'Lesezeit je Buch', buecher.map((b) => ({ name: b.titel, sitzungen: b.buch.sitzungen, tut: () => this.merke({ buch: b.datei.path }) })));
+  }
+
+  private themen(buecher: Geladen[]) {
+    return [...k.jeThema(buecher.map((b) => ({ themen: b.themen, sitzungen: b.buch.sitzungen })))]
+      .map(([id, sitzungen]) => ({ id, name: id === k.OHNE_THEMA ? 'Ohne Thema' : id, sitzungen }));
   }
 
   /** Zeigt immer alle Themen, damit der Vergleich auch bei gesetztem Filter bleibt. */
@@ -833,20 +885,21 @@ class Ansicht extends ItemView {
       abschnittKarte(el, 'Lesezeit je Thema').createDiv({ cls: 'lf-leise', text: 'Noch keine Themen vergeben. Öffne ein Buch, tippe auf „Bearbeiten“ und wähle zum Beispiel Theologie oder Biografie.' });
       return;
     }
-    const themen = [...k.jeThema(buecher.map((b) => ({ themen: b.themen, sitzungen: b.buch.sitzungen })))]
-      .map(([id, sitzungen]) => ({ id, name: id === k.OHNE_THEMA ? 'Ohne Thema' : id, sitzungen }));
-    const karte = this.rangliste(el, 'Lesezeit je Thema', themen.map((x) => ({ ...x, tut: () => {
+    const karte = this.rangliste(el, 'Lesezeit je Thema', this.themen(buecher).map((x) => ({ ...x, tut: () => {
       this.contentEl.scrollTop = 0; // Filter und gefilterte Zahlen stehen oben
       this.merke({ thema: x.id });
     } })));
     if (buecher.some((b) => b.themen.length > 1)) karte.createDiv({ cls: 'lf-leise', text: 'Bücher mit mehreren Themen zählen bei jedem davon.' });
+  }
 
+  private themenverlauf(el: HTMLElement, buecher: Geladen[]) {
+    if (!this.plugin.themen.length) return;
     const monate = k.letzteMonate(k.lokal(new Date()).datum, 12);
-    const zeilen = themen.map((x) => ({ ...x, je: k.jeMonat(k.minutenJeTag(x.sitzungen)) }))
+    const zeilen = this.themen(buecher).map((x) => ({ ...x, je: k.jeMonat(k.minutenJeTag(x.sitzungen)) }))
       .map((x) => ({ ...x, summe: k.summe(x.je, monate) })).filter((x) => x.summe).sort((x, y) => y.summe - x.summe);
     if (!zeilen.length) return;
     const max = Math.max(...zeilen.flatMap((x) => monate.map((m) => x.je.get(m) ?? 0)));
-    const verlauf = abschnittKarte(el, 'Themen im Verlauf');
+    const verlauf = klappkarte(el, 'Themen im Verlauf', 'themenverlauf', this.offen);
     const netz = verlauf.createDiv({ cls: 'lf-raster lf-themenraster' });
     netz.createDiv();
     for (const m of monate) netz.createDiv({ cls: 'lf-leise', text: 'JFMAMJJASOND'[Number(m.slice(5)) - 1]! });
@@ -858,8 +911,7 @@ class Ansicht extends ItemView {
         felder.push([netz.createDiv({ cls: `lf-zelle lf-zeit-${k.stufe(minuten, max)}` }), `${x.name}, ${Number(m.slice(5))}/${m.slice(0, 4)}: ${k.dauer(minuten)}`]);
       }
     }
-    const anzeige = ablesung(verlauf, 'Lesezeit je Monat. Tippe auf ein Feld für den genauen Wert.');
-    for (const [f, text] of felder) anzeige(f, text);
+    ablesung(verlauf, netz, 'Lesezeit je Thema und Monat', felder, 12, 'Lesezeit je Monat. Tippe auf ein Feld für den genauen Wert.');
   }
 
   /** Zitate, Quellenangaben und Lesezeiten aller gezeigten Bücher. */
@@ -881,6 +933,7 @@ class Ansicht extends ItemView {
     // Aktive Filter stehen am Knopf, damit keiner unbemerkt Bücher versteckt.
     const f = bildknopf(kopf, 'sliders-horizontal', ['Filter', [thema, nur].filter(Boolean).join(', ')].filter(Boolean).join(': '), () => { plugin.filterOffen = !plugin.filterOffen; plugin.zeichne(); }, 'lf-filter');
     f.setAttribute('aria-expanded', String(plugin.filterOffen));
+    symbol(kopf, 'plus', 'Neues Buch anlegen', () => new NeuesBuch(this.app, plugin).open());
     if (plugin.filterOffen) {
       const wahl = el.createDiv({ cls: 'lf-kopf' });
       if (plugin.themen.length) waehle(wahl);
@@ -890,8 +943,8 @@ class Ansicht extends ItemView {
         (v) => this.merke({ ordnung: v as Daten['ordnung'] }));
     }
     // Bei wenigen Büchern sieht man alle auf einen Blick.
-    const mitSuche = alle.length >= 8;
-    const suche = mitSuche ? el.createEl('input', { cls: 'lf-suche', attr: { type: 'search', placeholder: 'Titel oder Autor suchen', 'aria-label': 'Bücher durchsuchen' } }) : null;
+    const viele = alle.length >= 8;
+    const suche = viele ? el.createEl('input', { cls: 'lf-suche', attr: { type: 'search', placeholder: 'Titel oder Autor suchen', 'aria-label': 'Bücher durchsuchen' } }) : null;
     if (suche) suche.value = plugin.suche;
     const leer = el.createDiv({ cls: 'lf-leise' });
     const netz = el.createDiv({ cls: 'lf-katalog' });
@@ -903,15 +956,18 @@ class Ansicht extends ItemView {
       oeffne.createDiv({ cls: 'lf-leise', text: uhr?.pfad === b.datei.path ? 'Lesezeit läuft' : [b.stand === 'Fertig' ? '' : prozent(wert), b.stand === 'Lese ich' || (b.stand === 'Will ich lesen' && !b.standVonHand) ? '' : b.stand, '★'.repeat(b.bewertung || (b.frueher.at(-1)?.bewertung ?? 0))].filter(Boolean).join(' · ') });
       oeffne.addEventListener('click', () => this.merke({ buch: b.datei.path }));
       if (weiter && !uhr && b.stand !== 'Fertig' && b.stand !== 'Abgebrochen') {
-        symbol(feld.createDiv({ cls: 'lf-buch-start' }), 'play', `${b.titel}: ${weiter.neu ? 'Anfangen' : 'Weiterlesen'}${weiter.seite ? ` ab ${k.ort(weiter.seite, b.buch.einheit)}` : ''}`,
+        symbol(feld.createDiv({ cls: 'lf-buch-start' }), 'play', `${b.titel}: ${weiter.neu ? 'Anfangen' : 'Weiterlesen'}${weiter.seite ? ` ab ${k.ortFest(weiter.seite, b.buch.einheit)}` : ''}`,
           () => void plugin.starte(b.datei, weiter.abschnitt.id, weiter.seite).catch(meldung));
       }
       return { b, feld, text: `${b.titel} ${b.autor}`.toLowerCase() };
     });
-    const neu = netz.createEl('button', { cls: 'lf-buch lf-buch-oeffnen lf-buch-neu' });
-    setIcon(neu.createDiv({ cls: 'lf-bild', attr: { 'aria-hidden': 'true' } }), 'plus');
-    neu.createDiv({ cls: 'lf-buch-name', text: 'Neues Buch' });
-    neu.addEventListener('click', () => new NeuesBuch(this.app, plugin).open());
+    // Am Ende eines langen Regals fände sie niemand, dort genügt das Plus oben.
+    if (!viele) {
+      const neu = netz.createEl('button', { cls: 'lf-buch lf-buch-oeffnen lf-buch-neu' });
+      setIcon(neu.createDiv({ cls: 'lf-bild', attr: { 'aria-hidden': 'true' } }), 'plus');
+      neu.createDiv({ cls: 'lf-buch-name', text: 'Neues Buch' });
+      neu.addEventListener('click', () => new NeuesBuch(this.app, plugin).open());
+    }
     const unten = el.createDiv();
     // Ohne Neuzeichnen, damit das Suchfeld die Tastatur behält.
     const zeige = () => {
@@ -930,8 +986,8 @@ class Ansicht extends ItemView {
     const { plugin } = this;
     const { mass } = plugin.daten;
     if (!g.werte.length) {
-      el.createEl('p', { text: 'Die Notiz enthält noch keine Kapitel.' });
-      knopf(el, 'Kapitel eintragen', () => new KapitelErgaenzen(this.app, plugin, g).open(), true);
+      el.createEl('p', { text: 'Dieses Buch hat noch keine Kapitel.' });
+      knopf(el.createDiv({ cls: 'lf-kopf' }), 'Kapitel eintragen', () => new KapitelErgaenzen(this.app, plugin, g).open(), true);
       return;
     }
     if (karte) this.seitenkarte(el.createDiv(), g, karte, true);
@@ -942,7 +998,7 @@ class Ansicht extends ItemView {
     const wertText = (w: k.Wert, v: number | null) =>
       !w.minuten ? 'noch nicht gelesen'
         : v === null ? `${k.dauer(w.minuten)}, keine Seitenangabe`
-          : mass === 'proSeite' ? `${komma(v)} ${je}, ${k.dauer(w.minuten)}` : k.dauer(w.minuten);
+          : mass === 'proSeite' ? `${komma(v)}\u00a0${je}, ${k.dauer(w.minuten)}` : k.dauer(w.minuten);
     /** Eine kurze Angabe je Kapitel, der Rest steht aufgeklappt darunter. */
     const kurz = (w: k.Wert) => {
       const { status } = w.abschnitt;
@@ -970,7 +1026,7 @@ class Ansicht extends ItemView {
       zeile.createDiv({ cls: `lf-marke lf-stufe-${k.stufe(v, max)}` });
       const mitte = zeile.createEl('button', { cls: 'lf-mitte lf-kapitel', attr: { 'aria-expanded': String(this.auf.has(merker)) } });
       mitte.createDiv({ text: a.titel });
-      mitte.createDiv({ cls: 'lf-leise', text: [a.seiten ? k.seitenText(a.seiten) : '', kurz(w)].filter(Boolean).join(' · ') });
+      mitte.createDiv({ cls: 'lf-leise', text: [a.seiten ? k.seitenFest(a.seiten) : '', kurz(w)].filter(Boolean).join(' · ') });
       if (!plugin.daten.uhr) symbol(zeile, 'play', `Lesezeit für ${a.titel} starten`, () => void plugin.starte(g.datei, a.id, k.weiterIn(g.buch, a)).catch(meldung));
       const mehr = liste.createDiv({ cls: 'lf-mehr' });
       mehr.hidden = !this.auf.has(merker);
@@ -1028,18 +1084,18 @@ class Ansicht extends ItemView {
 
     const spitze = laeufe.reduce((a, b) => (b.wert > a.wert ? b : a));
     const von = k.kartenseite(s, spitze.ab), bis = k.kartenseite(s, spitze.ab + spitze.laenge - 1);
-    const spitzeText = von === bis || von < 0 !== bis < 0 ? k.ort(von, buch.einheit) : k.seitenText(k.bereich(von, bis, buch.einheit));
-    const name = (seite: number) => k.abschnittZuSeite(buch, seite)?.titel ?? 'kein Abschnitt';
+    const spitzeText = von === bis || von < 0 !== bis < 0 ? k.ortFest(von, buch.einheit) : k.seitenFest(k.bereich(von, bis, buch.einheit));
+    const name = (seite: number) => k.abschnittZuSeite(buch, seite)?.titel ?? 'kein Kapitel';
     const zeile = karte.createDiv({
       cls: 'lf-ablesung',
-      text: schmal ? '' : spitze.wert ? `Am intensivsten: ${spitzeText}, ${name(von)}, ${komma(spitze.wert)} ${je}` : 'Noch keine Lesezeit erfasst',
+      text: schmal ? '' : spitze.wert ? `Am intensivsten: ${spitzeText}, ${name(von)}, ${komma(spitze.wert)}\u00a0${je}` : 'Noch keine Lesezeit erfasst',
     });
     let platz = spitze.wert ? spitze.ab : 0;
     const zeige = (neu: number) => {
       platz = Math.min(anzahl - 1, Math.max(0, neu));
       const seite = k.kartenseite(s, platz), m = s.minuten[platz]!;
       const notizen = mitSeite.filter((e) => e.seite === seite).length;
-      const text = `${k.ort(seite, buch.einheit)}, ${name(seite)}: ${m ? `${komma(m)} min` : 'nicht gelesen'}${notizen ? `, ${notizen} ${notizen === 1 ? 'Notiz' : 'Notizen'}` : ''}`;
+      const text = `${k.ortFest(seite, buch.einheit)}, ${name(seite)}: ${m ? `${komma(m)}\u00a0min` : 'nicht gelesen'}${notizen ? `, ${notizen} ${notizen === 1 ? 'Notiz' : 'Notizen'}` : ''}`;
       zeile.setText(text);
       zeiger.hidden = false;
       zeiger.style.left = ort(platz + 0.5);
@@ -1069,7 +1125,7 @@ class Ansicht extends ItemView {
     for (let i = 0; i <= 4; i++) legende.createSpan({ cls: `lf-feld lf-stufe-${i}` });
     legende.createSpan({ text: s.max ? `ab ${komma(s.max * 0.75)} ${je}` : 'am intensivsten' });
     if (mitSeite.length) karte.createDiv({ cls: 'lf-leise', text: '▾ Lesenotiz auf dieser Seite' });
-    if (s.geschaetzt) karte.createDiv({ cls: 'lf-leise', text: `${s.geschaetzt === 1 ? '1 Sitzung ohne Seitenangabe ist' : `${s.geschaetzt} Sitzungen ohne Seitenangabe sind`} gleichmäßig auf das Kapitel verteilt.` });
+    if (s.geschaetzt) karte.createDiv({ cls: 'lf-leise', text: `${s.geschaetzt === 1 ? '1 Lesezeit ohne Seitenangabe ist' : `${s.geschaetzt} Lesezeiten ohne Seitenangabe sind`} gleichmäßig auf das Kapitel verteilt.` });
     if (s.ohne) karte.createDiv({ cls: 'lf-leise', text: `${k.dauer(s.ohne)} ohne passende Seite sind nicht in der Karte.` });
   }
 
@@ -1086,12 +1142,12 @@ class Ansicht extends ItemView {
     // Offene Fragen zuerst, danach nach Seite; die ganze Liste steht in der Notiz.
     for (const e of [...offene, ...g.notizen.filter((x) => !x.offen)].slice(0, 30)) {
       const z = notizzeile(karte, this.plugin, g, e);
-      z.createDiv({ cls: 'lf-leise', text: [e.seite ? k.ort(e.seite, g.buch.einheit) : 'Ohne Seite', e.offen ? 'offene Frage' : e.art].join(' · ') });
+      z.createDiv({ cls: 'lf-leise', text: [e.seite ? k.ortFest(e.seite, g.buch.einheit) : 'Ohne Seite', e.offen ? 'offene Frage' : e.art].join(' · ') });
       if (e.text) z.createDiv({ cls: 'lf-notiz-text', text: e.text });
       zeigeBilder(z, this.plugin, notiz, e.bilder);
       z.addEventListener('click', () => zu(e.zeile));
     }
-    knopf(karte, g.notizen.length > 30 ? `Alle ${g.notizen.length} in der Notiz lesen` : 'Notiz öffnen', () => zu(0));
+    knopf(karte, g.notizen.length > 30 ? `Alle ${g.notizen.length} in der Notiz lesen` : 'Lesenotizen öffnen', () => zu(0));
   }
 
   private verlauf(el: HTMLElement, sitzungen: k.Sitzung[], nurZeit: boolean) {
@@ -1103,23 +1159,23 @@ class Ansicht extends ItemView {
     const spalten = tage ? k.letzteTage(stichtag(sitzungen), 30) : k.letzteMonate(heute, 12);
     const daten = tage ? jeTag : k.jeMonat(jeTag);
     const name = (s: string) => (tage ? k.datumKurz(s) : `${Number(s.slice(5))}/${s.slice(0, 4)}`);
-    const text = (n: number) => (menge === 'minuten' ? k.dauer(n) : `${n} ${n === 1 ? 'Seite' : 'Seiten'}`);
+    const text = (n: number) => (menge === 'minuten' ? k.dauer(n) : `${n}\u00a0${n === 1 ? 'Seite' : 'Seiten'}`);
     const karte = abschnittKarte(el, 'Wie viel ich lese', (rechts) => {
       if (!nurZeit) auswahl(rechts, 'Menge', [['minuten', 'Zeit'], ['seiten', 'Seiten']], menge, (v) => this.merke({ menge: v as Daten['menge'] }));
       auswahl(rechts, 'Verlauf', [['tage', '30 Tage'], ['monate', '12 Monate']], verlauf, (v) => this.merke({ verlauf: v as Daten['verlauf'] }));
     });
     const gelesen = spalten.filter((t) => daten.get(t)).length;
-    saeulen(karte, spalten.map((t) => ({ name: name(t), wert: daten.get(t) ?? 0 })), [name(spalten[0]!), name(spalten[Math.floor((spalten.length - 1) / 2)]!), tage ? 'heute' : 'jetzt'], text,
+    saeulen(karte, 'Wie viel ich lese', spalten.map((t) => ({ name: name(t), wert: daten.get(t) ?? 0 })), [name(spalten[0]!), name(spalten[Math.floor((spalten.length - 1) / 2)]!), tage ? 'heute' : 'jetzt'], text,
       `${tage ? '30 Tage' : '12 Monate'}: ${text(k.summe(daten, spalten))}${tage ? `, gelesen an ${gelesen} ${gelesen === 1 ? 'Tag' : 'Tagen'}` : ''}`);
   }
 
   private raster(el: HTMLElement, sitzungen: k.Sitzung[]) {
     const r = k.wochenraster(sitzungen);
     const max = Math.max(...r.flat());
-    const karte = abschnittKarte(el, 'Wann ich lese');
+    const karte = klappkarte(el, 'Wann ich lese', 'raster', this.offen);
     const netz = karte.createDiv({ cls: 'lf-raster' });
     netz.createDiv();
-    for (let b = 0; b < 8; b++) netz.createDiv({ cls: 'lf-leise', text: `${b * 3} h` });
+    for (let b = 0; b < 8; b++) netz.createDiv({ cls: 'lf-leise', text: `${b * 3}\u00a0h` });
     let beste = { n: 0, text: 'Noch keine Lesezeit erfasst' };
     const felder: [HTMLElement, string][] = [];
     ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach((tag, i) => {
@@ -1130,31 +1186,28 @@ class Ansicht extends ItemView {
         felder.push([netz.createDiv({ cls: `lf-zelle lf-zeit-${k.stufe(n, max)}` }), text]);
       });
     });
-    const anzeige = ablesung(karte, beste.text);
-    for (const [f, t] of felder) anzeige(f, t);
+    ablesung(karte, netz, 'Lesezeit nach Wochentag und Uhrzeit', felder, 8, beste.text);
   }
 
-  private protokoll(el: HTMLElement, buecher: Geladen[], offen: boolean) {
+  private protokoll(el: HTMLElement, buecher: Geladen[]) {
     const alle = buecher.flatMap((b) => b.buch.sitzungen.map((s) => ({ s, b })))
       .sort((x, y) => wann(y.s) - wann(x.s));
     const fremd = alle.filter(({ s, b }) => !k.verteile(b.buch, s).size).length;
     const kaputt = buecher.reduce((n, b) => n + b.buch.fehlerhaft.length, 0);
-    if (fremd) el.createEl('p', { cls: 'lf-hinweis', text: `${fremd} Sitzungen gehören zu keinem Abschnitt (umbenannt?). Sie zählen in der Lesezeit, aber nicht in der Intensität.` });
-    if (kaputt) el.createEl('p', { cls: 'lf-hinweis', text: `${kaputt} Zeilen im Leseprotokoll sind nicht lesbar und zählen nicht mit.` });
-    const d = el.createEl('details', { cls: 'lf-karte' });
-    d.open = offen;
-    d.createEl('summary', { text: `Leseprotokoll (${alle.length})` });
+    if (fremd) el.createEl('p', { cls: 'lf-hinweis', text: `${fremd === 1 ? '1 Lesezeit gehört' : `${fremd} Lesezeiten gehören`} zu keinem Kapitel (umbenannt?). Sie zählen mit, erscheinen aber nicht in der Farbkarte.` });
+    if (kaputt) el.createEl('p', { cls: 'lf-hinweis', text: `${kaputt === 1 ? '1 Zeile im Leseprotokoll ist nicht lesbar und zählt' : `${kaputt} Zeilen im Leseprotokoll sind nicht lesbar und zählen`} nicht mit.` });
+    const d = klappkarte(el, `Leseprotokoll (${alle.length})`, `protokoll ${this.plugin.daten.buch}`, this.offen);
     const t = d.createDiv({ cls: 'lf-tabelle' }).createEl('table');
     const kopf = t.createEl('tr');
-    for (const s of ['', 'Wann', 'Dauer', 'Seiten', 'Abschnitt']) kopf.createEl('th', { text: s });
+    for (const s of ['', 'Wann', 'Dauer', 'Seiten', 'Kapitel']) kopf.createEl('th', { text: s });
     for (const { s, b } of alle.slice(0, 200)) {
       const auf = [...k.verteile(b.buch, s).keys()];
       const wo = auf.length > 1 ? auf.map((id) => b.buch.abschnitte.find((a) => a.id === id)!.titel).join(' + ') : auf[0] ?? s.abschnitt;
       const z = t.createEl('tr');
       symbol(z.createEl('td'), 'pencil', `Lesezeit vom ${k.datumKurz(s.datum)} ${s.zeit} ändern`, () => new Eintrag(this.app, this.plugin, b, s.abschnitt, null, null, s).open());
-      for (const text of [`${k.datumKurz(s.datum)}${s.datum.slice(0, 4)} ${s.zeit}${vermerk(s).replace(' |', '')}`, k.dauer(s.minuten), k.seitenText(s.seiten), wo]) z.createEl('td', { text });
+      for (const text of [`${k.datumKurz(s.datum)}${s.datum.slice(0, 4)} ${s.zeit}${vermerk(s).replace(' |', '')}`, k.dauer(s.minuten), k.seitenFest(s.seiten), wo]) z.createEl('td', { text });
     }
-    d.createEl('p', { cls: 'lf-leise', text: `${alle.length > 200 ? 'Die letzten 200 Einträge. ' : ''}Mit dem Stift änderst oder löschst du einen Eintrag.` });
+    d.createEl('p', { cls: 'lf-leise', text: `${alle.length > 200 ? 'Die letzten 200 Lesezeiten. ' : ''}Mit dem Stift änderst oder löschst du eine.` });
   }
 }
 
@@ -1237,12 +1290,13 @@ const AUTOR = 'Muster, Eva; Beispiel, Max';
 const VORSCHLAEGE = ['Theologie', 'Biografie', 'Geschichte', 'Philosophie', 'Roman', 'Sachbuch'];
 
 /** Eingabe wie im gedruckten Inhaltsverzeichnis, darunter was daraus wird. */
-function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v: string) => void, ergebnis: () => string, einheit: () => k.Einheit = () => '', gesamt: () => number | null = () => null) {
+function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v: string) => void, ergebnis: () => string, einheit: () => k.Einheit = () => '', gesamt: () => number | null = () => null, start = '') {
   el.createEl('p', { cls: 'lf-leise', text: 'Kapitel (freiwillig): je Zeile Titel und Anfangsseite, wie im Inhaltsverzeichnis. Hauptkapitel genügen, das Ende wird berechnet. Zeilen mit # fassen Kapitel zu Teilen zusammen. Soll das Register nicht mitzählen, schreib als letzte Zeile „Ende 690“. Römische Seiten gehen auch: „Vorwort IX–XVIII“.' });
   const scannen = el.createEl('button', { cls: 'lf-scannen', text: 'Inhaltsverzeichnis scannen' });
   const feld = el.createEl('textarea', {
     cls: 'lf-gliederung', attr: { rows: '7', 'aria-label': 'Kapitel', placeholder: 'Einleitung 9\nGotteslehre 33\nChristologie 121' },
   });
+  feld.value = start;
   const vorschau = el.createDiv({ cls: 'lf-vorschau lf-leise' });
   const zeige = () => {
     vorschau.empty();
@@ -1258,7 +1312,7 @@ function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v: string
     const anzahl = buch.abschnitte.length;
     liste.createEl('summary', { text: `${anzahl} Kapitel erkannt${buch.endeOffen ? (einheit() ? ', letzte Nummer fehlt' : ', Seitenzahl des Buchs fehlt') : ''}` });
     for (const a of buch.abschnitte) {
-      liste.createDiv({ text: `${a.titel}: ${!a.seiten ? (einheit() ? 'ohne Angabe' : 'ohne Seite') : a === letztes && buch.endeOffen ? `ab ${k.ort(a.seiten.von, einheit())}, Ende unklar` : k.seitenText(a.seiten)}` });
+      liste.createDiv({ text: `${a.titel}: ${!a.seiten ? (einheit() ? 'ohne Angabe' : 'ohne Seite') : a === letztes && buch.endeOffen ? `ab ${k.ortFest(a.seiten.von, einheit())}, Ende unklar` : k.seitenFest(a.seiten)}` });
     }
   };
   const neu = () => { setze(feld.value); zeige(); };
@@ -1281,6 +1335,35 @@ function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v: string
 }
 
 // ---------- Dialoge ----------
+
+/** Entwürfe überleben den Tipp daneben und auch, wenn iOS Obsidian beendet. Sie bleiben auf diesem Gerät. */
+const ENTWURF_BUCH = 'lesefortschritt-entwurf-buch', ENTWURF_KAPITEL = 'lesefortschritt-entwurf-kapitel';
+/** Sichert nach jeder Eingabe, was `lies` liefert; null heißt leer. */
+function entwurf<T>(app: App, el: HTMLElement, schluessel: string, lies: () => T | null) {
+  let fertig = false;
+  const sichere = () => { if (!fertig) app.saveLocalStorage(schluessel, lies()); };
+  for (const art of ['input', 'change', 'click']) el.addEventListener(art, sichere);
+  return { sichere, verwirf: () => { fertig = true; app.saveLocalStorage(schluessel, null); } };
+}
+function entwurfZeile(el: HTMLElement, neu: () => void) {
+  const z = el.createDiv({ cls: 'lf-entwurf' });
+  z.createSpan({ cls: 'lf-leise', text: 'Dein Entwurf vom letzten Mal.' });
+  knopf(z, 'Leeren', neu);
+}
+
+/** Fragt nach, bevor Änderungen verloren gehen. */
+class Verwerfen extends Modal {
+  private ja: () => void;
+  constructor(app: App, ja: () => void) { super(app); this.ja = ja; }
+  override onOpen() {
+    this.titleEl.setText('Änderungen verwerfen?');
+    this.contentEl.createEl('p', { text: 'Du hast etwas geändert und noch nicht gespeichert.' });
+    new Setting(this.contentEl)
+      .addButton((b) => b.setButtonText('Verwerfen').setWarning().onClick(() => { this.close(); this.ja(); }))
+      .addButton((b) => b.setButtonText('Weiter bearbeiten').setCta().onClick(() => this.close()));
+  }
+  override onClose() { this.contentEl.empty(); }
+}
 
 class Eintrag extends Modal {
   private plugin: Lesefortschritt;
@@ -1307,6 +1390,8 @@ class Eintrag extends Modal {
     // Unglaubwürdig lange Zeiten nicht vorschlagen, sonst landen sie aus Versehen im Protokoll.
     const verstellt = !!uhr && !uhr.pause && Date.now() < uhr.start;
     const fraglich = verstellt || (!!uhr && k.zuLang(uhr, Date.now()));
+    // Unter einer Minute war es fast immer ein falscher Tipp, da ist nichts zu verlieren.
+    const versehen = !!uhr && !verstellt && ms < 60000;
     const zahl = (n: number | null | undefined) => (n ? k.zahlText(n) : '');
     const w = {
       datum: alt?.datum ?? jetzt.datum, zeit: alt?.zeit ?? jetzt.zeit,
@@ -1324,6 +1409,7 @@ class Eintrag extends Modal {
     } else el.createEl('p', { text: this.abschnitt });
     // Beim Beenden genügt meist die letzte Seite, alles andere ist eingeklappt.
     const stand = uhr && !fraglich ? el.createEl('p', { cls: 'lf-leise' }) : null;
+    if (versehen) el.createEl('p', { cls: 'lf-hinweis', text: 'Das war weniger als eine Minute. Aus Versehen gestartet?' });
     if (fraglich) el.createEl('p', { cls: 'lf-hinweis', text: `${verstellt ? 'Die Uhrzeit des Geräts wurde inzwischen zurückgestellt.' : `Die Uhr lief ${k.dauer(ms / 60000)}.`} Wie lange hast du wirklich gelesen?` });
     const vorschlag = w.von;
     // Kapitel mit fester Seitenangabe dürfen hinter der Seitenzahl des Buchs liegen, etwa das Register.
@@ -1342,6 +1428,8 @@ class Eintrag extends Modal {
     const sitzung = (s: k.Seiten | null): k.Sitzung =>
       ({ datum: w.datum, zeit: w.zeit, zone: zone(), minuten: ganz(w.minuten), seiten: s, abschnitt: this.abschnitt });
     let eingabe: HTMLInputElement | null = null;
+    // Ohne Seite bleibt der Fortschritt stehen, darum erst beim zweiten Tipp.
+    let ohneSeite = false, speichern: { setButtonText(text: string): unknown } | null = null;
     const feld = (ziel: HTMLElement, name: string, typ: string, wert: string, setze: (v: string) => void, hinweis = '') =>
       new Setting(ziel).setName(name).addText((t) => {
         eingabe ??= t.inputEl;
@@ -1352,7 +1440,10 @@ class Eintrag extends Modal {
     // Für römische Seiten braucht es die Buchstabentastatur.
     const art = roemisch ? 'text' : 'number';
     const minuten = (ziel: HTMLElement) => feld(ziel, 'Minuten', 'number', w.minuten, (v) => { w.minuten = v; }, fraglich ? 'ungefähr' : '');
-    const bis = (ziel: HTMLElement) => feld(ziel, `Bis ${eins}`, art, w.bis, (v) => { w.bis = v; }, zahl(a?.seiten?.bis) || 'optional');
+    const bis = (ziel: HTMLElement) => {
+      bisFeld = feld(ziel, `Bis ${eins}`, art, w.bis, (v) => { w.bis = v; ohneSeite = false; speichern?.setButtonText('Speichern'); }, alt ? 'optional' : 'zuletzt gelesen').controlEl.querySelector('input');
+    };
+    let bisFeld: HTMLInputElement | null = null;
     if (fraglich) minuten(el);
     if (uhr) bis(el);
     const verteilung = el.createDiv({ cls: 'lf-verteilung' });
@@ -1366,7 +1457,7 @@ class Eintrag extends Modal {
     feld(mehr, `Von ${eins}`, art, w.von, (v) => { w.von = v; }, zahl(a?.seiten?.von) || 'optional');
     if (!uhr) { bis(mehr); el.append(verteilung); }
     const zeigeVerteilung = () => {
-      stand?.setText([ganz(w.minuten) >= 1 ? k.dauer(ganz(w.minuten)) : '', w.von.trim() ? `ab ${k.ort(k.liesZahl(w.von) || 0, einheit)}` : ''].filter(Boolean).join(' · '));
+      stand?.setText([ganz(w.minuten) >= 1 ? k.dauer(ganz(w.minuten)) : '', w.von.trim() ? `ab ${k.ortFest(k.liesZahl(w.von) || 0, einheit)}` : ''].filter(Boolean).join(' · '));
       const s = seiten();
       const auf = s && ganz(w.minuten) >= 1 ? [...k.verteile(g.buch, sitzung(s))] : [];
       verteilung.empty();
@@ -1394,6 +1485,12 @@ class Eintrag extends Modal {
       if (s && s.bis > ende && s.bis !== alt?.seiten?.bis) {
         return void new Notice(g.buch.gesamt ? `Das Buch endet bei ${k.ort(ende, einheit)}. Stimmt „Bis ${eins}“? Eine falsche Seitenzahl des Buchs änderst du unter „Bearbeiten“.` : `${k.ort(s.bis, einheit)} ist zu hoch. Bitte „Bis ${eins}“ prüfen.`, 8000);
       }
+      if (!s && !alt && !w.wahl && a?.seiten && !ohneSeite) {
+        ohneSeite = true;
+        speichern?.setButtonText(einheit ? 'Ohne Angabe speichern' : 'Ohne Seite speichern');
+        bisFeld?.focus();
+        return void new Notice(`Bis ${einheit === '%' ? 'zu wie viel Prozent' : `zu welcher ${eins}`} hast du gelesen? Ohne Angabe bleibt dein Fortschritt stehen.`);
+      }
       laeuft = true;
       try {
         // Scheitert erst ein späterer Schritt, darf der zweite Versuch nicht doppelt eintragen.
@@ -1409,65 +1506,76 @@ class Eintrag extends Modal {
         this.close();
       } catch (e) { meldung(e); } finally { laeuft = false; }
     };
-    if (uhr) loeschknopf(mehr, 'Lesezeit verwerfen', () => { void this.plugin.stoppe().catch(meldung); this.close(); }, 'Wirklich verwerfen?');
     const unten = new Setting(el.createDiv({ cls: 'lf-fuss' }));
     if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void this.plugin.aendere(g.datei, (t) => k.aendereSitzung(t, alt, null)).then(() => this.close()).catch(meldung));
-    unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => void sichern()));
+    const verwirf = () => { void this.plugin.stoppe().catch(meldung); this.close(); };
+    if (versehen) knopf(unten.controlEl, 'Verwerfen', verwirf, true);
+    else if (uhr) loeschknopf(unten.controlEl, 'Verwerfen', verwirf, 'Wirklich verwerfen?');
+    unten.addButton((b) => { speichern = b.setButtonText('Speichern').onClick(() => void sichern()); if (!versehen) b.setCta(); });
     zeigeVerteilung();
     if (uhr) (eingabe as HTMLInputElement | null)?.focus();
   }
   override onClose() { this.contentEl.empty(); }
 }
 
+interface Buchentwurf { w: { titel: string; autor: string; seiten: string; gliederung: string }; fund: { nummer: string; cover: string[] } | null; format: k.Format; themen: string[]; quelle: Verlagsangaben }
 class NeuesBuch extends Modal {
   private plugin: Lesefortschritt;
   constructor(app: App, plugin: Lesefortschritt) { super(app); this.plugin = plugin; }
 
   override onOpen() {
     this.titleEl.setText('Neues Buch');
-    const w = { titel: '', autor: '', seiten: '', gliederung: '' };
-    let fund: { nummer: string; cover: string[] } | null = null;
+    const alt = this.app.loadLocalStorage(ENTWURF_BUCH) as Buchentwurf | null;
+    const w = { titel: '', autor: '', seiten: '', gliederung: '', ...alt?.w };
+    let fund = alt?.fund ?? null;
     let laeuft = false;
     const el = this.contentEl;
+    if (alt) entwurfZeile(el, () => { merker.verwirf(); el.empty(); this.onOpen(); });
     let neuRechnen = () => {};
     const setzer: Partial<Record<keyof typeof w, (v: string) => void>> = {};
     let vorhanden: Geladen[] = [];
-    isbnFeld(el, (nummer, info) => {
-      fund = { nummer, cover: info.cover };
-      vorhanden = this.plugin.geladen.filter((b) => gleicheIsbn(b.isbn, nummer));
+    const pruefeVorhanden = () => {
+      vorhanden = fund ? this.plugin.geladen.filter((b) => gleicheIsbn(b.isbn, fund!.nummer)) : [];
       schonDa.setText(vorhanden.length ? `Dieses Buch gibt es schon: „${vorhanden[0]!.titel}“.` : '');
       anlegen.setButtonText(vorhanden.length ? 'Trotzdem anlegen' : 'Anlegen');
+    };
+    isbnFeld(el, (nummer, info) => {
+      fund = { nummer, cover: info.cover };
+      pruefeVorhanden();
       setzer.titel?.(info.titel);
       setzer.autor?.(info.autor);
       setzer.seiten?.(info.seiten ? String(info.seiten) : '');
       quelle.setze(info);
+      merker.sichere();
       if (!info.seiten) new Notice('Gefunden, aber ohne Seitenzahl. Bitte selbst eintragen.');
-    });
+    }, fund?.nummer);
     const schonDa = el.createDiv({ cls: 'lf-hinweis', attr: { role: 'status' } });
     let anlegen!: { setButtonText(text: string): unknown };
-    let format: k.Format = 'Buch', seitenFeld: HTMLElement | null = null;
+    let format: k.Format = alt?.format ?? 'Buch', seitenFeld: HTMLElement | null = null;
     const einheit = () => k.einheitVon(format);
     const feld = (name: string, art: 'titel' | 'autor') => new Setting(el).setName(name).addText((t) => {
       if (art === 'autor') t.setPlaceholder(AUTOR);
-      t.onChange((v) => { w[art] = v; neuRechnen(); });
+      t.setValue(w[art]).onChange((v) => { w[art] = v; neuRechnen(); });
       setzer[art] = (v) => { w[art] = v; t.setValue(v); neuRechnen(); };
     });
     feld('Titel', 'titel');
     feld('Autor', 'autor');
     new Setting(el).setName('Format').addDropdown((d) => d.addOptions({ Buch: 'Gedrucktes Buch', 'E-Book': 'E-Book (in Prozent)', Hörbuch: 'Hörbuch (in Prozent)', Randnummern: 'Dokument mit Randnummern' }).setValue(format)
-      .onChange((v) => { format = v as k.Format; seitenFeld!.hidden = einheit() === '%'; seitenName(einheit() ? 'Letzte Nummer' : 'Seiten'); neuRechnen(); }));
+      .onChange((v) => { format = v as k.Format; zeigeSeitenfeld(); neuRechnen(); }));
     seitenFeld = el.createDiv();
     const seitenZeile = new Setting(seitenFeld);
     const seitenName = (name: string) => { seitenZeile.setName(name); };
-    seitenZeile.setName('Seiten').addText((t) => {
+    const zeigeSeitenfeld = () => { seitenFeld!.hidden = einheit() === '%'; seitenName(einheit() ? 'Letzte Nummer' : 'Seiten'); };
+    seitenZeile.addText((t) => {
       t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric';
-      t.onChange((v) => { w.seiten = v; neuRechnen(); });
+      t.setValue(w.seiten).onChange((v) => { w.seiten = v; neuRechnen(); });
       setzer.seiten = (v) => { w.seiten = v; t.setValue(v); neuRechnen(); };
     });
-    let themen: string[] = [];
-    begriffe(el, 'Themen', 'Theologie, Biografie', [...this.plugin.themen, ...VORSCHLAEGE], [], (v) => { themen = v; });
-    const quelle = quellenfelder(el, { auflage: '', ort: '', verlag: '', jahr: '' });
-    const zeige = inhaltsfeld(this.plugin, el, (v) => { w.gliederung = v; }, () => k.neueNotiz(w.gliederung, { seiten: Number(w.seiten) || null, format }), einheit, () => Number(w.seiten) || null);
+    zeigeSeitenfeld();
+    let themen = alt?.themen ?? [];
+    begriffe(el, 'Themen', 'Theologie, Biografie', [...this.plugin.themen, ...VORSCHLAEGE], themen, (v) => { themen = v; });
+    const quelle = quellenfelder(el, alt?.quelle ?? { auflage: '', ort: '', verlag: '', jahr: '' });
+    const zeige = inhaltsfeld(this.plugin, el, (v) => { w.gliederung = v; merker.sichere(); }, () => k.neueNotiz(w.gliederung, { seiten: Number(w.seiten) || null, format }), einheit, () => Number(w.seiten) || null, w.gliederung);
     neuRechnen = zeige;
     new Setting(el.createDiv({ cls: 'lf-fuss' })).addButton((b) => (anlegen = b).setButtonText('Anlegen').setCta().onClick(async () => {
       if (laeuft) return;
@@ -1488,11 +1596,17 @@ class NeuesBuch extends Modal {
         // Wer bewusst ein zweites anlegt, soll nicht danach gefragt werden.
         for (const x of vorhanden) this.plugin.daten.verschieden.push([x.datei.path, datei.path]);
         await this.plugin.sichere();
+        merker.verwirf();
         this.close();
         await this.plugin.oeffne();
         this.plugin.zeichne();
       } catch (e) { meldung(e); b.setButtonText(vorhanden.length ? 'Trotzdem anlegen' : 'Anlegen'); } finally { laeuft = false; }
     }));
+    const merker = entwurf<Buchentwurf>(this.app, el, ENTWURF_BUCH, () => {
+      const x = { w, fund, format, themen, quelle: quelle.werte() };
+      return fund || themen.length || [...Object.values(w), ...Object.values(x.quelle)].some((v) => v.trim()) ? x : null;
+    });
+    if (alt) { pruefeVorhanden(); zeige(); }
   }
   override onClose() { this.contentEl.empty(); }
 }
@@ -1501,7 +1615,14 @@ class NeuesBuch extends Modal {
 class Bearbeiten extends Modal {
   private plugin: Lesefortschritt;
   private g: Geladen;
+  private geaendert = () => false;
   constructor(app: App, plugin: Lesefortschritt, g: Geladen) { super(app); this.plugin = plugin; this.g = g; }
+
+  /** Auch ein Tipp daneben landet hier. */
+  override close() {
+    if (this.geaendert()) new Verwerfen(this.app, () => { this.geaendert = () => false; super.close(); }).open();
+    else super.close();
+  }
 
   override onOpen() {
     const { g, plugin } = this;
@@ -1574,6 +1695,9 @@ class Bearbeiten extends Modal {
       }
       zeile({ id: a.id, titel: a.titel, von: a.seiten ? k.zahlText(a.seiten.von) : '', weg: false });
     }
+    const inhalt = () => JSON.stringify([w, themen, quelle.werte(), [...teile], fund, kapitel.filter((z) => z.id || z.titel || z.von)]);
+    const vorher = inhalt();
+    this.geaendert = () => inhalt() !== vorher;
     const unten = new Setting(el.createDiv({ cls: 'lf-fuss' }));
     unten.addButton((b) => b.setButtonText('Kapitel hinzufügen').onClick(() => zeile({ id: null, titel: '', von: '', weg: false }).focus()));
     unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(async () => {
@@ -1625,6 +1749,7 @@ class Bearbeiten extends Modal {
         if (fund && !bild) new Notice('Kein Titelbild gefunden.');
         // Obsidian zieht dabei Links auf das Buch nach.
         if (pfad !== g.datei.path) await this.app.fileManager.renameFile(g.datei, pfad);
+        this.geaendert = () => false;
         this.close();
         plugin.zeichne();
       } catch (e) { meldung(e); } finally { laeuft = false; }
@@ -1640,10 +1765,15 @@ class KapitelErgaenzen extends Modal {
 
   override onOpen() {
     this.titleEl.setText('Kapitel ergänzen');
-    let eingabe = '', roh = '', laeuft = false;
+    const { path } = this.g.datei;
+    const alt = this.app.loadLocalStorage(ENTWURF_KAPITEL) as { pfad: string; text: string } | null;
+    let eingabe = alt?.pfad === path ? alt.text : '', roh = '', laeuft = false;
     const el = this.contentEl;
-    void this.app.vault.cachedRead(this.g.datei).then((t) => { roh = t.replace(/\r\n/g, '\n'); }).catch(meldung);
-    inhaltsfeld(this.plugin, el, (v) => { eingabe = v; }, () => k.ergaenzeKapitel(roh, eingabe), () => this.g.buch.einheit, () => this.g.buch.gesamt);
+    if (eingabe) entwurfZeile(el, () => { merker.verwirf(); el.empty(); this.onOpen(); });
+    const zeige = inhaltsfeld(this.plugin, el, (v) => { eingabe = v; merker.sichere(); }, () => k.ergaenzeKapitel(roh, eingabe), () => this.g.buch.einheit, () => this.g.buch.gesamt, eingabe);
+    // Der Entwurf eines anderen Buchs bleibt stehen, bis hier etwas eingegeben wird.
+    const merker = entwurf(this.app, el, ENTWURF_KAPITEL, () => (eingabe.trim() ? { pfad: path, text: eingabe } : alt && alt.pfad !== path ? alt : null));
+    void this.app.vault.cachedRead(this.g.datei).then((t) => { roh = t.replace(/\r\n/g, '\n'); if (eingabe) zeige(); }).catch(meldung);
     new Setting(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(async () => {
       const inhalt = k.liesInhalt(eingabe, this.g.buch.einheit, this.g.buch.gesamt);
       if (laeuft || (!inhalt.zeilen.length && !inhalt.ende)) return;
@@ -1651,6 +1781,7 @@ class KapitelErgaenzen extends Modal {
       try {
         if (inhalt.zeilen.length) await this.plugin.aendere(this.g.datei, (t) => k.ergaenzeKapitel(t, eingabe));
         if (inhalt.ende && this.g.buch.einheit !== '%') await this.app.fileManager.processFrontMatter(this.g.datei, (f) => { f[this.g.buch.einheit ? 'nummern' : 'seiten'] = inhalt.ende; });
+        merker.verwirf();
         this.close();
         this.plugin.zeichne();
       } catch (e) { meldung(e); } finally { laeuft = false; }
