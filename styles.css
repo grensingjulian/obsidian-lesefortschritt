@@ -124,6 +124,7 @@
 .lf-zelle { height: 24px; border-radius: 3px; }
 
 .lf-hinweis { padding: 8px 12px; border-left: 3px solid var(--text-warning); }
+.lf-unlesbar { display: grid; justify-items: start; gap: 8px; margin-bottom: 12px; }
 .lf-tabelle { overflow-x: auto; }
 .lf-tabelle table { width: 100%; font-size: var(--font-ui-smaller); }
 .lf-tabelle td, .lf-tabelle th { padding: 4px 8px 4px 0; text-align: left; vertical-align: top; }

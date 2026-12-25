@@ -533,7 +533,7 @@ class Ansicht extends ItemView {
   private fehlend(el: HTMLElement) {
     const { unlesbar } = this.plugin;
     if (!unlesbar.length) return;
-    const box = el.createDiv({ cls: 'lf-hinweis', attr: { role: 'status' } });
+    const box = el.createDiv({ cls: 'lf-hinweis lf-unlesbar', attr: { role: 'status' } });
     box.createDiv({ text: `Gerade nicht lesbar und darum hier nicht dabei: ${unlesbar.map((x) => `„${x}“`).join(', ')}. An den Dateien wurde nichts geändert.` });
     knopf(box, 'Noch einmal versuchen', () => this.plugin.zeichne());
   }
