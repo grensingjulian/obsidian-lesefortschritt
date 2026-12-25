@@ -16,6 +16,9 @@
 .is-phone .lf { padding-bottom: calc(var(--navbar-height, 64px) + var(--navbar-bottom-offset, 12px) + 24px); }
 .lf .lf-uhr { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 48px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--interactive-accent); border-radius: 14px; background: none; box-shadow: none; text-align: left; white-space: normal; }
 .lf-uhr-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lf-uhr-ohne { flex-wrap: wrap; }
+.lf-uhr-ohne .lf-uhr-text { flex-basis: 70%; }
+.lf-uhr-ohne select { flex: 1 1 40%; min-width: 0; }
 .lf-uhr-zeit { font-weight: 600; font-variant-numeric: tabular-nums; }
 .lf-pausiert .lf-uhr-zeit { color: var(--text-muted); }
 

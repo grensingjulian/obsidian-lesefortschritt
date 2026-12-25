@@ -79,10 +79,11 @@ In der Lesenotiz schreibt „Zitat aus Foto“ eine Buchseite ab, oder nur die m
 
 ## Rechenweise
 
-- Fortschritt: nach Seiten gewichtet. Angefangene Kapitel zählen mit den protokollierten Seiten, doppelt gelesene nur einmal.
+- Fortschritt: nach Seiten gewichtet. Angefangene Kapitel zählen mit den protokollierten Seiten, doppelt gelesene nur einmal. Haben Kapitel Unterkapitel, zählt jede Seite einmal, beim innersten.
 - Mehrere Kapitel am Stück: Eine Sitzung wird nach Seiten aufgeteilt. Im Protokoll bleibt eine Zeile.
 - Status „automatisch“: Sind alle Seiten eines Kapitels protokolliert, gilt es als gelesen, sonst als angefangen.
-- Lesezeit: läuft weiter, wenn die App geschlossen ist. Pausen werden abgezogen. Nach drei Stunden fragt das Plugin nach, ob noch gelesen wird.
+- Lesezeit: läuft weiter, wenn die App geschlossen ist. Pausen werden abgezogen. Nach drei Stunden fragt das Plugin nach, ob noch gelesen wird. Die laufende Uhr, angefangene Notizen und die Ansicht bleiben am Gerät, Einstellungen gelten für alle.
+- Reisen: Eine Lesezeit gehört zu dem Tag und der Uhrzeit, die beim Start dort galten, wo du warst. Außerhalb der Zeitzone von daheim (die beim ersten Start dieser Version) steht der Versatz am Zeilenende: `- 2026-12-25 20:30 | 20 min | S. 21–40 | Taufe | UTC-05:00`. „Zuletzt gelesen“ und „Weiterlesen“ richten sich nach dem wirklichen Zeitpunkt. Ein Tag, der beim Flug über die Datumsgrenze ausfällt, unterbricht keine Lesetage in Folge.
 - Themen: frei wählbar. Ein Buch mit mehreren Themen zählt in der Statistik bei jedem ganz. Groß- und Kleinschreibung ist egal.
 - Lesestatus: ergibt sich aus dem Protokoll oder wird von Hand gesetzt (`lesestatus`, `fertig`, `bewertung`, `fazit` in den Eigenschaften).
 - E-Books und Hörbücher (`format: E-Book` oder `Hörbuch`): Stellen in Prozent, „(ab 40 %)“ statt „(ab S. 40)“. Sie zählen in der Lesezeit, nicht bei den Seiten.
@@ -91,7 +92,7 @@ In der Lesenotiz schreibt „Zitat aus Foto“ eine Buchseite ab, oder nur die m
 - Leseziele pro Tag oder Woche, für alle Bücher oder ein Thema (in der Statistik setzen und ändern, der Stand steht auch auf der Startseite).
 - Zitat des Tages: jeden Tag eines aus den eigenen Lesenotizen, in den Einstellungen abschaltbar.
 - Jahresrückblick (in der Statistik): fertige Bücher, Lesezeit je Monat, Themen, intensivste Kapitel.
-- Termine und Sammlungen stehen als Schlagwort am Ende der Kapitelzeile, z. B. `- [ ] Taufe (ab S. 571) #sammlung/Taufe #termin/Dogmatik_I`. Datum und Leseziele stehen in der Notiz „Leseplan“ im Ordner der Lesenotizen (Eigenschaft `leseplan: true`), etwa `- 2027-01-31 | #termin/Dogmatik_I` und `- Theologie | 300 min | Woche`. `#lehrstück/…` und `#prüfung/…` aus früheren Versionen gelten weiter.
+- Termine und Sammlungen stehen als Schlagwort am Ende der Kapitelzeile, z. B. `- [ ] Taufe (ab S. 571) #sammlung/Taufe #termin/Dogmatik_I`. Datum und Leseziele stehen in der Notiz „Leseplan“ im Ordner der Lesenotizen (Eigenschaft `leseplan: true`), etwa `- 2027-01-31 | #termin/Dogmatik_I` und `- Theologie | 300 min | Woche`. `#lehrstück/…` und `#prüfung/…` aus früheren Versionen gelten weiter. Anderes hinter der Seitenangabe (`✅ 2026-12-24`, `#eigenes`, `[feld:: wert]`, `^block`) bleibt stehen.
 - Römische Seiten: „(S. IX–XVIII)“. Randnummern: `format: Randnummern` und `nummern: 69` in den Eigenschaften, Kapitel mit „(Nr. 1–8)“ oder „(ab Nr. 9)“.
 - Unter einer Lesenotiz stehen Datum, Bibelstelle und Stichworte: `*2026-12-24* · Röm 3,28 #Gnade`. Bibelstellen und `#Stichworte` im Text zählen auch. Die Suche nach „Röm 3“ findet „Röm 3,21–31“.
 - Weiterlesen: zuerst das angefangene Kapitel, dann das nächste noch offene, dann von vorne das erste offene. Gelesenes und „nochmal lesen“ werden übersprungen.

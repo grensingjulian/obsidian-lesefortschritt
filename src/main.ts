@@ -92,7 +92,7 @@ export default class Lesefortschritt extends Plugin {
 
   async onload() {
     await this.ladeDaten(this.app.loadLocalStorage(GERAETESTAND));
-    await this.sichere();
+    await this.sichere().catch(meldung);
     this.registerView(ANSICHT, (blatt) => new Ansicht(blatt, this));
     this.addRibbonIcon('book-open-check', 'Lesefortschritt öffnen', () => void this.oeffne().catch(meldung));
     this.addCommand({ id: 'oeffnen', name: 'Übersicht öffnen', callback: () => void this.oeffne().catch(meldung) });
@@ -487,7 +487,6 @@ export default class Lesefortschritt extends Plugin {
     if (g) new Eintrag(this.app, this, g, uhr.abschnitt, uhr, uhr.seite ?? null).open();
     else {
       new Notice(this.unlesbar.includes(uhr.pfad) ? 'Die Buchnotiz lässt sich gerade nicht lesen. Die Lesezeit läuft weiter, versuch es gleich noch einmal.' : 'Die Buchnotiz wurde nicht gefunden. Wähle neben der Uhr das richtige Buch.');
-      this.lesen = false;
       await this.oeffne();
     }
   }

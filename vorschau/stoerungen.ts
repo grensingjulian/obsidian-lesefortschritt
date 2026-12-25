@@ -7,9 +7,10 @@ const BUCH = '---\nlesebuch: true\nseiten: 100\nthemen: ["Theologie"]\n---\n- [ 
 const NOTIZ = '---\nbuch: "[[Alt]]"\n---\n## S. 3 · Gedanke · Eins\n\nEin Gedanke.\n\n*2026-12-20*\n';
 const PLAN = '---\nleseplan: true\n---\n- Alle Bücher | 45 min | Tag\n';
 const browser = await chromium.launch();
-/** `kaputt` sind Pfade, die sich nicht lesen lassen. */
-const seite = async (notizen: Record<string, string>, kaputt: string[] = [], daten: unknown = null) => {
-  const s = await browser.newPage({ viewport: { width: 390, height: 844 } });
+/** `kaputt` sind Pfade, die sich nicht lesen lassen. Mit `jetzt` steht das Gerät zu dieser Zeit in New York. */
+const seite = async (notizen: Record<string, string>, kaputt: string[] = [], daten: unknown = null, jetzt: Date | null = null) => {
+  const s = await browser.newPage({ viewport: { width: 390, height: 844 }, ...(jetzt ? { timezoneId: 'America/New_York' } : {}) });
+  if (jetzt) await s.clock.install({ time: jetzt });
   s.setDefaultTimeout(5000);
   const fehler: string[] = [];
   s.on('pageerror', (e: Error) => fehler.push(e.message));
@@ -104,6 +105,105 @@ const uhr = (pfad: string) => ({ uhr: { pfad, abschnitt: 'Eins', start: Date.now
   assert.ok(await s.evaluate(() => (window as any).geoeffnetNach) < 500);
   assert.deepEqual(await hinweise(), ['Kein Buch zum Weiterlesen gefunden.']);
   await s.getByText('Noch kein Buch').waitFor();
+  assert.deepEqual(fehler, []);
+}
+
+// ---------- Uhr, Zeitzonen und eigene Eigenschaften ----------
+const eintraege = (t: string) => t.split('\n').filter((x) => /^- \d{4}/.test(x));
+const fertig = async (s: any, bis: string) => {
+  await s.getByText('Fertig', { exact: true }).click();
+  await s.getByLabel('Bis Seite').fill(bis);
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+};
+// In Wien gestartet, in New York beendet: Tag und Beginn bleiben die von Wien. Danach Nachgetragenes ist New Yorker Zeit.
+{
+  const start = Date.UTC(2026, 11, 24, 23, 30);
+  const { s, fehler, texte, hinweise } = await seite({ 'A.md': BUCH }, [], { heimat: 'Europe/Vienna', uhr: { pfad: 'A.md', abschnitt: 'Eins', start, versatz: 60, seite: 1 } }, new Date(start + 2400000));
+  await fertig(s, '9999');
+  await s.waitForFunction(() => (window as any).hinweise?.length);
+  assert.match((await hinweise())[0]!, /^Das Buch endet bei S\. \d+/);
+  await s.locator('.modal summary').click();
+  await s.getByText(/^Datum und Beginn in der Ortszeit.*UTC\+01:00/).waitFor();
+  await s.getByLabel('Bis Seite').fill('5');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.equal(eintraege((await texte())['A.md']!).at(-1), '- 2026-12-25 00:30 | 40 min | S. 1–5 | Eins');
+  await s.evaluate(async () => { const { plugin } = window as any; const [g] = await plugin.ladeBuecher(); plugin.nachtragen(g, 'Eins', 6); });
+  await s.getByLabel('Minuten', { exact: true }).fill('10');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.equal(eintraege((await texte())['A.md']!).at(-1), '- 2026-12-24 19:10 | 10 min | – | Eins | UTC-05:00');
+  assert.deepEqual(fehler, []);
+}
+// Zurückgestellte Geräteuhr: keine Dauer vorschlagen, sondern fragen
+{
+  const jetzt = new Date(Date.UTC(2026, 11, 24, 12));
+  const { s, fehler } = await seite({ 'A.md': BUCH }, [], { uhr: { pfad: 'A.md', abschnitt: 'Eins', start: jetzt.getTime() + 3600000, seite: 1 } }, jetzt);
+  await s.getByText('Fertig', { exact: true }).click();
+  await s.getByText(/zurückgestellt\. Wie lange/).waitFor();
+  assert.equal(await s.getByLabel('Minuten', { exact: true }).inputValue(), '');
+  assert.deepEqual(fehler, []);
+}
+// Die Uhr gehört dem Gerät: In data.json steht sie nicht, ein zweites Gerät kann sie weder sehen noch löschen.
+{
+  const { s, fehler } = await seite({ 'A.md': BUCH, 'B.md': BUCH });
+  const r = await s.evaluate(async () => {
+    const w = window as any, a = w.plugin, datei = () => JSON.parse(localStorage.getItem('d')!);
+    await a.starte(w.app.vault.getAbstractFileByPath('A.md'), 'Eins', 1);
+    const danach = datei();
+    localStorage.setItem('d', JSON.stringify({ ...danach, uhr: null, buch: 'B.md', buchordner: 'Regal' }));
+    await a.onExternalSettingsChange();
+    return { danach, uhr: a.daten.uhr?.pfad, buchordner: a.daten.buchordner, buch: a.daten.buch };
+  });
+  assert.ok(r.danach.heimat && !('uhr' in r.danach) && !('entwuerfe' in r.danach));
+  assert.deepEqual([r.uhr, r.buchordner, r.buch], ['A.md', 'Regal', '']);
+  // Entwurf und Uhr überleben Umbenennen und Zusammenführen
+  const entwurf = await s.evaluate(async () => {
+    const { plugin, app } = window as any;
+    plugin.daten.entwuerfe = { 'A.md': { text: 'Halber Gedanke', seite: '5' } };
+    await app.fileManager.renameFile(app.vault.getAbstractFileByPath('A.md'), 'Neu.md');
+    const umbenannt = [plugin.daten.uhr.pfad, Object.keys(plugin.daten.entwuerfe)];
+    plugin.daten.entwuerfe['B.md'] = { text: 'Schon da' };
+    const [b, neu] = await plugin.ladeBuecher();
+    await plugin.behalte(b, neu);
+    return [umbenannt, plugin.daten.uhr.pfad, plugin.daten.entwuerfe];
+  });
+  assert.deepEqual(entwurf, [['Neu.md', ['Neu.md']], 'B.md', { 'B.md': { text: 'Schon da\n\nHalber Gedanke', seite: '5' } }]);
+  assert.deepEqual(fehler, []);
+}
+// Die Buchnotiz der laufenden Uhr wurde anderswo umbenannt: Buch wählen statt Lesezeit verwerfen
+{
+  const { s, fehler, texte } = await seite({ 'A.md': BUCH }, [], uhr('Weg.md'));
+  await s.getByLabel('Buch zur laufenden Lesezeit').waitFor();
+  assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
+  await s.screenshot({ path: 'vorschau/uhr-ohne-buch.png' });
+  await s.getByLabel('Buch zur laufenden Lesezeit').selectOption('A.md');
+  await s.locator('.lf-lesen').waitFor();
+  // Scheitert nach dem Eintragen das Beenden, trägt der zweite Versuch nicht noch einmal ein, übernimmt aber Korrekturen.
+  await s.evaluate(() => { const { plugin } = window as any, echt = plugin.stoppe.bind(plugin); let n = 0; plugin.stoppe = async () => { if (!n++) throw new Error('Speicher voll'); return echt(); }; });
+  await fertig(s, '5');
+  await s.waitForFunction(() => (window as any).hinweise?.includes('Speicher voll'));
+  await s.getByLabel('Bis Seite').fill('7');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.deepEqual(eintraege((await texte())['A.md']!).map((x) => x.split(' | ')[2]), ['S. 1–10', 'S. 1–7']);
+  assert.deepEqual(fehler, []);
+}
+// Eigenschaften als Liste sind lesbar und bleiben Listen. Lesenotizen eines früheren Buchs mit gleichem Titel bleiben unberührt.
+{
+  const kopf = 'autor: ["Eva Muster","Max Beispiel"]\n', fremd = NOTIZ.replace(/buch: .*/, 'buch: "[[Früher]]"');
+  const { s, fehler, texte } = await seite({ 'A.md': BUCH.replace('seiten', `${kopf}seiten`), 'Früher.md': BUCH, 'Lesenotizen/A – Lesenotizen.md': fremd });
+  await s.locator('.lf-buch-name').getByText('A', { exact: true }).click();
+  await s.getByText('Eva Muster; Max Beispiel').first().waitFor();
+  await s.locator('.lf-reiter').getByText('Buch', { exact: true }).click();
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.ok((await texte())['A.md']!.includes(kopf));
+  await s.evaluate(async () => { const { plugin, app } = window as any; await plugin.speichereNotiz(app.vault.getAbstractFileByPath('A.md'), { seite: 5, art: 'Gedanke', kapitel: '', text: 'Neu', datum: '2026-12-24', quelle: 'Q' }, []); });
+  const danach = await texte();
+  assert.equal(danach['Lesenotizen/A – Lesenotizen.md'], fremd);
+  assert.match(danach['Lesenotizen/A – Lesenotizen 2.md']!, /Neu/);
   assert.deepEqual(fehler, []);
 }
 await browser.close();
