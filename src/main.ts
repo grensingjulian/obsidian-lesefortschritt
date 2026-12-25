@@ -3,8 +3,8 @@ import * as k from './kern.ts';
 import * as isbn from './isbn.ts';
 import * as scan from './scan.ts';
 import * as n from './notizen.ts';
-import { abschnittKarte, ablesung, auswahl, balken, begriffe, bildknopf, kacheln, knopf, komma, linkziel, loeschknopf, meldung, prozent, rang, reiter, saeulen, symbol, text, titelbild } from './bausteine.ts';
-import { jahresAnsicht, planAnsicht, notizAnsicht, zeigeBilder, standKarte, zielKarte, zielzeilen } from './ansichten.ts';
+import { abschnittKarte, ablesung, auswahl, balken, begriffe, bildknopf, kacheln, knopf, komma, linkziel, loeschknopf, meldung, merkeFokus, prozent, rang, reiter, saeulen, symbol, text, titelbild } from './bausteine.ts';
+import { jahresAnsicht, kalender, planAnsicht, notizAnsicht, startzeilen, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
 import { passendesZiel, zielstand, type Ziel } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
 import { FotoLesen } from './foto.ts';
@@ -45,6 +45,13 @@ export default class Lesefortschritt extends Plugin {
   /** Suche in „Notizen“ und Jahr des Rückblicks gelten nur bis zum Neustart. */
   filter: n.Filter = { suche: '', art: '', stichwort: '', bibel: '' };
   jahr = '';
+  /** Suche über „Meine Bücher“, Monat und aufgeklappter Tag im Kalender, aufgeklappte Termine */
+  suche = '';
+  kalendermonat = '';
+  kalendertag = '';
+  offeneTermine = new Set<string>();
+  /** Karte, zu der das nächste Zeichnen rollt */
+  springe = '';
   /** Solange die Uhr läuft: Lesebildschirm oder die übrige Ansicht */
   lesen = true;
   reiter: Buchreiter = 'kapitel';
@@ -428,6 +435,7 @@ class Ansicht extends ItemView {
     const oben = this.gezeigt === hier ? el.scrollTop : 0;
     this.gezeigt = hier;
     const offen = !!el.querySelector('details.lf-karte[open]');
+    const fokussiere = merkeFokus(el);
     el.empty();
     el.addClass('lf');
     el.lang = 'de'; // für die Silbentrennung
@@ -445,7 +453,11 @@ class Ansicht extends ItemView {
       } else this.uebersicht(el, buecher, offen);
     }
     this.tick();
+    fokussiere();
     el.scrollTop = oben;
+    const ziel = this.plugin.springe && el.querySelector(`#${this.plugin.springe}`);
+    this.plugin.springe = '';
+    if (ziel) ziel.scrollIntoView({ block: 'start' });
   }
 
   private merke(teil: Partial<Daten>) { this.plugin.merke(teil); }
@@ -519,7 +531,7 @@ class Ansicht extends ItemView {
       const g = daten.uhr ? null : k.aktuelles(buecher);
       const w = g && k.weiterlesen(g.buch);
       if (g && w) this.held(el, g, { oben: `${w.abschnitt.titel} · ab ${k.ort(w.seite, g.buch.einheit)}`, unten: '', knopf: w.neu ? 'Anfangen' : 'Weiterlesen' }, true);
-      zielzeilen(el, this.plugin, buecher, () => this.merke({ buch: STATISTIK }));
+      startzeilen(el, this.plugin, buecher, (wohin) => this.gehe(wohin));
       leiste();
       this.doppelt(el, null);
       if (daten.zitat) this.zitat(el, buecher);
@@ -530,18 +542,27 @@ class Ansicht extends ItemView {
     this.doppelt(el, null);
     if (ansicht === PLANEN) return planAnsicht(el, this.plugin, buecher);
     if (daten.buch === JAHR) return jahresAnsicht(el, this.plugin, buecher);
-    const { passende, waehle } = this.themenfilter(buecher);
+    const { name, passende, waehle } = this.themenfilter(buecher);
     if (this.plugin.themen.length) waehle(el.createDiv({ cls: 'lf-kopf' }));
     if (ansicht === NOTIZEN) return notizAnsicht(el, this.plugin, passende);
     const sitzungen = passende.flatMap((b) => b.buch.sitzungen);
     this.kacheln(el, null, sitzungen, passende);
     zielKarte(el, this.plugin, buecher);
+    kalender(el, this.plugin, passende, buecher, name);
     knopf(el.createDiv({ cls: 'lf-kopf' }), 'Jahresrückblick', () => this.merke({ buch: JAHR }));
     this.jeThema(el, buecher);
     this.jeBuch(el, passende);
     this.verlauf(el, sitzungen, false);
     this.raster(el, sitzungen);
     this.protokoll(el, passende, offen);
+  }
+
+  private gehe(wohin: Startziel) {
+    const { plugin } = this;
+    if (wohin === 'kalender') plugin.kalendermonat = plugin.kalendertag = '';
+    if (wohin === 'jahr') plugin.jahr = '';
+    if (wohin === 'kalender' || wohin === 'ziele') plugin.springe = `lf-${wohin}`;
+    this.merke({ buch: wohin === 'planen' ? PLANEN : wohin === 'jahr' ? JAHR : STATISTIK });
   }
 
   private themenfilter(buecher: Geladen[]) {
@@ -715,7 +736,7 @@ class Ansicht extends ItemView {
     if (ordnung === 'fortschritt') eintraege.sort((x, y) => y.wert - x.wert);
 
     const kopf = el.createDiv({ cls: 'lf-karte-kopf' });
-    kopf.createEl('h3', { text: `Meine Bücher (${eintraege.length})` });
+    const titel = kopf.createEl('h3');
     // Aktive Filter stehen am Knopf, damit keiner unbemerkt Bücher versteckt.
     const f = bildknopf(kopf, 'sliders-horizontal', ['Filter', [thema, nur].filter(Boolean).join(', ')].filter(Boolean).join(': '), () => { plugin.filterOffen = !plugin.filterOffen; plugin.zeichne(); }, 'lf-filter');
     f.setAttribute('aria-expanded', String(plugin.filterOffen));
@@ -727,10 +748,13 @@ class Ansicht extends ItemView {
       auswahl(wahl, 'Reihenfolge', [['zuletzt', 'Zuletzt gelesen'], ['titel', 'Nach Titel'], ['fortschritt', 'Nach Fortschritt']], ordnung,
         (v) => this.merke({ ordnung: v as Daten['ordnung'] }));
     }
-    if (!eintraege.length) el.createDiv({ cls: 'lf-leise', text: 'Kein Buch passt zum Filter.' });
-
+    // Bei wenigen Büchern sieht man alle auf einen Blick.
+    const mitSuche = alle.length >= 8;
+    const suche = mitSuche ? el.createEl('input', { cls: 'lf-suche', attr: { type: 'search', placeholder: 'Titel oder Autor suchen', 'aria-label': 'Bücher durchsuchen' } }) : null;
+    if (suche) suche.value = plugin.suche;
+    const leer = el.createDiv({ cls: 'lf-leise' });
     const netz = el.createDiv({ cls: 'lf-katalog' });
-    for (const { b, wert, weiter } of eintraege) {
+    const felder = eintraege.map(({ b, wert, weiter }) => {
       const feld = netz.createDiv({ cls: 'lf-buch' });
       const oeffne = feld.createEl('button', { cls: 'lf-buch-oeffnen' });
       titelbild(oeffne, b.bild, b.datei.basename);
@@ -741,12 +765,24 @@ class Ansicht extends ItemView {
         symbol(feld.createDiv({ cls: 'lf-buch-start' }), 'play', `${b.datei.basename}: ${weiter.neu ? 'Anfangen' : 'Weiterlesen'} ab ${k.ort(weiter.seite, b.buch.einheit)}`,
           () => void plugin.starte(b.datei, weiter.abschnitt.id, weiter.seite).catch(meldung));
       }
-    }
+      return { b, feld, text: `${b.datei.basename} ${b.autor}`.toLowerCase() };
+    });
     const neu = netz.createEl('button', { cls: 'lf-buch lf-buch-oeffnen lf-buch-neu' });
     setIcon(neu.createDiv({ cls: 'lf-bild', attr: { 'aria-hidden': 'true' } }), 'plus');
     neu.createDiv({ cls: 'lf-buch-name', text: 'Neues Buch' });
     neu.addEventListener('click', () => new NeuesBuch(this.app, plugin).open());
-    if (eintraege.length) this.literatur(el, eintraege.map((x) => x.b));
+    const unten = el.createDiv();
+    // Ohne Neuzeichnen, damit das Suchfeld die Tastatur behält.
+    const zeige = () => {
+      const worte = suche ? plugin.suche.toLowerCase().split(/\s+/).filter(Boolean) : [];
+      const da = felder.filter((x) => { x.feld.hidden = !worte.every((w) => x.text.includes(w)); return !x.feld.hidden; });
+      titel.setText(`Meine Bücher (${da.length})`);
+      leer.setText(da.length ? '' : worte.length ? 'Kein Buch gefunden.' : 'Kein Buch passt zum Filter.');
+      unten.empty();
+      if (da.length) this.literatur(unten, da.map((x) => x.b));
+    };
+    suche?.addEventListener('input', () => { plugin.suche = suche.value; zeige(); });
+    zeige();
   }
 
   private kapitel(el: HTMLElement, g: Geladen, karte: k.Seitenkarte | null) {

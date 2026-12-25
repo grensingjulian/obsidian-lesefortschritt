@@ -52,3 +52,30 @@ test('Notizen durchsuchen', () => {
   assert.deepEqual(finde('', 'offen'), ['Frage']);
   assert.deepEqual(finde('taufe', 'Zitat'), []);
 });
+
+test('Lesetage in Folge', () => {
+  const t = ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-23', '2026-12-24'];
+  assert.deepEqual(r.reihe(t, '2026-12-25'), { jetzt: 2, laengste: 3, heute: false }); // heute darf noch offen sein
+  assert.deepEqual(r.reihe([...t, '2026-12-25', '2026-12-25'], '2026-12-25'), { jetzt: 3, laengste: 3, heute: true });
+  assert.deepEqual(r.reihe(t, '2026-12-26'), { jetzt: 0, laengste: 3, heute: false });
+  assert.deepEqual(r.reihe([], '2026-12-26'), { jetzt: 0, laengste: 0, heute: false });
+});
+
+test('Monatsblatt: meistgelesenes Buch zuerst, fertige auch ohne Lesezeit', () => {
+  const a = buch([s('2026-12-08', 10, '07:00'), s('2026-12-08', 15, '21:00'), s('2026-11-30', 15)], [], '2026-12-10');
+  const b = buch([s('2026-12-08', 20)], [], '2026-11-02');
+  const m = r.monatsblatt([b, a], '2026-12');
+  assert.deepEqual([...m.keys()].sort(), ['2026-12-08', '2026-12-10']);
+  assert.deepEqual(m.get('2026-12-08')!.map((x) => [x.b === a, x.minuten, x.sitzungen.length]), [[true, 25, 2], [false, 20, 1]]);
+  assert.deepEqual(m.get('2026-12-10'), [{ b: a, minuten: 0, sitzungen: [] }]);
+});
+
+test('Über Mitternacht zählen beide Tage, auch über den Jahreswechsel', () => {
+  const b = buch([s('2026-12-30', 90, '23:30'), s('2026-12-31', 90, '23:30')], ['Theologie']);
+  assert.deepEqual([...k.minutenJeTag(b.buch.sitzungen)], [['2026-12-30', 30], ['2026-12-31', 90], ['2027-01-01', 60]]);
+  assert.deepEqual([...k.minutenJeTag(k.parseBuch(`- [ ] A (ab S. 1)\n\n## Leseprotokoll\n${s('2026-12-30', 1440, '23:00')}`).sitzungen)], [['2026-12-30', 60], ['2026-12-31', 1380]]);
+  assert.deepEqual([...r.monatsblatt([b], '2027-01')].map(([t, x]) => [t, x[0]!.minuten]), [['2027-01-01', 60]]);
+  const [alt, neu] = [r.jahr([b], '2026'), r.jahr([b], '2027')];
+  assert.deepEqual([alt.minuten, alt.tage, alt.serie, alt.monate[11]], [120, 2, 2, 120]);
+  assert.deepEqual([neu.minuten, neu.tage, neu.monate[0], neu.themen, neu.buecher.length], [60, 1, 60, [{ name: 'Theologie', minuten: 60 }], 1]);
+});

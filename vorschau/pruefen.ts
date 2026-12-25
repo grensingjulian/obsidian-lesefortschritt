@@ -135,6 +135,12 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByLabel(/^3\.2 Sünde: offen/).click();
   await s.getByLabel(/^3\.2 Sünde: angefangen/).waitFor();
   assert.equal(await s.locator('.notice').count(), 1);
+  // Mit der Tastatur bleibt der Fokus nach dem Neuzeichnen auf demselben Kreis
+  await s.getByLabel(/^3\.2 Sünde: angefangen/).focus();
+  await s.keyboard.press('Enter');
+  await s.waitForFunction(() => /^3\.2 Sünde: gelesen/.test(document.activeElement?.getAttribute('aria-label') ?? ''));
+  await s.getByText('Rückgängig').click();
+  await s.getByLabel(/^3\.2 Sünde: angefangen/).waitFor();
   // Uhr starten, Obsidian "neu starten", beenden
   await s.getByLabel('Lesezeit für 3.2 Sünde starten').click();
   await s.locator('.lf-lesen').waitFor();
@@ -497,6 +503,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.equal(await s.locator('.lf-buch').count(), 2, 'ein Buch und die Kachel für ein neues');
   await s.getByLabel('Lesestatus').selectOption('');
   await s.locator('.lf-buch').nth(6).waitFor();
+  assert.equal(await s.getByLabel('Bücher durchsuchen').count(), 0, 'bei wenigen Büchern keine Suche');
   // Katalog
   await zuBereich('Bücher');
   await s.locator('.lf-buch').nth(2).waitFor();
@@ -528,6 +535,17 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('31.12.2026, noch 7 Tage').waitFor();
   await s.getByText(/^Heute: \d+ von \d+ Seiten|^Heute geschafft/).waitFor();
   assert.match(await notiz(), /3\.2 Sünde.* #termin\/Dogmatik_I\n/);
+  // Alle Kapitel des Termins sind da, das nächste ist gekennzeichnet
+  const termin = s.locator('.lf-pruefung', { hasText: 'Dogmatik I' });
+  assert.deepEqual((await termin.locator('.lf-mitte > div:first-child').allInnerTexts()).sort(), ['3.2 Sünde', '7.1 Tod und Auferstehung', '7.2 Vollendung']);
+  assert.equal(await termin.getByText('als Nächstes').count(), 1);
+  // Auch nach dem Termin bleiben die Kapitel stehen
+  const plan = (von: string, nach: string) => s.evaluate(([a, b]: string[]) => { const w = window as any, p = 'Lesenotizen/Leseplan.md'; w.setze(p, w.texte[p].replace(a, b)); }, [von, nach]);
+  await plan('2026-12-31', '2026-12-20');
+  await termin.getByText('20.12.2026, vorbei').waitFor();
+  assert.equal(await termin.locator('.lf-mitte').count(), 3);
+  await plan('2026-12-20', '2026-12-31');
+  await termin.getByText('31.12.2026, noch 7 Tage').waitFor();
   await s.locator('.lf-karte', { hasText: 'Sammlungen' }).getByText('Neu', { exact: true }).click();
   await s.getByText('Taufe', { exact: true }).click();
   assert.equal(await s.getByLabel('Suchen').inputValue(), 'Taufe');
@@ -671,6 +689,36 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.equal(await s.locator('.lf-ziel').count(), 2);
   await s.waitForTimeout(100);
   await s.screenshot({ path: `vorschau/ziele-${thema}.png` });
+  // Ein zweites gleiches Ziel überschreibt nichts
+  await s.getByText('Neues Ziel').click();
+  await s.getByLabel('Minuten', { exact: true }).fill('10');
+  await s.getByText('Speichern', { exact: true }).click();
+  await hinweis('gibt es schon');
+  await zu();
+  await s.getByText('Alle Bücher: 45 min am Tag').waitFor();
+  // Kalender: Tag aufklappen, zuklappen, blättern, Buch öffnen
+  const kal = s.locator('#lf-kalender');
+  await kal.getByText('Dezember 2026').waitFor();
+  assert.equal(await kal.locator('.lf-tag').count(), 31);
+  assert.equal(await kal.locator('.lf-kalendertag').isVisible(), false, 'nichts von selbst aufgeklappt');
+  assert.equal(await kal.getByLabel('Nächster Monat').isDisabled(), true);
+  const amFertig = kal.getByLabel(/^23\.12\.: .*Ethik neu, fertig gelesen/);
+  await amFertig.click();
+  await kal.getByText('Mittwoch, 23.12.').waitFor();
+  await kal.locator('.lf-notiz', { hasText: 'Ethik neu' }).getByText('fertig gelesen').waitFor();
+  await s.waitForTimeout(100);
+  await s.screenshot({ path: `vorschau/kalender-${thema}.png` });
+  assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
+  await amFertig.click();
+  assert.equal(await kal.locator('.lf-kalendertag').isVisible(), false);
+  await kal.getByLabel('Voriger Monat').click();
+  await kal.getByText('November 2026').waitFor();
+  await kal.getByLabel('Nächster Monat').click();
+  await kal.getByText('Dezember 2026').waitFor();
+  await amFertig.click();
+  await kal.locator('.lf-notiz', { hasText: 'Ethik neu' }).click();
+  await s.locator('.lf-held-titel', { hasText: 'Ethik neu' }).waitFor();
+  await zuBereich('Statistik');
   // Jahresrückblick
   await s.getByText('Jahresrückblick', { exact: true }).last().click();
   await s.getByText('Meistgelesene Bücher').waitFor();
@@ -680,6 +728,31 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await zuBereich('Bücher');
   await s.locator('.lf-zielzeile').nth(1).waitFor();
   await s.getByText(/^Heute .* von 45 min$/).waitFor();
+  // Lesetage in Folge, nächster Termin und Jahresrückblick führen weiter
+  await s.locator('.lf-hinweiszeile', { hasText: /^\S*\d+ Tage in Folge/ }).click();
+  await kal.getByText('Dezember 2026').waitFor();
+  assert.equal(await kal.locator('.lf-kalendertag').isVisible(), false);
+  await zuBereich('Bücher');
+  await s.locator('.lf-hinweiszeile', { hasText: 'Dogmatik II' }).getByText(/^noch 7 Tage/).click();
+  await s.getByText('Neuer Termin').waitFor();
+  await zuBereich('Bücher');
+  await s.locator('.lf-hinweiszeile', { hasText: 'Mein Lesejahr 2026' }).click();
+  await s.getByText('Meistgelesene Bücher').waitFor();
+  await zuBereich('Bücher');
+  // Suche ab acht Büchern, ohne dass das Feld den Fokus verliert
+  const viele = (an: boolean) => s.evaluate((ein: boolean) => { for (const x of ['Eins', 'Zwei', 'Drei']) (window as any).setze(`Regal ${x}.md`, ein ? `---\nlesebuch: true\nautor: "Zufall, Zoe"\n---\n- [ ] A (ab S. 1)` : ''); }, an);
+  await viele(true);
+  await s.getByLabel('Bücher durchsuchen').pressSequentially('zufall eins');
+  await s.getByText('Meine Bücher (1)').waitFor();
+  assert.deepEqual(await s.locator('.lf-buch:visible .lf-buch-name').allInnerTexts(), ['Regal Eins', 'Neues Buch']);
+  await s.evaluate(() => (window as any).plugin.zeichne());
+  await s.waitForTimeout(100);
+  assert.equal(await s.evaluate(() => (document.activeElement as HTMLInputElement).value), 'zufall eins', 'Neuzeichnen lässt Suche und Fokus stehen');
+  await s.getByLabel('Bücher durchsuchen').fill('gibt es nicht');
+  await s.getByText('Kein Buch gefunden.').waitFor();
+  await s.getByLabel('Bücher durchsuchen').fill('');
+  await viele(false);
+  await s.locator('.lf-buch', { hasText: 'Regal Eins' }).waitFor({ state: 'detached' });
   await s.locator('.lf-zitat', { hasText: /Wahrer Gott und wahrer Mensch\.|Allein aus Glauben\./ }).waitFor();
   await s.locator('.lf-buch').first().waitFor();
   assert.equal(await s.evaluate(() => [...document.querySelectorAll('.lf')].reduce((n, x) => n + x.scrollTop, 0)), 0);

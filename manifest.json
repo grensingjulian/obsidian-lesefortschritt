@@ -1,7 +1,7 @@
 {
   "id": "lesefortschritt",
   "name": "Lesefortschritt",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "minAppVersion": "1.8.7",
   "description": "Bücher kapitelweise und in beliebiger Reihenfolge lesen: Fortschritt, Lesezeit und Intensität je Abschnitt.",
   "author": "Lesefortschritt",

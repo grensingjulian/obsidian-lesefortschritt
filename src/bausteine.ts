@@ -138,3 +138,19 @@ export function loeschknopf(el: HTMLElement, text: string, tut: () => void, frag
   b.classList.add('mod-warning');
   return b;
 }
+
+/** Neuzeichnen ersetzt alle Knöpfe. Danach bekommt derselbe Knopf den Tastaturfokus wieder, auch wenn sich seine Beschriftung geändert hat. */
+export function merkeFokus(el: HTMLElement): () => void {
+  const alt = el.ownerDocument.activeElement;
+  if (!(alt instanceof HTMLElement) || !el.contains(alt) || alt === el) return () => {};
+  const name = (x: Element) => x.getAttribute('aria-label') ?? x.textContent;
+  const gleiche = () => Array.from(el.querySelectorAll<HTMLElement>(alt.tagName)).filter((x) => x.className === alt.className);
+  const stelle = gleiche().indexOf(alt), hiess = name(alt);
+  const auswahl = alt instanceof HTMLInputElement && alt.type === 'search' ? [alt.selectionStart, alt.selectionEnd] as const : null;
+  return () => {
+    const da = gleiche();
+    const neu = da[stelle] && name(da[stelle]) === hiess ? da[stelle] : da.find((x) => name(x) === hiess) ?? da[stelle];
+    neu?.focus({ preventScroll: true });
+    if (auswahl && neu instanceof HTMLInputElement) neu.setSelectionRange(...auswahl);
+  };
+}

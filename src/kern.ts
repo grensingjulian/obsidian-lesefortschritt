@@ -608,10 +608,13 @@ export const stufe = (v: number | null, max: number) => (!v || !max ? 0 : Math.m
 export function minutenJeTag(sitzungen: Sitzung[]): Map<string, number> {
   const tage = new Map<string, number>();
   for (const s of sitzungen) {
-    const start = zeitpunkt(s.datum, s.zeit);
-    for (let m = 0; m < s.minuten; m++) {
-      const tag = new Date(start + m * 60000).toISOString().slice(0, 10);
-      tage.set(tag, (tage.get(tag) ?? 0) + 1);
+    // Über Mitternacht bekommt jeder Tag seinen Teil.
+    let ab = zeitpunkt(s.datum, s.zeit);
+    for (let rest = s.minuten; rest > 0;) {
+      const teil = Math.min(rest, 1440 - (ab / 60000) % 1440), tag = new Date(ab).toISOString().slice(0, 10);
+      tage.set(tag, (tage.get(tag) ?? 0) + teil);
+      rest -= teil;
+      ab += teil * 60000;
     }
   }
   return tage;

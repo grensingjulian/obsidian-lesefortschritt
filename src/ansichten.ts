@@ -1,11 +1,11 @@
 // Karten und Dialoge, die nicht zum Kern der Buchansicht gehören.
-import { Modal, Notice, Setting, type TFile } from 'obsidian';
+import { Modal, Notice, setIcon, Setting, type TFile } from 'obsidian';
 import * as k from './kern.ts';
 import { bibelkapitel } from './bibel.ts';
 import * as l from './lernen.ts';
 import * as n from './notizen.ts';
 import * as r from './rueckblick.ts';
-import { setzeTermin, setzeZiel } from './leseplan.ts';
+import { gleichesZiel, setzeTermin, setzeZiel } from './leseplan.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './main.ts';
 import { Weitergeben } from './weitergeben.ts';
@@ -80,6 +80,7 @@ function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k
   return zeile;
 }
 
+const kapitelStand = (w: k.Wert) => [w.abschnitt.seiten ? k.seitenText(w.abschnitt.seiten) : '', w.abschnitt.status === '/' && w.anteil ? prozent(w.anteil) : k.STATUS[w.abschnitt.status], w.minuten ? k.dauer(w.minuten) : ''].filter(Boolean).join(' · ');
 const tageText = (x: number) => (x === 1 ? '1 Tag' : `${x} Tage`);
 
 function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
@@ -110,7 +111,8 @@ function termine(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const karte = abschnittKarte(el, 'Termine', (rechts) => knopf(rechts, 'Neuer Termin', () => new Zuordnen(plugin, buecher, 'termin', '').open()));
   const { termine: daten } = plugin.planung;
   const eintraege = l.alleMarken(buecher, 'termin').map((marke) => ({ marke, datum: daten.find((x) => l.gleicheMarke(x.marke, marke))?.datum ?? '' }))
-    .sort((a, b) => (a.datum || '9').localeCompare(b.datum || '9'));
+    // Vergangene stehen unten, damit sie den nächsten nicht verdrängen.
+    .sort((a, b) => Number(!!a.datum && a.datum < heute) - Number(!!b.datum && b.datum < heute) || (a.datum || '9').localeCompare(b.datum || '9'));
   if (!eintraege.length) karte.createDiv({ cls: 'lf-leise', text: 'Für Prüfung, Predigt, Sitzung oder Lesekreis: Wähle Kapitel aus einem oder mehreren Büchern und ein Datum. Du siehst dann, wie viel du am Tag lesen musst.' });
   for (const { marke, datum } of eintraege) {
     const box = karte.createDiv({ cls: 'lf-pruefung' });
@@ -128,7 +130,20 @@ function termine(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
       box.createDiv({ cls: 'lf-weiter-titel', text: p.heute >= p.heuteZiel ? `Heute geschafft: ${p.heute} von ${p.heuteZiel} ${viele}`
         : `Heute: ${p.heute} von ${p.heuteZiel} ${viele}${p.minuten ? `, insgesamt etwa ${k.dauer(p.minuten)}` : ''}` });
     }
-    if (p.naechstes && !(bis < 0)) kapitelZeile(box, plugin, p.naechstes.b, p.naechstes.abschnitt, 'als Nächstes');
+    // Alle Kapitel, auch gelesene und auch nach dem Termin: Offene zuerst, ab dem sechsten eingeklappt.
+    const zeilen = p.kapitel.map((x) => ({ ...x, w: x.b.werte.find((w) => w.abschnitt.id === x.abschnitt.id)! }));
+    const fertig = (x: (typeof zeilen)[number]) => Number(x.abschnitt.status === 'x' || x.abschnitt.status === '>' || x.w.anteil >= 1);
+    zeilen.sort((x, y) => fertig(x) - fertig(y));
+    const zeige = (wo: HTMLElement, x: (typeof zeilen)[number]) =>
+      kapitelZeile(wo, plugin, x.b, x.abschnitt, [x.abschnitt === p.naechstes?.abschnitt ? 'als Nächstes' : '', kapitelStand(x.w)].filter(Boolean).join(' · '));
+    for (const x of zeilen.slice(0, 5)) zeige(box, x);
+    if (zeilen.length > 5) {
+      const rest = box.createEl('details', { cls: 'lf-rest' });
+      rest.open = plugin.offeneTermine.has(marke);
+      rest.addEventListener('toggle', () => { if (rest.open) plugin.offeneTermine.add(marke); else plugin.offeneTermine.delete(marke); });
+      rest.createEl('summary', { text: zeilen.length === 6 ? '1 weiteres Kapitel' : `${zeilen.length - 5} weitere Kapitel` });
+      for (const x of zeilen.slice(5)) zeige(rest, x);
+    }
   }
 }
 
@@ -148,10 +163,7 @@ function sammlungen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]
   }
   const werte = buecher.flatMap((g) => g.werte.filter((w) => l.hatMarke(w.abschnitt, marke)).map((w) => ({ g, w })));
   karte.createDiv({ cls: 'lf-leise', text: `${werte.length} Kapitel, ${k.dauer(werte.reduce((n, x) => n + x.w.minuten, 0))} gelesen` });
-  for (const { g, w } of werte) {
-    const a = w.abschnitt;
-    kapitelZeile(karte, plugin, g, a, [a.seiten ? k.seitenText(a.seiten) : '', a.status === '/' && w.anteil ? prozent(w.anteil) : k.STATUS[a.status], w.minuten ? k.dauer(w.minuten) : ''].filter(Boolean).join(' · '));
-  }
+  for (const { g, w } of werte) kapitelZeile(karte, plugin, g, w.abschnitt, kapitelStand(w));
 }
 
 /** Ob mit alter oder neuer Vorsilbe: Zwei gleiche Namen wären nicht zu unterscheiden. */
@@ -318,9 +330,33 @@ export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
 
 // ---------- Leseziele ----------
 
-/** Startseite: je Ziel eine Zeile. Ändern und Serien gibt es in der Statistik. */
-export function zielzeilen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[], tut: () => void) {
+export type Startziel = 'ziele' | 'kalender' | 'planen' | 'jahr';
+/** Startseite: Lesetage in Folge und nächster Termin nebeneinander, dann je Ziel eine Zeile. Alles führt zu den Einzelheiten. */
+export function startzeilen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[], gehe: (wohin: Startziel) => void) {
   const heute = k.lokal(new Date()).datum;
+  const reihe = el.createDiv({ cls: 'lf-hinweise' });
+  const hinweis = (bild: string, oben: string, unten: string, wohin: Startziel) => {
+    const z = reihe.createEl('button', { cls: 'lf-zielzeile lf-hinweiszeile' });
+    setIcon(z.createSpan({ cls: 'lf-icon', attr: { 'aria-hidden': 'true' } }), bild);
+    const text = z.createDiv();
+    text.createEl('strong', { text: oben });
+    text.createDiv({ cls: 'lf-leise', text: unten });
+    z.addEventListener('click', () => gehe(wohin));
+  };
+  const folge = r.reihe(k.minutenJeTag(buecher.flatMap((g) => g.buch.sitzungen)).keys(), heute);
+  if (folge.jetzt > 1) hinweis('flame', `${tageText(folge.jetzt)} in Folge`, folge.heute ? 'heute gelesen' : 'heute noch offen', 'kalender');
+  const naechster = plugin.planung.termine.filter((x) => x.datum >= heute).sort((x, y) => x.datum.localeCompare(y.datum))
+    .map((x) => ({ ...x, p: l.plan(buecher, x.marke, x.datum, heute) })).find(({ p }) => p.kapitel.length);
+  if (naechster) {
+    const { marke, datum, p } = naechster, bis = l.tageBis(heute, datum);
+    hinweis('calendar', l.markenName(marke), [bis ? `noch ${tageText(bis)}` : 'heute', p.offen ? `${p.offen} ${k.WORT[p.einheit].viele}` : ''].filter(Boolean).join(', '), 'planen');
+  }
+  // Im Dezember und Jänner bietet sich der Jahresrückblick von selbst an, im Jänner der für das alte Jahr.
+  const monat = Number(heute.slice(5, 7));
+  if (monat === 1 || monat === 12) {
+    const j = String(Number(heute.slice(0, 4)) - (monat === 1 ? 1 : 0)), x = r.jahr(buecher, j);
+    if (x.minuten || x.fertig.length) hinweis('sparkles', `Mein Lesejahr ${j}`, [tageText(x.tage), k.dauer(x.minuten), x.fertig.length ? `${x.fertig.length === 1 ? '1 Buch' : `${x.fertig.length} Bücher`} fertig` : ''].filter(Boolean).join(', '), 'jahr');
+  }
   for (const ziel of plugin.planung.ziele) {
     const { ist } = r.zielstand(ziel, buecher, heute);
     const z = el.createEl('button', { cls: 'lf-zielzeile' });
@@ -328,7 +364,7 @@ export function zielzeilen(el: HTMLElement, plugin: Lesefortschritt, buecher: Ge
     text.createEl('strong', { text: `${ziel.thema ? `${ziel.thema} ` : ''}${ziel.je === 'tag' ? 'heute' : 'diese Woche'} ${k.dauer(ist)}`.replace(/^./, (c) => c.toUpperCase()) });
     text.createSpan({ text: ` von ${k.dauer(ziel.minuten)}` });
     balken(z, Math.min(1, ist / ziel.minuten));
-    z.addEventListener('click', tut);
+    z.addEventListener('click', () => gehe('ziele'));
   }
 }
 
@@ -336,6 +372,7 @@ export function zielKarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Gel
   const heute = k.lokal(new Date()).datum;
   const { ziele } = plugin.planung;
   const karte = abschnittKarte(el, 'Leseziele', (rechts) => knopf(rechts, 'Neues Ziel', () => new ZielSetzen(plugin, null).open()));
+  karte.id = 'lf-ziele';
   if (!ziele.length) karte.createDiv({ cls: 'lf-leise', text: 'Zum Beispiel 30 Minuten am Tag oder 5 Stunden Theologie in der Woche.' });
   for (const ziel of ziele) {
     const s = r.zielstand(ziel, buecher, heute);
@@ -383,10 +420,80 @@ class ZielSetzen extends Modal {
     unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => {
       const summe = Number(stunden || 0) * 60 + Number(minuten || 0);
       if (!Number.isInteger(summe) || Number(stunden) < 0 || Number(minuten) < 0 || summe < 1 || summe > (je === 'tag' ? 1440 : 10080)) return void new Notice('Die Zeit passt nicht.');
-      void fertig({ thema, je, minuten: summe }).catch(meldung);
+      const neu: r.Ziel = { thema, je, minuten: summe };
+      if (!(alt && gleichesZiel(alt, neu)) && plugin.planung.ziele.some((x) => gleichesZiel(x, neu))) return void new Notice(`Ein Ziel für „${thema || 'Alle Bücher'}“ ${je === 'tag' ? 'am Tag' : 'in der Woche'} gibt es schon. Ändere es mit dem Stift.`);
+      void fertig(neu).catch(meldung);
     }));
   }
   override onClose() { this.contentEl.empty(); }
+}
+
+// ---------- Lesekalender ----------
+
+const WOCHENTAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+/** Monat mit den Titelbildern der gelesenen Bücher. `alle` zählt für die Tage in Folge, unabhängig vom Themenfilter. */
+export function kalender(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[], alle: Geladen[], thema: string) {
+  const heute = k.lokal(new Date()).datum, jetzt = heute.slice(0, 7);
+  const monat = plugin.kalendermonat || jetzt;
+  const j = Number(monat.slice(0, 4)), m = Number(monat.slice(5));
+  const blaettere = (um: number) => { plugin.kalendermonat = new Date(Date.UTC(j, m - 1 + um, 1)).toISOString().slice(0, 7); plugin.kalendertag = ''; plugin.zeichne(); };
+  const karte = abschnittKarte(el, `${MONATE[m - 1]} ${j}`, (rechts) => {
+    const pfeile = rechts.createDiv({ cls: 'lf-pfeile' });
+    symbol(pfeile, 'chevron-left', 'Voriger Monat', () => blaettere(-1));
+    symbol(pfeile, 'chevron-right', 'Nächster Monat', () => blaettere(1));
+    (pfeile.lastElementChild as HTMLButtonElement).disabled = monat >= jetzt;
+  });
+  karte.id = 'lf-kalender';
+  const blatt = r.monatsblatt(buecher, monat);
+  const gelesen = [...blatt.values()].map((x) => x.reduce((n, y) => n + y.minuten, 0)).filter(Boolean);
+  const folge = r.reihe(k.minutenJeTag(alle.flatMap((g) => g.buch.sitzungen)).keys(), heute);
+  karte.createDiv({ cls: 'lf-leise', text: `${thema ? `Nur ${thema}: ` : ''}${gelesen.length ? `${gelesen.length === 1 ? '1 Lesetag' : `${gelesen.length} Lesetage`}, ${k.dauer(gelesen.reduce((a, b) => a + b, 0))}` : 'keine Lesezeit in diesem Monat'}`.replace(/^k/, 'K') });
+  if (folge.laengste > 1) karte.createDiv({ cls: 'lf-leise', text: `${folge.jetzt > 1 ? `Gerade ${tageText(folge.jetzt)} in Folge gelesen, längste Reihe` : 'Längste Reihe'} ${tageText(folge.laengste)}${thema ? ' (alle Bücher)' : ''}` });
+
+  const netz = karte.createDiv({ cls: 'lf-kalender' });
+  for (const t of WOCHENTAGE) netz.createDiv({ cls: 'lf-leise', text: t.slice(0, 2), attr: { 'aria-hidden': 'true' } });
+  const tage = new Date(Date.UTC(j, m, 0)).getUTCDate(), erster = (new Date(Date.UTC(j, m - 1, 1)).getUTCDay() + 6) % 7;
+  const felder: HTMLElement[] = [];
+  const unten = netz.createDiv({ cls: 'lf-kalendertag' });
+  /** Der Tag klappt gleich unter seiner Woche auf, am Handy läge er sonst unter dem Bildrand. Noch ein Tipp klappt ihn zu. */
+  const zeige = (tag: string, rollen: boolean) => {
+    plugin.kalendertag = tag;
+    felder.forEach((f, i) => { if (f.hasAttribute('aria-expanded')) f.setAttribute('aria-expanded', String(i + 1 === Number(tag.slice(8)))); });
+    unten.empty();
+    unten.hidden = !tag;
+    if (!tag) return;
+    const t = Number(tag.slice(8)), spalte = (erster + t - 1) % 7;
+    unten.createDiv({ cls: 'lf-teil', text: `${WOCHENTAGE[spalte]}, ${k.datumKurz(tag)}` });
+    for (const { b, minuten, sitzungen } of blatt.get(tag)!) {
+      const z = unten.createEl('button', { cls: 'lf-notiz' });
+      z.createDiv({ text: b.datei.basename });
+      const seiten = [...new Set(sitzungen.flatMap((s) => (s.seiten ? k.seitenText(s.seiten) : [])))].join(', ');
+      z.createDiv({ cls: 'lf-leise', text: [minuten ? k.dauer(minuten) : '', seiten, b.fertig === tag ? 'fertig gelesen' : ''].filter(Boolean).join(' · ') });
+      z.addEventListener('click', () => plugin.merke({ buch: b.datei.path }));
+    }
+    felder[Math.min(tage, t + 6 - spalte) - 1]!.after(unten);
+    if (rollen) unten.scrollIntoView({ block: 'nearest' });
+  };
+  for (let t = 1; t <= tage; t++) {
+    const tag = `${monat}-${String(t).padStart(2, '0')}`, liste = blatt.get(tag);
+    const feld = netz.createEl(liste ? 'button' : 'div', { cls: `lf-tag${tag === heute ? ' lf-heute' : ''}${tag > heute ? ' lf-kommt' : ''}` });
+    felder.push(feld);
+    if (t === 1) feld.style.gridColumnStart = String(erster + 1);
+    if (liste) {
+      const { b } = liste[0]!, beendet = liste.filter((x) => x.b.fertig === tag);
+      if (b.bild) feld.createEl('img', { attr: { src: b.bild, alt: '', loading: 'lazy' } });
+      else feld.createSpan({ cls: 'lf-tag-buchstabe', text: b.datei.basename.replace(/^(der|die|das|ein|eine) /i, '').slice(0, 1).toUpperCase() });
+      if (beendet.length) setIcon(feld.createSpan({ cls: 'lf-tag-fertig' }), 'check');
+      if (liste.length > 1) feld.createSpan({ cls: 'lf-tag-mehr', text: `+${liste.length - 1}` });
+      feld.setAttribute('aria-label', `${k.datumKurz(tag)}: ${liste.map((x) => [x.b.datei.basename, x.minuten ? k.dauer(x.minuten) : '', x.b.fertig === tag ? 'fertig gelesen' : ''].filter(Boolean).join(', ')).join('; ')}`);
+      feld.setAttribute('aria-expanded', 'false');
+      feld.setAttribute('data-tooltip-delay', '100000');
+      feld.addEventListener('click', () => zeige(plugin.kalendertag === tag ? '' : tag, true));
+    }
+    feld.createSpan({ cls: 'lf-tag-zahl', text: String(t) });
+  }
+  zeige(blatt.has(plugin.kalendertag) ? plugin.kalendertag : '', false);
+  if (blatt.size) karte.createDiv({ cls: 'lf-leise', text: `Tippe auf einen Tag für die Einzelheiten.${buecher.some((b) => b.fertig.startsWith(`${monat}-`)) ? ' Ein Haken heißt: Buch fertig gelesen.' : ''}` });
 }
 
 // ---------- Jahresrückblick ----------

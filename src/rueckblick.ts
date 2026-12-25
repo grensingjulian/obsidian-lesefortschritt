@@ -1,5 +1,5 @@
 // Leseziele und Jahresrückblick, reine Logik ohne Obsidian.
-import { jeThema, minutenJeTag, OHNE_THEMA, seitenzahl, summe, verteile, zeitpunkt, type Buch, type Sitzung } from './kern.ts';
+import { minutenJeTag, seitenzahl, summe, verteile, zeitpunkt, type Buch, type Sitzung } from './kern.ts';
 import { plusTage } from './lernen.ts';
 
 /** `thema` leer heißt alle Bücher. */
@@ -41,30 +41,63 @@ export interface Jahr<B> {
   notizen: number;
 }
 const absteigend = <T extends { minuten: number }>(x: T[]) => x.filter((y) => y.minuten).sort((a, b) => b.minuten - a.minuten);
-const zeitVon = (s: Sitzung[]) => s.reduce((n, x) => n + x.minuten, 0);
 
-/** Es zählt das Datum, an dem eine Lesezeit begonnen hat. */
+/** Lesetage in Folge. Ist heute noch nichts gelesen, zählt die Reihe bis gestern weiter. */
+export function reihe(tage: Iterable<string>, heute: string): { jetzt: number; laengste: number; heute: boolean } {
+  const da = new Set(tage), sortiert = [...da].sort();
+  let laengste = 0, laeuft = 0;
+  sortiert.forEach((t, i) => { laeuft = i && plusTage(sortiert[i - 1]!, 1) === t ? laeuft + 1 : 1; laengste = Math.max(laengste, laeuft); });
+  let jetzt = 0;
+  for (let t = da.has(heute) ? heute : plusTage(heute, -1); da.has(t); t = plusTage(t, -1)) jetzt++;
+  return { jetzt, laengste, heute: da.has(heute) };
+}
+
+export interface Lesetag<B> { b: B; minuten: number; sitzungen: Sitzung[] }
+/** Ein Monat („2026-12“) je Tag, das meistgelesene Buch zuerst. Fertig gewordene Bücher stehen auch ohne Lesezeit an ihrem Tag. */
+export function monatsblatt<B extends { buch: Buch; fertig: string }>(alle: B[], monat: string): Map<string, Lesetag<B>[]> {
+  const tage = new Map<string, Lesetag<B>[]>();
+  const eintrag = (tag: string, b: B) => {
+    const liste = tage.get(tag) ?? [];
+    tage.set(tag, liste);
+    const da = liste.find((x) => x.b === b) ?? { b, minuten: 0, sitzungen: [] };
+    if (!liste.includes(da)) liste.push(da);
+    return da;
+  };
+  for (const b of alle) {
+    for (const s of b.buch.sitzungen) for (const [tag, minuten] of minutenJeTag([s])) {
+      if (!tag.startsWith(`${monat}-`)) continue;
+      const x = eintrag(tag, b);
+      x.minuten += minuten;
+      x.sitzungen.push(s);
+    }
+    if (b.fertig.startsWith(`${monat}-`)) eintrag(b.fertig, b);
+  }
+  for (const liste of tage.values()) liste.sort((x, y) => y.minuten - x.minuten);
+  return tage;
+}
+
+/** Zeiten zählen wie überall je Tag, auch über Mitternacht. Seiten und Kapitel zählen am Tag des Beginns. */
 export function jahr<B extends { buch: Buch; themen: string[]; fertig: string; notizen: { datum: string }[] }>(alle: B[], j: string): Jahr<B> {
   const im = (d: string) => d.startsWith(`${j}-`);
-  const buecher = alle.map((b) => ({ b, sitzungen: b.buch.sitzungen.filter((s) => im(s.datum)) }));
+  const buecher = alle.map((b) => ({ b, sitzungen: b.buch.sitzungen.filter((s) => im(s.datum)), je: [...minutenJeTag(b.buch.sitzungen)].filter(([tag]) => im(tag)) }));
   const sitzungen = buecher.flatMap((x) => x.sitzungen);
+  const zeiten = buecher.map((x) => ({ b: x.b, minuten: x.je.reduce((n, [, m]) => n + m, 0) }));
   const monate = new Array<number>(12).fill(0);
-  for (const s of sitzungen) monate[Number(s.datum.slice(5, 7)) - 1]! += s.minuten;
-  const tage = [...new Set(sitzungen.map((s) => s.datum))].sort();
-  let serie = 0, laeuft = 0;
-  tage.forEach((t, i) => { laeuft = i && plusTage(tage[i - 1]!, 1) === t ? laeuft + 1 : 1; serie = Math.max(serie, laeuft); });
+  for (const x of buecher) for (const [tag, m] of x.je) monate[Number(tag.slice(5, 7)) - 1]! += m;
+  const tage = new Set(buecher.flatMap((x) => x.je.map(([tag]) => tag)));
+  const themen = new Map<string, number>();
+  for (const x of zeiten) for (const t of x.b.themen) themen.set(t, (themen.get(t) ?? 0) + x.minuten);
   const kapitel = buecher.flatMap(({ b, sitzungen: eigene }) => {
     const je = new Map<string, number>();
     for (const s of eigene) for (const [id, x] of verteile(b.buch, s)) je.set(id, (je.get(id) ?? 0) + x.minuten);
     return [...je].map(([id, minuten]) => ({ b, titel: b.buch.abschnitte.find((a) => a.id === id)!.titel, minuten }));
   });
   return {
-    minuten: zeitVon(sitzungen), tage: tage.length, serie, monate,
+    minuten: zeiten.reduce((n, x) => n + x.minuten, 0), tage: tage.size, serie: reihe(tage, '9999-12-31').laengste, monate,
     seiten: sitzungen.reduce((n, s) => n + (s.seiten && !s.seiten.einheit ? seitenzahl(s.seiten) : 0), 0),
     fertig: alle.filter((b) => im(b.fertig)).sort((a, b) => a.fertig.localeCompare(b.fertig)),
-    buecher: absteigend(buecher.map((x) => ({ b: x.b, minuten: zeitVon(x.sitzungen) }))),
-    themen: absteigend([...jeThema(buecher.map((x) => ({ themen: x.b.themen, sitzungen: x.sitzungen })))]
-      .filter(([id]) => id !== OHNE_THEMA).map(([name, s]) => ({ name, minuten: zeitVon(s) }))),
+    buecher: absteigend(zeiten),
+    themen: absteigend([...themen].map(([name, minuten]) => ({ name, minuten }))),
     kapitel: absteigend(kapitel).slice(0, 5),
     notizen: alle.reduce((n, b) => n + b.notizen.filter((e) => im(e.datum)).length, 0),
   };
