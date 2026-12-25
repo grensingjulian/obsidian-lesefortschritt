@@ -88,7 +88,7 @@
 .lf-arten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
 .lf-arten button { padding: 6px 2px; min-height: 40px; }
 .lf-arten button[aria-pressed="true"] { background: var(--interactive-accent); color: var(--text-on-accent); }
-.lf button.lf-rang { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; width: 100%; height: auto; padding: 8px 0; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; }
+.lf .lf-rang { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; width: 100%; height: auto; padding: 8px 0; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; }
 .lf-rang-name { overflow-wrap: anywhere; }
 .lf-rang .lf-balken { grid-column: 1 / -1; }
 .lf-edit { display: grid; grid-template-columns: minmax(0, 1fr) 76px 40px; gap: 6px; align-items: center; margin-bottom: 6px; }
@@ -122,3 +122,9 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-wahl { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; }
 .lf-wahl input { flex: none; margin-top: 2px; }
 .lf-wahl span { overflow-wrap: anywhere; }
+.lf button.lf-rang { cursor: pointer; }
+.lf div.lf-rang { cursor: auto; }
+.lf-notiz-lang { -webkit-line-clamp: 8; white-space: pre-line; }
+.lf input.lf-suche { width: 100%; margin-bottom: 8px; }
+.lf-ziel .lf-teil { align-items: center; }
+.lf-ziel .lf-balken { margin: 8px 0; }

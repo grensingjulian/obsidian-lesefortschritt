@@ -1,6 +1,6 @@
 // Kleine Helfer für die Oberfläche.
 import { Notice, Setting, setIcon } from 'obsidian';
-import { liesThemen } from './kern.ts';
+import { dauer, liesThemen } from './kern.ts';
 
 export const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
 export const linkziel = (v: unknown) => text(v).replace(/^!?\[\[|(\|.*)?\]\]$/g, '');
@@ -45,6 +45,38 @@ export function ablesung(karte: HTMLElement, standard: string) {
     el.tabIndex = 0;
     for (const e of ['pointerenter', 'focus', 'click']) el.addEventListener(e, () => zeile.setText(text));
   };
+}
+
+export function kacheln(el: HTMLElement) {
+  const reihe = el.createDiv({ cls: 'lf-kacheln' });
+  return (name: string, wert: string) => {
+    const d = reihe.createDiv({ cls: 'lf-kachel' });
+    d.createDiv({ cls: 'lf-leise', text: name });
+    d.createDiv({ cls: 'lf-wert', text: wert });
+  };
+}
+export function saeulen(karte: HTMLElement, werte: { name: string; wert: number }[], achsentexte: string[], text: (n: number) => string, standard: string) {
+  const max = Math.max(0, ...werte.map((x) => x.wert));
+  const flaeche = karte.createDiv({ cls: 'lf-saeulen' });
+  flaeche.createDiv({ cls: 'lf-max lf-leise', text: max ? text(max) : '' });
+  const achse = karte.createDiv({ cls: 'lf-achse lf-leise' });
+  for (const x of achsentexte) achse.createSpan({ text: x });
+  const anzeige = ablesung(karte, standard);
+  for (const { name, wert } of werte) {
+    const spalte = flaeche.createDiv({ cls: 'lf-spalte' });
+    spalte.createDiv({ cls: 'lf-saeule' }).style.height = `${max ? (wert / max) * 100 : 0}%`;
+    anzeige(spalte, `${name}: ${text(wert)}`);
+  }
+}
+/** Absteigend sortierte Einträge mit Balken im Verhältnis zum ersten. */
+export function rang(karte: HTMLElement, eintraege: { name: string; minuten: number; tut?: () => void }[]) {
+  for (const { name, minuten, tut } of eintraege) {
+    const z = karte.createEl(tut ? 'button' : 'div', { cls: 'lf-rang' });
+    z.createSpan({ cls: 'lf-rang-name', text: name });
+    z.createSpan({ cls: 'lf-leise', text: dauer(minuten) });
+    balken(z, minuten / eintraege[0]!.minuten);
+    if (tut) z.addEventListener('click', tut);
+  }
 }
 
 const gleich = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();

@@ -3,17 +3,20 @@ import * as k from './kern.ts';
 import * as isbn from './isbn.ts';
 import * as scan from './scan.ts';
 import * as n from './notizen.ts';
-import { abschnittKarte, ablesung, auswahl, balken, begriffe, knopf, komma, linkziel, loeschknopf, meldung, prozent, symbol, text } from './bausteine.ts';
-import { lernAnsicht, standKarte } from './ansichten.ts';
+import { abschnittKarte, ablesung, auswahl, balken, begriffe, kacheln, knopf, komma, linkziel, loeschknopf, meldung, prozent, rang, saeulen, symbol, text } from './bausteine.ts';
+import { jahresAnsicht, lernAnsicht, notizAnsicht, standKarte, zielKarte } from './ansichten.ts';
+import type { Ziel } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
 
 const ANSICHT = 'lesefortschritt';
 const ALLE = '';
 const STATISTIK = '#statistik'; // kein gültiger Pfad einer Notiz
 const LERNEN = '#lernen';
-const ANSICHTEN: [string, string][] = [[STATISTIK, 'Statistik'], [LERNEN, 'Lernen']];
+const NOTIZEN = '#notizen';
+const JAHR = '#jahr';
+const ANSICHTEN: [string, string][] = [[STATISTIK, 'Statistik'], [LERNEN, 'Lernen'], [NOTIZEN, 'Notizen'], [JAHR, 'Jahresrückblick']];
 export interface Uhr extends k.Lauf { pfad: string; abschnitt: string; seite: number | null }
-export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe; thema: string; stand: '' | k.Stand; pruefungen: { marke: string; datum: string }[]; lehrstueck: string }
+export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe; thema: string; stand: '' | k.Stand; pruefungen: { marke: string; datum: string }[]; lehrstueck: string; ziele: Ziel[] }
 export interface Geladen { datei: TFile; buch: k.Buch; werte: k.Wert[]; autor: string; isbn: string; themen: string[]; bild: string | null; format: k.Format; stand: k.Stand; standVonHand: boolean; fertig: string; bewertung: number; fazit: string; notiz: TFile | null; notizen: n.Eintrag[] }
 
 
@@ -21,7 +24,11 @@ export interface Geladen { datei: TFile; buch: k.Buch; werte: k.Wert[]; autor: s
 const SCHLUESSEL = 'lesefortschritt-claude-schluessel';
 
 export default class Lesefortschritt extends Plugin {
-  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null, tiefe: 'alles', thema: '', stand: '', pruefungen: [], lehrstueck: '' };
+  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null, tiefe: 'alles', thema: '', stand: '', pruefungen: [], lehrstueck: '', ziele: [] };
+  /** Suche in „Notizen“ und Jahr des Rückblicks gelten nur bis zum Neustart. */
+  suche = '';
+  notizart: n.Auswahl = '';
+  jahr = '';
   private fragt = false;
   private frageAb = 0;
   /** Pfade der zuletzt gezeichneten Bücher und Lesenotizen */
@@ -233,6 +240,7 @@ export default class Lesefortschritt extends Plugin {
 class Ansicht extends ItemView {
   private lauf = 0;
   private uhrText: HTMLElement | null = null;
+  private gezeigt: string | null = null;
   private plugin: Lesefortschritt;
 
   constructor(blatt: WorkspaceLeaf, plugin: Lesefortschritt) {
@@ -261,7 +269,9 @@ class Ansicht extends ItemView {
     const buecher = await this.plugin.ladeBuecher();
     if (lauf !== this.lauf) return; // inzwischen neuer gezeichnet
     const el = this.contentEl;
-    const oben = el.scrollTop;
+    // Nach einem Wechsel der Ansicht oben beginnen, sonst die Stelle halten.
+    const oben = this.gezeigt === this.plugin.daten.buch ? el.scrollTop : 0;
+    this.gezeigt = this.plugin.daten.buch;
     const offen = !!el.querySelector('details[open]');
     el.empty();
     el.addClass('lf');
@@ -276,7 +286,7 @@ class Ansicht extends ItemView {
       gewaehlt?.datei.path ?? ansicht, (v) => this.merke({ buch: v }));
     if (gewaehlt) knopf(kopf, 'Notiz öffnen', () => void this.app.workspace.getLeaf('tab').openFile(gewaehlt.datei));
     if (gewaehlt) knopf(kopf, 'Bearbeiten', () => new Bearbeiten(this.app, this.plugin, gewaehlt).open());
-    if (!gewaehlt && ansicht === ALLE && buecher.length) for (const [id, name] of ANSICHTEN) knopf(kopf, name, () => this.merke({ buch: id }));
+    if (!gewaehlt && ansicht === ALLE && buecher.length) for (const [id, name] of ANSICHTEN.slice(0, 3)) knopf(kopf, name, () => this.merke({ buch: id }));
     knopf(kopf, 'Neues Buch', () => new NeuesBuch(this.app, this.plugin).open());
 
     this.uhr(el, buecher);
@@ -284,8 +294,8 @@ class Ansicht extends ItemView {
       el.createEl('p', { text: 'Noch kein Buch. Lege eines an oder setze in einer Notiz die Eigenschaft „lesebuch“ auf wahr.' });
       return;
     }
-    if (!gewaehlt && ansicht === LERNEN) {
-      lernAnsicht(el, this.plugin, buecher);
+    if (!gewaehlt && (ansicht === LERNEN || ansicht === JAHR)) {
+      (ansicht === LERNEN ? lernAnsicht : jahresAnsicht)(el, this.plugin, buecher);
       el.scrollTop = oben;
       this.tick();
       return;
@@ -300,14 +310,21 @@ class Ansicht extends ItemView {
     }
     const auswahlBuecher = gewaehlt ? [gewaehlt] : passende;
     const sitzungen = auswahlBuecher.flatMap((b) => b.buch.sitzungen);
-    if (!gewaehlt && ansicht === ALLE) {
-      this.katalog(el, passende);
+    if (!gewaehlt && (ansicht === ALLE || ansicht === NOTIZEN)) {
+      if (ansicht === NOTIZEN) notizAnsicht(el, this.plugin, passende);
+      else {
+        // Im Katalog nur, wenn es Ziele gibt; setzen kann man sie in der Statistik.
+        if (daten.ziele.length) zielKarte(el, this.plugin, buecher);
+        this.katalog(el, passende);
+      }
       el.scrollTop = oben;
       this.tick();
       return;
     }
     this.kacheln(el, gewaehlt, sitzungen, auswahlBuecher);
     if (!gewaehlt) {
+      zielKarte(el, this.plugin, buecher);
+      knopf(el.createDiv({ cls: 'lf-kopf' }), 'Jahresrückblick', () => this.merke({ buch: JAHR }));
       this.jeThema(el, buecher);
       this.jeBuch(el, passende);
     }
@@ -349,12 +366,7 @@ class Ansicht extends ItemView {
     const min = k.minutenJeTag(sitzungen), seiten = k.seitenJeTag(sitzungen);
     const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.prozent);
     const n = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
-    const reihe = el.createDiv({ cls: 'lf-kacheln' });
-    const kachel = (name: string, wert: string) => {
-      const d = reihe.createDiv({ cls: 'lf-kachel' });
-      d.createDiv({ cls: 'lf-leise', text: name });
-      d.createDiv({ cls: 'lf-wert', text: wert });
-    };
+    const kachel = kacheln(el);
     if (g) kachel('Fortschritt', prozent(k.fortschritt(g.werte)));
     else kachel('Bücher fertig', `${buecher.filter((b) => b.stand === 'Fertig').length} von ${buecher.length}`);
     kachel('Lesezeit gesamt', k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)));
@@ -390,13 +402,7 @@ class Ansicht extends ItemView {
       return { ...e, minuten };
     }).filter((x) => x.minuten).sort((x, y) => y.minuten - x.minuten);
     if (!zeiten.length) karte.createDiv({ cls: 'lf-leise', text: 'In diesem Zeitraum ist keine Lesezeit erfasst.' });
-    for (const { name, minuten, tut } of zeiten) {
-      const z = karte.createEl('button', { cls: 'lf-rang' });
-      z.createSpan({ cls: 'lf-rang-name', text: name });
-      z.createSpan({ cls: 'lf-leise', text: k.dauer(minuten) });
-      balken(z, minuten / zeiten[0]!.minuten);
-      z.addEventListener('click', tut);
-    }
+    rang(karte, zeiten);
     return karte;
   }
 
@@ -645,24 +651,13 @@ class Ansicht extends ItemView {
     const daten = tage ? jeTag : k.jeMonat(jeTag);
     const name = (s: string) => (tage ? k.datumKurz(s) : `${Number(s.slice(5))}/${s.slice(0, 4)}`);
     const text = (n: number) => (menge === 'minuten' ? k.dauer(n) : `${n} ${n === 1 ? 'Seite' : 'Seiten'}`);
-    const max = Math.max(0, ...spalten.map((t) => daten.get(t) ?? 0));
     const karte = abschnittKarte(el, 'Wie viel ich lese', (rechts) => {
       if (!nurZeit) auswahl(rechts, 'Menge', [['minuten', 'Zeit'], ['seiten', 'Seiten']], menge, (v) => this.merke({ menge: v as Daten['menge'] }));
       auswahl(rechts, 'Verlauf', [['tage', '30 Tage'], ['monate', '12 Monate']], verlauf, (v) => this.merke({ verlauf: v as Daten['verlauf'] }));
     });
-    const flaeche = karte.createDiv({ cls: 'lf-saeulen' });
-    flaeche.createDiv({ cls: 'lf-max lf-leise', text: max ? text(max) : '' });
-    const achse = karte.createDiv({ cls: 'lf-achse lf-leise' });
-    for (const t of [spalten[0]!, spalten[Math.floor((spalten.length - 1) / 2)]!]) achse.createSpan({ text: name(t) });
-    achse.createSpan({ text: tage ? 'heute' : 'jetzt' });
     const gelesen = spalten.filter((t) => daten.get(t)).length;
-    const anzeige = ablesung(karte, `${tage ? '30 Tage' : '12 Monate'}: ${text(k.summe(daten, spalten))}${tage ? `, gelesen an ${gelesen} Tagen` : ''}`);
-    for (const t of spalten) {
-      const n = daten.get(t) ?? 0;
-      const spalte = flaeche.createDiv({ cls: 'lf-spalte' });
-      spalte.createDiv({ cls: 'lf-saeule' }).style.height = `${max ? (n / max) * 100 : 0}%`;
-      anzeige(spalte, `${name(t)}: ${text(n)}`);
-    }
+    saeulen(karte, spalten.map((t) => ({ name: name(t), wert: daten.get(t) ?? 0 })), [name(spalten[0]!), name(spalten[Math.floor((spalten.length - 1) / 2)]!), tage ? 'heute' : 'jetzt'], text,
+      `${tage ? '30 Tage' : '12 Monate'}: ${text(k.summe(daten, spalten))}${tage ? `, gelesen an ${gelesen} Tagen` : ''}`);
   }
 
   private raster(el: HTMLElement, sitzungen: k.Sitzung[]) {

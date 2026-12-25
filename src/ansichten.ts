@@ -2,9 +2,11 @@
 import { Modal, Notice, Setting } from 'obsidian';
 import * as k from './kern.ts';
 import * as l from './lernen.ts';
+import * as n from './notizen.ts';
+import * as r from './rueckblick.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './main.ts';
-import { abschnittKarte, auswahl, balken, knopf, loeschknopf, meldung, prozent, symbol } from './bausteine.ts';
+import { abschnittKarte, auswahl, balken, kacheln, knopf, loeschknopf, meldung, prozent, rang, saeulen, symbol } from './bausteine.ts';
 
 const datumLang = (d: string) => `${k.datumKurz(d)}${d.slice(0, 4)}`;
 
@@ -75,7 +77,7 @@ function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k
   return zeile;
 }
 
-const tageText = (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`);
+const tageText = (x: number) => (x === 1 ? '1 Tag' : `${x} Tage`);
 
 function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const heute = k.lokal(new Date()).datum;
@@ -251,4 +253,135 @@ class Zuordnen extends Modal {
     }));
   }
   override onClose() { this.contentEl.empty(); }
+}
+
+// ---------- Alle Lesenotizen ----------
+
+const SCHRITT = 30;
+export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
+  const mitName = buecher.map((g) => ({ g, name: g.datei.basename, notizen: g.notizen }));
+  const alle = mitName.flatMap((b) => b.notizen);
+  const karte = abschnittKarte(el, 'Lesenotizen', (rechts) => auswahl(rechts, 'Art', [['', 'Alle Arten'], ['offen', 'Offene Fragen'], ...n.ARTEN.map((a): [string, string] => [a, { Gedanke: 'Gedanken', Zitat: 'Zitate', Frage: 'Fragen', These: 'Thesen' }[a]])],
+    plugin.notizart, (v) => { plugin.notizart = v as n.Auswahl; anzahl = SCHRITT; zeige(); }));
+  const suche = karte.createEl('input', { cls: 'lf-suche', attr: { type: 'search', placeholder: 'Suchen', 'aria-label': 'Notizen durchsuchen' } });
+  suche.value = plugin.suche;
+  const stand = karte.createDiv({ cls: 'lf-leise', attr: { role: 'status' } });
+  const liste = karte.createDiv();
+  let anzahl = SCHRITT;
+  const zeige = () => {
+    liste.empty();
+    const treffer = n.findeNotizen(mitName, plugin.suche, plugin.notizart);
+    stand.setText(!alle.length ? 'Noch keine Lesenotizen. Du schreibst sie in einem Buch mit „Neue Notiz“.' : treffer.length === 1 ? '1 Notiz' : `${treffer.length} Notizen`);
+    for (const { b, e } of treffer.slice(0, anzahl)) {
+      const z = liste.createEl('button', { cls: 'lf-notiz' });
+      z.createDiv({ cls: 'lf-leise', text: [b.name, e.seite ? k.ort(e.seite, b.g.buch.prozent) : '', e.offen ? 'offene Frage' : e.art].filter(Boolean).join(' · ') });
+      z.createDiv({ cls: 'lf-notiz-text lf-notiz-lang', text: e.voll });
+      if (e.kapitel) z.createDiv({ cls: 'lf-leise', text: e.kapitel });
+      z.addEventListener('click', () => void plugin.app.workspace.getLeaf('tab').openFile(b.g.notiz!, { eState: { line: e.zeile } }).catch(meldung));
+    }
+    if (treffer.length > anzahl) knopf(liste, 'Mehr anzeigen', () => { anzahl += SCHRITT; zeige(); });
+  };
+  suche.addEventListener('input', () => { plugin.suche = suche.value; anzahl = SCHRITT; zeige(); });
+  zeige();
+}
+
+// ---------- Leseziele ----------
+
+export function zielKarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
+  const heute = k.lokal(new Date()).datum;
+  const { ziele } = plugin.daten;
+  const karte = abschnittKarte(el, 'Leseziele', (rechts) => knopf(rechts, 'Neues Ziel', () => new ZielSetzen(plugin, null).open()));
+  if (!ziele.length) karte.createDiv({ cls: 'lf-leise', text: 'Zum Beispiel 30 Minuten am Tag oder 5 Stunden Theologie in der Woche.' });
+  for (const ziel of ziele) {
+    const s = r.zielstand(ziel, buecher, heute);
+    const tag = ziel.je === 'tag';
+    const box = karte.createDiv({ cls: 'lf-ziel' });
+    const kopf = box.createDiv({ cls: 'lf-teil' });
+    const name = `${ziel.thema || 'Alle Bücher'}: ${k.dauer(ziel.minuten)} ${tag ? 'am Tag' : 'in der Woche'}`;
+    kopf.createSpan({ text: name });
+    symbol(kopf, 'pencil', `Ziel ${name} ändern`, () => new ZielSetzen(plugin, ziel).open());
+    balken(box, Math.min(1, s.ist / ziel.minuten));
+    const wann = tag ? 'Heute' : 'Diese Woche';
+    box.createDiv({ text: s.fehlt ? `${wann} ${k.dauer(s.ist)}, es fehlen noch ${k.dauer(s.fehlt)}` : `${wann} ${k.dauer(s.ist)}, geschafft` });
+    const mehr = [!tag && s.fehlt && s.tage > 1 ? `${k.dauer(Math.ceil(s.fehlt / s.tage))} am Tag bis Sonntag` : '', s.folge > 1 ? `${s.folge} ${tag ? 'Tage' : 'Wochen'} in Folge geschafft` : ''].filter(Boolean).join(' · ');
+    if (mehr) box.createDiv({ cls: 'lf-leise', text: mehr });
+  }
+}
+
+class ZielSetzen extends Modal {
+  private plugin: Lesefortschritt;
+  private alt: r.Ziel | null;
+  constructor(plugin: Lesefortschritt, alt: r.Ziel | null) { super(plugin.app); this.plugin = plugin; this.alt = alt; }
+
+  override onOpen() {
+    const { plugin, alt, contentEl: el } = this;
+    this.titleEl.setText(alt ? 'Leseziel ändern' : 'Neues Leseziel');
+    const themen = [...new Set([...plugin.themen, ...(alt?.thema ? [alt.thema] : [])])];
+    let thema = alt?.thema ?? '', je: r.Ziel['je'] = alt?.je ?? 'tag';
+    let stunden = alt ? String(Math.floor(alt.minuten / 60)) : '0', minuten = alt ? String(alt.minuten % 60) : '30';
+    new Setting(el).setName('Thema').addDropdown((d) => d.addOptions({ '': 'Alle Bücher', ...Object.fromEntries(themen.map((x) => [x, x])) }).setValue(thema).onChange((v) => { thema = v; }));
+    new Setting(el).setName('Zeitraum').addDropdown((d) => d.addOptions({ tag: 'Am Tag', woche: 'In der Woche' }).setValue(je).onChange((v) => { je = v as r.Ziel['je']; }));
+    const zahl = (name: string, wert: string, setze: (v: string) => void) => new Setting(el).setName(name).addText((t) => {
+      t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric';
+      t.setValue(wert).onChange(setze);
+    });
+    zahl('Stunden', stunden, (v) => { stunden = v; });
+    zahl('Minuten', minuten, (v) => { minuten = v; });
+    const fertig = async (neu: r.Ziel | null) => {
+      // Der Stand kann inzwischen von einem anderen Gerät kommen, darum nach Inhalt suchen.
+      const gleich = (x: r.Ziel, y: r.Ziel) => x.thema === y.thema && x.je === y.je;
+      const { ziele } = plugin.daten;
+      const i = alt ? ziele.findIndex((x) => gleich(x, alt)) : -1;
+      const rest = ziele.filter((x, y) => y !== i && !(neu && gleich(x, neu)));
+      if (neu) rest.splice(i < 0 ? rest.length : i, 0, neu);
+      plugin.daten.ziele = rest;
+      await plugin.sichere();
+      this.close();
+      plugin.zeichne();
+    };
+    const unten = new Setting(el);
+    if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void fertig(null).catch(meldung));
+    unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => {
+      const summe = Number(stunden || 0) * 60 + Number(minuten || 0);
+      if (!Number.isInteger(summe) || Number(stunden) < 0 || Number(minuten) < 0 || summe < 1 || summe > (je === 'tag' ? 1440 : 10080)) return void new Notice('Die Zeit passt nicht.');
+      void fertig({ thema, je, minuten: summe }).catch(meldung);
+    }));
+  }
+  override onClose() { this.contentEl.empty(); }
+}
+
+// ---------- Jahresrückblick ----------
+
+const MONATE = ['Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+export function jahresAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
+  const jahre = r.jahre(buecher, k.lokal(new Date()).datum);
+  const j = jahre.includes(plugin.jahr) ? plugin.jahr : jahre[0]!;
+  auswahl(el.createDiv({ cls: 'lf-kopf' }), 'Jahr', jahre.map((x): [string, string] => [x, `Mein Lesejahr ${x}`]), j, (v) => { plugin.jahr = v; plugin.zeichne(); });
+  const x = r.jahr(buecher, j);
+  const kachel = kacheln(el);
+  kachel('Bücher fertig', String(x.fertig.length));
+  kachel('Lesezeit', k.dauer(x.minuten));
+  kachel('Gelesene Seiten', x.seiten.toLocaleString('de-AT'));
+  kachel('Lesetage', String(x.tage));
+  kachel('Längste Serie', tageText(x.serie));
+  kachel('Lesenotizen', String(x.notizen));
+  if (!x.minuten && !x.fertig.length) { el.createDiv({ cls: 'lf-leise', text: 'In diesem Jahr ist noch nichts erfasst.' }); return; }
+
+  const bester = x.monate.indexOf(Math.max(...x.monate));
+  saeulen(abschnittKarte(el, 'Lesezeit je Monat'), x.monate.map((wert, i) => ({ name: MONATE[i]!, wert })), ['Jänner', 'Juni', 'Dezember'], k.dauer,
+    x.minuten ? `Am meisten: ${MONATE[bester]}, ${k.dauer(x.monate[bester]!)}` : 'Keine Lesezeit erfasst');
+  const zu = (g: Geladen) => () => plugin.merke({ buch: g.datei.path });
+  if (x.fertig.length) {
+    const karte = abschnittKarte(el, `Fertig gelesen (${x.fertig.length})`);
+    for (const g of x.fertig) {
+      const z = karte.createEl('button', { cls: 'lf-notiz' });
+      z.createDiv({ text: g.datei.basename });
+      z.createDiv({ cls: 'lf-leise', text: [k.datumKurz(g.fertig), g.autor, '★'.repeat(g.bewertung)].filter(Boolean).join(' · ') });
+      if (g.fazit) z.createDiv({ cls: 'lf-fazit', text: g.fazit });
+      z.addEventListener('click', zu(g));
+    }
+  }
+  if (x.buecher.length) rang(abschnittKarte(el, 'Meistgelesene Bücher'), x.buecher.slice(0, 5).map((y) => ({ name: y.b.datei.basename, minuten: y.minuten, tut: zu(y.b) })));
+  if (x.themen.length) rang(abschnittKarte(el, 'Themen'), x.themen);
+  if (x.kapitel.length) rang(abschnittKarte(el, 'Intensivste Kapitel'), x.kapitel.map((y) => ({ name: `${y.titel} (${y.b.datei.basename})`, minuten: y.minuten, tut: zu(y.b) })));
 }
