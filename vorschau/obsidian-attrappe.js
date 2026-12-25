@@ -26,7 +26,7 @@ export class Modal {
   close() { this.onClose(); this.m.remove(); }
 }
 export class Setting {
-  constructor(el) { this.el = el.createDiv({ cls: 'setting' }); }
+  constructor(el) { this.el = this.controlEl = el.createDiv({ cls: 'setting' }); }
   setName(n) { this.n = n; this.el.createSpan({ text: n }); return this; }
   setDesc() { return this; }
   addText(f) { const i = this.el.createEl('input', { attr: { 'aria-label': this.n } }); const t = { inputEl: i, setPlaceholder(p) { i.placeholder = p; return t; }, setValue(v) { i.value = v; return t; }, onChange(g) { i.addEventListener('input', () => g(i.value)); return t; } }; f(t); return this; }

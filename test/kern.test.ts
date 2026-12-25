@@ -50,9 +50,10 @@ test('Status ändern trifft genau eine Zeile, auch bei gleichen Titeln', () => {
 test('Sitzung landet im Protokoll und wird wieder gelesen', () => {
   const s: k.Sitzung = { datum: '2026-12-24', zeit: '20:15', minuten: 35, seiten: { von: 400, bis: 405 }, abschnitt: '§ 7 Christologie › Einleitung' };
   const neu = k.trageEin(NOTIZ, s);
-  assert.deepEqual(k.parseBuch(neu).sitzungen.at(-1), s);
+  const ohneZeile = (t: string) => k.parseBuch(t).sitzungen.map(({ zeile: _, ...x }) => x);
+  assert.deepEqual(ohneZeile(neu).at(-1), s);
   assert.ok(neu.includes('\n\n## Notizen\n- [ ] Exkurs'));
-  assert.deepEqual(k.parseBuch(k.trageEin('- [ ] A', { ...s, seiten: null, abschnitt: 'A' })).sitzungen, [{ ...s, seiten: null, abschnitt: 'A' }]);
+  assert.deepEqual(ohneZeile(k.trageEin('- [ ] A', { ...s, seiten: null, abschnitt: 'A' })), [{ ...s, seiten: null, abschnitt: 'A' }]);
 });
 
 test('Lesezeit wird an Mitternacht geteilt', () => {
@@ -219,4 +220,68 @@ test('Themen lesen, vereinheitlichen und zuordnen', () => {
   assert.deepEqual([...r].map(([t, x]) => [t, x.reduce((n, y) => n + y.minuten, 0)]), [['A', 15], ['B', 10], [k.OHNE_THEMA, 3]]);
   assert.match(k.neueNotiz('', { themen: ['A', 'B: C'] }), /themen: \["A","B: C"\]/);
   assert.doesNotMatch(k.neueNotiz('', { themen: [] }), /themen/);
+});
+
+const korrektur = `---
+seiten: 40
+---
+- [ ] A (ab S. 1)
+- [ ] B (ab S. 21)
+- [x] C (S. 41–50)
+
+## Leseprotokoll
+`;
+const am = (tag: number, von: number, bis: number, abschnitt: string, minuten = 20): k.Sitzung => ({ datum: `2026-12-${String(tag).padStart(2, '0')}`, zeit: '20:00', minuten, seiten: { von, bis }, abschnitt });
+const stati = (t: string) => k.parseBuch(t).abschnitte.map((a) => a.status).join('');
+
+test('Lesezeit ändern und löschen zieht den Status nach', () => {
+  let t = k.bucheSitzung(k.bucheSitzung(korrektur, am(1, 1, 20, 'A'), null), am(2, 21, 25, 'B'), null);
+  assert.equal(stati(t), 'x/x');
+  const [a, b] = k.parseBuch(t).sitzungen;
+  t = k.aendereSitzung(t, a!, { ...am(1, 1, 12, 'A', 15) });
+  assert.equal(stati(t), '/' + '/x');
+  assert.match(t, /2026-12-01 20:00 \| 15 min \| S\. 1–12 \| A/);
+  t = k.aendereSitzung(t, b!, null);
+  assert.equal(stati(t), '/ x');
+  assert.equal(k.parseBuch(t).sitzungen.length, 1);
+  assert.throws(() => k.aendereSitzung(t, b!, null), /inzwischen geändert/);
+  // In ein anderes Kapitel verschieben
+  t = k.aendereSitzung(t, k.parseBuch(t).sitzungen[0]!, am(1, 21, 40, 'B'));
+  assert.equal(stati(t), ' xx');
+  // Von Hand auf „gelesen“ gesetzt bleibt gelesen, obwohl nur ein Teil protokolliert ist
+  t = k.setzeStatus(k.trageEin(korrektur, am(3, 1, 5, 'A')), 'A', 'x');
+  assert.equal(stati(k.aendereSitzung(t, k.parseBuch(t).sitzungen[0]!, null)), 'x x');
+});
+
+test('gleiche Einträge: es ändert sich genau der angetippte', () => {
+  const t = k.trageEin(k.trageEin(k.trageEin(korrektur, am(1, 1, 2, 'A')), am(2, 3, 4, 'A')), am(1, 1, 2, 'A'));
+  const neu = k.parseBuch(k.aendereSitzung(t, k.parseBuch(t).sitzungen[2]!, am(5, 9, 9, 'A'))).sitzungen;
+  assert.deepEqual(neu.map((x) => x.datum), ['2026-12-01', '2026-12-02', '2026-12-05']);
+});
+
+test('E-Book in Prozent: anlegen, buchen, umbenennen, nicht als Seiten zählen', () => {
+  let t = k.neueNotiz('# Teil\nEins 1\nZwei 40 %\nAnhang', { format: 'E-Book', seiten: 300 });
+  assert.match(t, /format: "E-Book"\n---[\s\S]*Eins \(ab 1 %\)\n- \[ \] Zwei \(ab 40 %\)\n- \[ \] Anhang\n/);
+  assert.doesNotMatch(t, /seiten/);
+  t = k.bucheSitzung(t, { ...am(1, 30, 45, 'Teil › Eins'), seiten: { von: 30, bis: 45, prozent: true } }, null);
+  assert.match(t, /\| 30–45 % \| Teil › Eins/);
+  const b = k.parseBuch(t);
+  assert.deepEqual(b.abschnitte.map((a) => a.seiten), [{ von: 1, bis: 39, prozent: true }, { von: 40, bis: 100, prozent: true }, null]);
+  assert.equal(k.weiterlesen(b)!.seite, 46);
+  assert.equal(k.seitenJeTag(b.sitzungen).size, 0);
+  const u = k.bearbeiteKapitel(t, [{ id: 'Teil › Zwei', titel: 'Zwei neu', von: 41, weg: false }], new Map());
+  assert.match(u.text, /Zwei neu \(ab 41 %\)/);
+  assert.match(k.neueNotiz('', { format: 'Hörbuch' }), /Ganzes Buch \(ab 1 %\)/);
+  // In gedruckten Büchern bleibt ein Prozentzeichen Teil des Titels
+  assert.equal(k.parseBuch('- [ ] Zinsen (5 %) (ab S. 3)').abschnitte[0]!.titel, 'Zinsen (5 %)');
+});
+
+test('Lesestatus', () => {
+  const s = [am(4, 1, 2, 'A')];
+  assert.deepEqual(k.lesestand('', '', [], 0), { stand: 'Will ich lesen', vonHand: false, fertig: '' });
+  assert.equal(k.lesestand('Will ich lesen', '', s, 0.1).stand, 'Lese ich');
+  assert.deepEqual(k.lesestand('', '', s, 1), { stand: 'Fertig', vonHand: false, fertig: '2026-12-04' });
+  assert.deepEqual(k.lesestand('Fertig', '2026-12-09', s, 0.4), { stand: 'Fertig', vonHand: true, fertig: '2026-12-09' });
+  assert.equal(k.lesestand('Pausiert', '2026-12-09', s, 0.4).fertig, '');
+  assert.equal(k.lesestand('Unsinn', '', s, 0.4).stand, 'Lese ich');
 });

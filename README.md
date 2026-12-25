@@ -63,6 +63,10 @@ Beim Anlegen und Ergänzen gibt es „Inhaltsverzeichnis scannen“. Das Ergebni
 - Status „automatisch“: Sind alle Seiten eines Kapitels protokolliert, gilt es als gelesen, sonst als angefangen.
 - Lesezeit: läuft weiter, wenn die App geschlossen ist. Pausen werden abgezogen. Nach drei Stunden fragt das Plugin nach, ob noch gelesen wird.
 - Themen: frei wählbar. Ein Buch mit mehreren Themen zählt in der Statistik bei jedem ganz. Groß- und Kleinschreibung ist egal.
+- Lesestatus: ergibt sich aus dem Protokoll oder wird von Hand gesetzt (`lesestatus`, `fertig`, `bewertung`, `fazit` in den Eigenschaften).
+- E-Books und Hörbücher (`format: E-Book` oder `Hörbuch`): Stellen in Prozent, „(ab 40 %)“ statt „(ab S. 40)“. Sie zählen in der Lesezeit, nicht bei den Seiten.
+- Lernen (oben im Menü): „Heute wiederholen“ zeigt Kapitel mit `[>]` nach 1, 3, 7, 14, 30 und 60 Tagen. Prüfungen rechnen aus Datum und Kapiteln die Seiten pro Tag aus. Lehrstücke stellen Kapitel mehrerer Bücher nebeneinander.
+- Prüfungen und Lehrstücke stehen als Schlagwort am Ende der Kapitelzeile, z. B. `- [ ] Taufe (ab S. 571) #lehrstück/Taufe #prüfung/Dogmatik_I`. Das Datum der Prüfung liegt in den Plugin-Daten.
 - Weiterlesen: die Seite nach der zuletzt protokollierten Sitzung.
 - Karte je Seite: Die Minuten verteilen sich gleichmäßig auf die eingetragenen Seiten, ohne Seitenangabe auf das ganze Kapitel. Die dunkelste Stufe richtet sich nach dem 95. Perzentil.
 

@@ -107,3 +107,18 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-themen { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .lf-themen button { height: auto; min-height: 36px; padding: 6px 12px; }
 .lf-themen button[aria-pressed="true"] { background: var(--interactive-accent); color: var(--text-on-accent); }
+.lf-sterne { font-size: 20px; letter-spacing: 2px; }
+.lf-fazit { margin: 4px 0; line-height: 1.5; overflow-wrap: anywhere; }
+.lf-sternwahl { display: flex; gap: 6px; margin-bottom: 12px; }
+.lf-sternwahl button { flex: 1; min-height: 44px; font-size: 24px; }
+.lf-tabelle button.lf-symbol { width: 32px; height: 32px; }
+.lf-dialog select { max-width: 60vw; }
+.lf button.lf-kapitel { height: auto; padding: 0 0 0 4px; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; display: block; }
+.lf-pruefung .lf-teil { align-items: center; }
+.lf-pruefung .lf-balken { margin: 8px 0; }
+.lf-karte-kopf .lf-symbol { margin-left: auto; }
+.lf-wahlliste { max-height: 38vh; overflow-y: auto; border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 0 12px 8px; margin: 8px 0; }
+.lf-wahlliste .lf-teil { align-items: center; margin-top: 8px; }
+.lf-wahl { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; }
+.lf-wahl input { flex: none; margin-top: 2px; }
+.lf-wahl span { overflow-wrap: anywhere; }

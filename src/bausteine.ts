@@ -1,0 +1,87 @@
+// Kleine Helfer für die Oberfläche.
+import { Notice, Setting, setIcon } from 'obsidian';
+import { liesThemen } from './kern.ts';
+
+export const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+export const linkziel = (v: unknown) => text(v).replace(/^!?\[\[|(\|.*)?\]\]$/g, '');
+export const meldung = (e: unknown) => new Notice(e instanceof Error ? e.message : String(e), 8000);
+export const prozent = (n: number) => `${Math.round(n * 100)} %`;
+export const komma = (n: number) => n.toLocaleString('de-AT', { maximumFractionDigits: 1 });
+
+export function abschnittKarte(el: HTMLElement, titel: string, rechts?: (el: HTMLElement) => void) {
+  const karte = el.createDiv({ cls: 'lf-karte' });
+  const kopf = karte.createDiv({ cls: 'lf-karte-kopf' });
+  kopf.createEl('h3', { text: titel });
+  rechts?.(kopf);
+  return karte;
+}
+export function auswahl(el: HTMLElement, name: string, werte: [string, string][], wert: string, neu: (v: string) => void) {
+  const s = el.createEl('select', { cls: 'dropdown', attr: { 'aria-label': name } });
+  for (const [v, text] of werte) s.createEl('option', { text, value: v });
+  s.value = wert;
+  s.addEventListener('change', () => neu(s.value));
+}
+export function knopf(el: HTMLElement, text: string, tut: () => void, wichtig = false) {
+  const b = el.createEl('button', { text, cls: wichtig ? 'mod-cta' : '' });
+  b.addEventListener('click', tut);
+  return b;
+}
+export function symbol(el: HTMLElement, bild: string, name: string, tut: () => void) {
+  const b = el.createEl('button', { cls: 'lf-symbol', attr: { 'aria-label': name } });
+  setIcon(b, bild);
+  b.addEventListener('click', tut);
+}
+export function balken(el: HTMLElement, wert: number) {
+  el.createDiv({ cls: 'lf-balken' }).createDiv().style.width = `${wert * 100}%`;
+}
+/** Zeile unter dem Diagramm statt Tooltip: funktioniert auch beim Antippen am iPhone. */
+export function ablesung(karte: HTMLElement, standard: string) {
+  const zeile = karte.createDiv({ cls: 'lf-ablesung', text: standard });
+  return (el: HTMLElement, text: string) => {
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', text);
+    // Obsidian zeigt aria-label sonst zusätzlich als eigenen Tooltip.
+    el.setAttribute('data-tooltip-delay', '100000');
+    el.tabIndex = 0;
+    for (const e of ['pointerenter', 'focus', 'click']) el.addEventListener(e, () => zeile.setText(text));
+  };
+}
+
+const gleich = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** Mehrere Begriffe antippen oder mit Komma getrennt eintippen. */
+export function begriffe(el: HTMLElement, name: string, hinweis: string, vorschlaege: string[], start: string[], setze: (v: string[]) => void) {
+  let feld!: HTMLInputElement;
+  new Setting(el).setName(name).addText((t) => {
+    feld = t.inputEl;
+    t.setPlaceholder(hinweis).setValue(start.join(', ')).onChange(() => neu());
+  });
+  const reihe = el.createDiv({ cls: 'lf-themen' });
+  const chips = liesThemen(vorschlaege).map((v) => {
+    const b = knopf(reihe, v, () => {
+      const jetzt = liesThemen(feld.value);
+      feld.value = (jetzt.some((x) => gleich(x, v)) ? jetzt.filter((x) => !gleich(x, v)) : [...jetzt, v]).join(', ');
+      neu();
+    });
+    return { v, b };
+  });
+  const neu = () => {
+    const jetzt = liesThemen(feld.value);
+    setze(jetzt);
+    for (const { v, b } of chips) b.setAttribute('aria-pressed', String(jetzt.some((x) => gleich(x, v))));
+  };
+  neu();
+}
+
+/** Löschen braucht zwei Tipps, dafür keinen eigenen Dialog. */
+export function loeschknopf(el: HTMLElement, text: string, tut: () => void) {
+  let sicher = false;
+  const b = knopf(el, text, () => {
+    if (sicher) return tut();
+    sicher = true;
+    b.setText('Wirklich löschen?');
+    window.setTimeout(() => { sicher = false; b.setText(text); }, 4000);
+  });
+  b.classList.add('mod-warning');
+  return b;
+}
