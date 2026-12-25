@@ -18,7 +18,7 @@ ${gliederung}
 - Titel vollständig und wie gedruckt, samt Nummer. Nichts kürzen oder übersetzen. Umbrochene Titel in eine Zeile.
 - Ordne die Seitenzahlen sorgfältig zu: Bei gewölbten Seiten sind sie gegen die Titel verschoben, und bei umbrochenen Titeln steht die Zahl meist neben der letzten Zeile. Zähl zur Kontrolle Einträge und Zahlen. Die Zahlen steigen oder bleiben gleich.
 - Ist eine Seitenzahl schlecht lesbar, häng ein Fragezeichen an: „Die Taufe 190?“. Ist sie gar nicht zu sehen, lass sie weg. Erfinde nichts.
-- Lass Einträge mit römischen Seitenzahlen weg.
+- Römische Seitenzahlen schreib römisch mit „S.“ davor: „Vorwort S. IX“.
 - Lass am Schluss Literaturverzeichnis, Register, Bildnachweis und Ähnliches weg. Schreib dafür als letzte Zeile „Ende 243“ mit der Seite vor dem ersten davon. Gibt es sie nicht, entfällt diese Zeile.
 - Ist auf den Fotos kein Inhaltsverzeichnis, antworte nur: ${NICHTS}
 

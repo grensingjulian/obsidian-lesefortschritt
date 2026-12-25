@@ -96,7 +96,7 @@ test('Seitenkarte zählt je Seite, auch über Abschnittsgrenzen', () => {
 - 2026-12-05 10:00 | 7 min | – | § 1 › C`);
   const s = k.seitenkarte(b)!;
   assert.deepEqual(s.minuten, [0, 0, 10, 10, 22, 12, 2, 12]);
-  assert.deepEqual([s.von, s.bis, s.max, s.geschaetzt, s.ohne], [1, 8, 22, 1, 17]);
+  assert.deepEqual([s.bloecke[0]!.von, s.bloecke[0]!.bis, s.max, s.geschaetzt, s.ohne], [1, 8, 22, 1, 17]);
   assert.equal(s.minuten.reduce((x, y) => x + y) + s.ohne, 85);
   assert.deepEqual(k.laeufe([0, 0, 5]), [{ ab: 0, laenge: 2, wert: 0 }, { ab: 2, laenge: 1, wert: 5 }]);
   assert.equal(k.abschnittZuSeite(b, 5)!.titel, 'B');
@@ -263,10 +263,10 @@ test('E-Book in Prozent: anlegen, buchen, umbenennen, nicht als Seiten zählen',
   let t = k.neueNotiz('# Teil\nEins 1\nZwei 40 %\nAnhang', { format: 'E-Book', seiten: 300 });
   assert.match(t, /format: "E-Book"\n---[\s\S]*Eins \(ab 1 %\)\n- \[ \] Zwei \(ab 40 %\)\n- \[ \] Anhang\n/);
   assert.doesNotMatch(t, /seiten/);
-  t = k.bucheSitzung(t, { ...am(1, 30, 45, 'Teil › Eins'), seiten: { von: 30, bis: 45, prozent: true } }, null);
+  t = k.bucheSitzung(t, { ...am(1, 30, 45, 'Teil › Eins'), seiten: { von: 30, bis: 45, einheit: '%' } }, null);
   assert.match(t, /\| 30–45 % \| Teil › Eins/);
   const b = k.parseBuch(t);
-  assert.deepEqual(b.abschnitte.map((a) => a.seiten), [{ von: 1, bis: 39, prozent: true }, { von: 40, bis: 100, prozent: true }, null]);
+  assert.deepEqual(b.abschnitte.map((a) => a.seiten), [{ von: 1, bis: 39, einheit: '%' }, { von: 40, bis: 100, einheit: '%' }, null]);
   assert.equal(k.weiterlesen(b)!.seite, 46);
   assert.equal(k.seitenJeTag(b.sitzungen).size, 0);
   const u = k.bearbeiteKapitel(t, [{ id: 'Teil › Zwei', titel: 'Zwei neu', von: 41, weg: false }], new Map());
@@ -284,4 +284,43 @@ test('Lesestatus', () => {
   assert.deepEqual(k.lesestand('Fertig', '2026-12-09', s, 0.4), { stand: 'Fertig', vonHand: true, fertig: '2026-12-09' });
   assert.equal(k.lesestand('Pausiert', '2026-12-09', s, 0.4).fertig, '');
   assert.equal(k.lesestand('Unsinn', '', s, 0.4).stand, 'Lese ich');
+});
+
+test('Römische Seiten: lesen, zählen, Karte ohne Lücke', () => {
+  assert.deepEqual(['IX', 'xviii', '12', 'mild', 'IIII', 'Civil', '', '0'].map(k.liesZahl), [-991, -982, 12, NaN, NaN, NaN, NaN, NaN]);
+  assert.equal(k.zahlText(-991), 'IX');
+  const t = k.neueNotiz('Vorwort IX\nEinleitung XIII–XVIII\n# Teil II\nAnfang 1\nJohannes Paul II\nSchluss 21', { seiten: 40 });
+  assert.match(t, /- \[ \] Vorwort \(ab S\. IX\)\n- \[ \] Einleitung \(S\. XIII–XVIII\)[\s\S]*- \[ \] Johannes Paul II\n/);
+  let b = k.parseBuch(t);
+  assert.deepEqual(b.abschnitte.map((a) => k.seitenText(a.seiten)), ['S. IX–XII', 'S. XIII–XVIII', 'S. 1–20', '–', 'S. 21–40']);
+  assert.ok(b.roemisch && !b.endeOffen);
+  const s: k.Sitzung = { datum: '2026-12-24', zeit: '20:00', minuten: 40, seiten: k.bereich(-990, -983, ''), abschnitt: 'Vorwort' };
+  const u = k.bucheSitzung(t, s, null);
+  assert.match(u, /\| 40 min \| S\. X–XVII \| Vorwort/);
+  b = k.parseBuch(u);
+  assert.deepEqual([...k.verteile(b, b.sitzungen[0]!)].map(([id, x]) => [id, x.seiten]), [['Vorwort', 3], ['Einleitung', 5]]);
+  assert.equal(k.weiterlesen(b)!.seite, -982);
+  assert.equal(k.weiterlesen(k.parseBuch(k.trageEin(u, { ...s, datum: '2026-12-25', seiten: k.bereich(-982, -982, '') })))!.seite, 1);
+  const karte = k.seitenkarte(b)!;
+  assert.equal(karte.minuten.length, 50);
+  assert.deepEqual([k.kartenplatz(karte, -982), k.kartenplatz(karte, 1), k.kartenplatz(karte, 41), k.kartenseite(karte, 9), k.kartenseite(karte, 10)], [9, 10, -1, -982, 1]);
+  assert.equal(k.bereich(-990, 5, ''), null);
+  // Offenes Ende des Vorspanns: Hinweis, und es wächst mit dem Gelesenen
+  assert.match(k.liesInhalt('Vorwort IX\nAnfang 1').hinweise[0]!, /Das Ende von „Vorwort“ fehlt/);
+  assert.equal(k.parseBuch('- [ ] Vorwort (S. IX)').abschnitte[0]!.seiten!.bis, -991);
+  assert.deepEqual(k.liesInhalt('Teil I\nAnfang 5\nPius XII\nAnhang S. IV').zeilen.map((z) => z.von), [null, 5, null, -996]);
+});
+
+test('Randnummern', () => {
+  const t = k.neueNotiz('Das Mysterium der Kirche 1–8\nDas Volk Gottes 9\nMaria Nr. 52', { seiten: 69, format: 'Randnummern' });
+  assert.match(t, /nummern: 69\nformat: "Randnummern"\n---[\s\S]*Kirche \(Nr\. 1–8\)\n- \[ \] Das Volk Gottes \(ab Nr\. 9\)/);
+  const b = k.parseBuch(k.bucheSitzung(t, { datum: '2026-12-24', zeit: '20:00', minuten: 40, seiten: k.bereich(1, 10, 'Nr.'), abschnitt: 'Das Mysterium der Kirche' }, null));
+  assert.deepEqual(b.abschnitte.map((a) => [k.seitenText(a.seiten), a.status]), [['Nr. 1–8', 'x'], ['Nr. 9–51', '/'], ['Nr. 52–69', ' ']]);
+  assert.equal(b.abschnitte[2]!.titel, 'Maria');
+  assert.equal(k.seitenText(b.sitzungen[0]!.seiten), 'Nr. 1–10');
+  assert.equal(k.seitenJeTag(b.sitzungen).size, 0);
+  // Ohne Angabe des Formats erkannt, aber nicht in gemischten Büchern
+  assert.equal(k.parseBuch('- [ ] Lumen Gentium (Nr. 1-17)').einheit, 'Nr.');
+  assert.equal(k.parseBuch('- [ ] Lied (Nr. 5)\n- [ ] A (S. 3)').einheit, '');
+  assert.equal(k.liesInhalt('Die Jahre 1933-1945').zeilen[0]!.von, null);
 });

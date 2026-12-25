@@ -4,17 +4,17 @@ import * as isbn from './isbn.ts';
 import * as scan from './scan.ts';
 import * as n from './notizen.ts';
 import { abschnittKarte, ablesung, auswahl, balken, begriffe, kacheln, knopf, komma, linkziel, loeschknopf, meldung, prozent, rang, saeulen, symbol, text } from './bausteine.ts';
-import { jahresAnsicht, lernAnsicht, notizAnsicht, standKarte, zielKarte } from './ansichten.ts';
+import { jahresAnsicht, planAnsicht, notizAnsicht, standKarte, zielKarte } from './ansichten.ts';
 import type { Ziel } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
 
 const ANSICHT = 'lesefortschritt';
 const ALLE = '';
 const STATISTIK = '#statistik'; // kein gültiger Pfad einer Notiz
-const LERNEN = '#lernen';
+const PLANEN = '#lernen';
 const NOTIZEN = '#notizen';
 const JAHR = '#jahr';
-const ANSICHTEN: [string, string][] = [[STATISTIK, 'Statistik'], [LERNEN, 'Lernen'], [NOTIZEN, 'Notizen'], [JAHR, 'Jahresrückblick']];
+const ANSICHTEN: [string, string][] = [[STATISTIK, 'Statistik'], [PLANEN, 'Planen'], [NOTIZEN, 'Notizen'], [JAHR, 'Jahresrückblick']];
 export interface Uhr extends k.Lauf { pfad: string; abschnitt: string; seite: number | null }
 export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe; thema: string; stand: '' | k.Stand; pruefungen: { marke: string; datum: string }[]; lehrstueck: string; ziele: Ziel[] }
 export interface Geladen { datei: TFile; buch: k.Buch; werte: k.Wert[]; autor: string; isbn: string; themen: string[]; bild: string | null; format: k.Format; stand: k.Stand; standVonHand: boolean; fertig: string; bewertung: number; fazit: string; notiz: TFile | null; notizen: n.Eintrag[] }
@@ -26,8 +26,7 @@ const SCHLUESSEL = 'lesefortschritt-claude-schluessel';
 export default class Lesefortschritt extends Plugin {
   daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null, tiefe: 'alles', thema: '', stand: '', pruefungen: [], lehrstueck: '', ziele: [] };
   /** Suche in „Notizen“ und Jahr des Rückblicks gelten nur bis zum Neustart. */
-  suche = '';
-  notizart: n.Auswahl = '';
+  filter: n.Filter = { suche: '', art: '', stichwort: '', bibel: '' };
   jahr = '';
   private fragt = false;
   private frageAb = 0;
@@ -35,6 +34,8 @@ export default class Lesefortschritt extends Plugin {
   private eigene = new Set<string>();
   /** Alle vergebenen Themen, alphabetisch */
   themen: string[] = [];
+  /** Stichworte aller Lesenotizen, häufigste zuerst */
+  stichworte: string[] = [];
 
   async onload() {
     this.daten = { ...this.daten, ...(await this.loadData()) };
@@ -115,7 +116,7 @@ export default class Lesefortschritt extends Plugin {
       const bewertung = Math.round(Number(f['bewertung']) || 0);
       return {
         stand, standVonHand: vonHand, fertig, bewertung: bewertung >= 1 && bewertung <= 5 ? bewertung : 0, fazit: text(f['fazit']),
-        format: buch.prozent ? (text(f['format']) as k.Format) : 'Buch' as const,
+        format: (buch.einheit ? text(f['format']) || 'Randnummern' : 'Buch') as k.Format,
         notiz, notizen: notiz ? n.parseNotizen(await this.app.vault.cachedRead(notiz)) : [],
         datei, buch, werte, autor: text(f['autor']), isbn: text(f['isbn']), themen: k.liesThemen(f['themen']),
         bild: bild ? this.app.vault.getResourcePath(bild) : null,
@@ -123,6 +124,7 @@ export default class Lesefortschritt extends Plugin {
     }));
     k.gleicheSchreibweise(buecher.map((b) => b.themen)).forEach((themen, i) => { buecher[i]!.themen = themen; });
     this.themen = [...new Set(buecher.flatMap((b) => b.themen))].sort((a, b) => a.localeCompare(b, 'de'));
+    this.stichworte = n.alleStichworte(buecher.flatMap((b) => b.notizen)).map((x) => x.name.replace(/_/g, ' '));
     this.eigene = new Set(buecher.flatMap((b) => (b.notiz ? [b.datei.path, b.notiz.path] : [b.datei.path])));
     return buecher;
   }
@@ -294,8 +296,8 @@ class Ansicht extends ItemView {
       el.createEl('p', { text: 'Noch kein Buch. Lege eines an oder setze in einer Notiz die Eigenschaft „lesebuch“ auf wahr.' });
       return;
     }
-    if (!gewaehlt && (ansicht === LERNEN || ansicht === JAHR)) {
-      (ansicht === LERNEN ? lernAnsicht : jahresAnsicht)(el, this.plugin, buecher);
+    if (!gewaehlt && (ansicht === PLANEN || ansicht === JAHR)) {
+      (ansicht === PLANEN ? planAnsicht : jahresAnsicht)(el, this.plugin, buecher);
       el.scrollTop = oben;
       this.tick();
       return;
@@ -332,7 +334,7 @@ class Ansicht extends ItemView {
       this.weiter(el, gewaehlt);
       this.buch(el, gewaehlt);
     }
-    this.verlauf(el, sitzungen, !!gewaehlt?.buch.prozent);
+    this.verlauf(el, sitzungen, !!gewaehlt?.buch.einheit);
     this.raster(el, sitzungen);
     this.protokoll(el, auswahlBuecher, offen);
     this.tick();
@@ -364,18 +366,18 @@ class Ansicht extends ItemView {
     const heute = k.lokal(new Date()).datum;
     const woche = k.letzteTage(heute, 7);
     const min = k.minutenJeTag(sitzungen), seiten = k.seitenJeTag(sitzungen);
-    const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.prozent);
+    const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
     const n = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
     const kachel = kacheln(el);
     if (g) kachel('Fortschritt', prozent(k.fortschritt(g.werte)));
     else kachel('Bücher fertig', `${buecher.filter((b) => b.stand === 'Fertig').length} von ${buecher.length}`);
     kachel('Lesezeit gesamt', k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)));
-    // E-Books und Hörbücher haben keine Seiten, die man zählen könnte.
-    if (!g?.buch.prozent) kachel('Gelesene Seiten', n.toLocaleString('de-AT'));
+    // E-Books, Hörbücher und Dokumente mit Randnummern haben keine Seiten, die man zählen könnte.
+    if (!g?.buch.einheit) kachel('Gelesene Seiten', n.toLocaleString('de-AT'));
     kachel('Heute', k.dauer(min.get(heute) ?? 0));
     kachel('Letzte 7 Tage', k.dauer(k.summe(min, woche)));
-    if (!g?.buch.prozent) kachel('Seiten in 7 Tagen', String(k.summe(seiten, woche)));
-    if (!g?.buch.prozent) kachel('Tempo', n ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / n)} min/Seite` : '–');
+    if (!g?.buch.einheit) kachel('Seiten in 7 Tagen', String(k.summe(seiten, woche)));
+    if (!g?.buch.einheit) kachel('Tempo', n ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / n)} min/Seite` : '–');
   }
 
   private weiter(el: HTMLElement, g: Geladen) {
@@ -383,7 +385,7 @@ class Ansicht extends ItemView {
     if (!w) return;
     const box = el.createDiv({ cls: 'lf-karte lf-weiter' });
     const text = box.createDiv({ cls: 'lf-uhr-text' });
-    text.createDiv({ cls: 'lf-weiter-titel', text: `${w.neu ? 'Anfangen mit' : 'Weiterlesen ab'} ${k.ort(w.seite, g.buch.prozent)}` });
+    text.createDiv({ cls: 'lf-weiter-titel', text: `${w.neu ? 'Anfangen mit' : 'Weiterlesen ab'} ${k.ort(w.seite, g.buch.einheit)}` });
     text.createDiv({ cls: 'lf-leise', text: w.abschnitt.id });
     symbol(box, 'plus', 'Weiterlesen nachtragen', () => new Eintrag(this.app, this.plugin, g, w.abschnitt.id, null, w.seite).open());
     if (!this.plugin.daten.uhr) knopf(box, 'Lesen', () => void this.plugin.starte(g.datei, w.abschnitt.id, w.seite).catch(meldung), true);
@@ -479,7 +481,7 @@ class Ansicht extends ItemView {
       oeffne.addEventListener('click', () => this.merke({ buch: b.datei.path }));
       if (uhr?.pfad === b.datei.path) feld.createDiv({ cls: 'lf-leise lf-laeuft', text: 'Lesezeit läuft' });
       else if (weiter && !uhr && b.stand !== 'Fertig' && b.stand !== 'Abgebrochen') {
-        knopf(feld, weiter.neu ? 'Anfangen' : `Weiterlesen ab ${k.ort(weiter.seite, b.buch.prozent).replace(' ', '\u00a0')}`,
+        knopf(feld, weiter.neu ? 'Anfangen' : `Weiterlesen ab ${k.ort(weiter.seite, b.buch.einheit).replace(' ', '\u00a0')}`,
           () => void this.plugin.starte(b.datei, weiter.abschnitt.id, weiter.seite).catch(meldung), true);
       }
     }
@@ -487,7 +489,7 @@ class Ansicht extends ItemView {
 
   private buch(el: HTMLElement, g: Geladen) {
     const { mass } = this.plugin.daten;
-    const je = g.buch.prozent ? 'min/Prozent' : 'min/Seite';
+    const je = `min/${k.WORT[g.buch.einheit].eins}`;
     const werte = g.werte.map((w) => ({ w, v: k.intensitaet(w, mass) }));
     const karte = k.seitenkarte(g.buch);
     // Pro Seite gilt dieselbe Farbskala wie in der Karte, sonst hieße dasselbe Rot zweierlei.
@@ -508,7 +510,7 @@ class Ansicht extends ItemView {
 
     const liste = abschnittKarte(el, 'Kapitel', (rechts) => {
       knopf(rechts, 'Ergänzen', () => new KapitelErgaenzen(this.app, this.plugin, g).open());
-      auswahl(rechts, 'Maß', [['proSeite', g.buch.prozent ? 'Minuten pro Prozent' : 'Minuten pro Seite'], ['gesamt', 'Minuten gesamt']], mass,
+      auswahl(rechts, 'Maß', [['proSeite', `Minuten pro ${k.WORT[g.buch.einheit].eins}`], ['gesamt', 'Minuten gesamt']], mass,
         (v) => this.merke({ mass: v as k.Mass }));
     });
     if (g.buch.endeOffen) liste.createEl('p', { cls: 'lf-hinweis', text: 'Die Seitenzahl des Buchs fehlt, darum ist das Ende des letzten Kapitels unklar. Unter „Ergänzen“ kannst du z. B. „Ende 710“ eintragen.' });
@@ -542,33 +544,35 @@ class Ansicht extends ItemView {
 
   private seitenkarte(el: HTMLElement, g: Geladen, s: k.Seitenkarte) {
     const { buch } = g;
-    const je = buch.prozent ? 'min/Prozent' : 'min/Seite';
-    const karte = abschnittKarte(el, buch.prozent ? 'Intensität je Prozent' : 'Intensität je Seite');
+    const { eins } = k.WORT[buch.einheit];
+    const je = `min/${eins}`;
+    const karte = abschnittKarte(el, `Intensität je ${eins}`);
     const anzahl = s.minuten.length;
-    const ort = (seite: number) => `${((seite - s.von) / anzahl) * 100}%`;
+    const ort = (platz: number) => `${(platz / anzahl) * 100}%`;
     const laeufe = k.laeufe(s.minuten);
-    const mitSeite = g.notizen.filter((e) => e.seite && e.seite >= s.von && e.seite <= s.bis);
+    const mitSeite = g.notizen.filter((e) => e.seite && k.kartenplatz(s, e.seite) >= 0);
     if (mitSeite.length) {
       const reihe = karte.createDiv({ cls: 'lf-notizmarken' });
-      for (const seite of new Set(mitSeite.map((e) => e.seite!))) reihe.createDiv({ cls: 'lf-notizmarke' }).style.left = `${((seite - s.von + 0.5) / anzahl) * 100}%`;
+      for (const seite of new Set(mitSeite.map((e) => e.seite!))) reihe.createDiv({ cls: 'lf-notizmarke' }).style.left = ort(k.kartenplatz(s, seite) + 0.5);
     }
     const flaeche = karte.createDiv({ cls: 'lf-karte-flaeche' });
     for (const l of laeufe) {
       if (!l.wert) continue;
       const d = flaeche.createDiv({ cls: `lf-lauf lf-stufe-${k.stufe(l.wert, s.max)}` });
-      d.style.left = ort(s.von + l.ab);
+      d.style.left = ort(l.ab);
       d.style.width = `${(l.laenge / anzahl) * 100}%`;
     }
     const marken = karte.createDiv({ cls: 'lf-marken lf-leise' });
     let teil: string | null = null, letzte = -Infinity;
     for (const a of buch.abschnitte) {
-      if (!a.seiten || a.seiten.von > s.bis) continue;
+      const platz = a.seiten ? k.kartenplatz(s, a.seiten.von) : -1;
+      if (platz < 0) continue;
       const neuerTeil = a.teil !== teil;
       teil = a.teil;
-      if (a.seiten.von > s.von) flaeche.createDiv({ cls: `lf-grenze${neuerTeil ? ' lf-grenze-teil' : ''}` }).style.left = ort(a.seiten.von);
+      if (platz) flaeche.createDiv({ cls: `lf-grenze${neuerTeil ? ' lf-grenze-teil' : ''}` }).style.left = ort(platz);
       const m = marken.createDiv({ cls: neuerTeil ? 'lf-tick lf-tick-teil' : 'lf-tick' });
-      m.style.left = ort(a.seiten.von);
-      const stelle = (a.seiten.von - s.von) / anzahl;
+      m.style.left = ort(platz);
+      const stelle = platz / anzahl;
       const kurz = /^(?:§\s*)?[\dIVX]+\b/.exec(a.teil)?.[0];
       // Beschriftung nur, wo sie Platz hat; der volle Name steht in der Ablesezeile.
       if (neuerTeil && kurz && stelle - letzte > 0.09 && stelle < 0.95) { m.createSpan({ text: kurz }); letzte = stelle; }
@@ -577,29 +581,30 @@ class Ansicht extends ItemView {
     zeiger.hidden = true;
 
     const spitze = laeufe.reduce((a, b) => (b.wert > a.wert ? b : a));
-    const spitzeSeiten = { von: s.von + spitze.ab, bis: s.von + spitze.ab + spitze.laenge - 1, ...(buch.prozent ? { prozent: true as const } : {}) };
+    const von = k.kartenseite(s, spitze.ab), bis = k.kartenseite(s, spitze.ab + spitze.laenge - 1);
+    const spitzeText = von === bis || von < 0 !== bis < 0 ? k.ort(von, buch.einheit) : k.seitenText(k.bereich(von, bis, buch.einheit));
     const name = (seite: number) => k.abschnittZuSeite(buch, seite)?.titel ?? 'kein Abschnitt';
     const zeile = karte.createDiv({
       cls: 'lf-ablesung',
-      text: spitze.wert ? `Am intensivsten: ${k.seitenText(spitzeSeiten)}, ${name(spitzeSeiten.von)}, ${komma(spitze.wert)} ${je}` : 'Noch keine Lesezeit erfasst',
+      text: spitze.wert ? `Am intensivsten: ${spitzeText}, ${name(von)}, ${komma(spitze.wert)} ${je}` : 'Noch keine Lesezeit erfasst',
     });
-    let seite = spitze.wert ? spitzeSeiten.von : s.von;
+    let platz = spitze.wert ? spitze.ab : 0;
     const zeige = (neu: number) => {
-      seite = Math.min(s.bis, Math.max(s.von, neu));
-      const m = s.minuten[seite - s.von]!;
+      platz = Math.min(anzahl - 1, Math.max(0, neu));
+      const seite = k.kartenseite(s, platz), m = s.minuten[platz]!;
       const notizen = mitSeite.filter((e) => e.seite === seite).length;
-      const text = `${k.ort(seite, buch.prozent)}, ${name(seite)}: ${m ? `${komma(m)} min` : 'nicht gelesen'}${notizen ? `, ${notizen} ${notizen === 1 ? 'Notiz' : 'Notizen'}` : ''}`;
+      const text = `${k.ort(seite, buch.einheit)}, ${name(seite)}: ${m ? `${komma(m)} min` : 'nicht gelesen'}${notizen ? `, ${notizen} ${notizen === 1 ? 'Notiz' : 'Notizen'}` : ''}`;
       zeile.setText(text);
       zeiger.hidden = false;
-      zeiger.style.left = `${((seite - s.von + 0.5) / anzahl) * 100}%`;
-      flaeche.setAttribute('aria-valuenow', String(seite));
+      zeiger.style.left = ort(platz + 0.5);
+      flaeche.setAttribute('aria-valuenow', String(platz));
       flaeche.setAttribute('aria-valuetext', text);
     };
-    for (const [name, wert] of Object.entries({ role: 'slider', 'aria-label': 'Intensität je Seite', 'data-tooltip-delay': '100000', 'aria-valuemin': s.von, 'aria-valuemax': s.bis, 'aria-valuenow': seite })) flaeche.setAttribute(name, String(wert));
+    for (const [name, wert] of Object.entries({ role: 'slider', 'aria-label': `Intensität je ${eins}`, 'data-tooltip-delay': '100000', 'aria-valuemin': 0, 'aria-valuemax': anzahl - 1, 'aria-valuenow': platz })) flaeche.setAttribute(name, String(wert));
     flaeche.tabIndex = 0;
     const vonZeiger = (e: PointerEvent) => {
       const r = flaeche.getBoundingClientRect();
-      zeige(s.von + Math.floor(((e.clientX - r.left) / r.width) * anzahl));
+      zeige(Math.floor(((e.clientX - r.left) / r.width) * anzahl));
     };
     flaeche.addEventListener('pointerdown', vonZeiger);
     flaeche.addEventListener('pointermove', vonZeiger);
@@ -609,7 +614,7 @@ class Ansicht extends ItemView {
       const schritt = { ArrowRight: 1, ArrowLeft: -1, PageDown: 10, PageUp: -10 }[e.key];
       if (!schritt) return;
       e.preventDefault();
-      zeige(seite + schritt);
+      zeige(platz + schritt);
     });
 
     const legende = karte.createDiv({ cls: 'lf-legende lf-leise' });
@@ -634,7 +639,7 @@ class Ansicht extends ItemView {
     // Offene Fragen zuerst, danach nach Seite; die ganze Liste steht in der Notiz.
     for (const e of [...offene, ...g.notizen.filter((x) => !x.offen)].slice(0, 8)) {
       const z = karte.createEl('button', { cls: 'lf-notiz' });
-      z.createDiv({ cls: 'lf-leise', text: [e.seite ? k.ort(e.seite, g.buch.prozent) : 'Ohne Seite', e.offen ? 'offene Frage' : e.art].join(' · ') });
+      z.createDiv({ cls: 'lf-leise', text: [e.seite ? k.ort(e.seite, g.buch.einheit) : 'Ohne Seite', e.offen ? 'offene Frage' : e.art].join(' · ') });
       z.createDiv({ cls: 'lf-notiz-text', text: e.text });
       z.addEventListener('click', () => zu(e.zeile));
     }
@@ -657,7 +662,7 @@ class Ansicht extends ItemView {
     });
     const gelesen = spalten.filter((t) => daten.get(t)).length;
     saeulen(karte, spalten.map((t) => ({ name: name(t), wert: daten.get(t) ?? 0 })), [name(spalten[0]!), name(spalten[Math.floor((spalten.length - 1) / 2)]!), tage ? 'heute' : 'jetzt'], text,
-      `${tage ? '30 Tage' : '12 Monate'}: ${text(k.summe(daten, spalten))}${tage ? `, gelesen an ${gelesen} Tagen` : ''}`);
+      `${tage ? '30 Tage' : '12 Monate'}: ${text(k.summe(daten, spalten))}${tage ? `, gelesen an ${gelesen} ${gelesen === 1 ? 'Tag' : 'Tagen'}` : ''}`);
   }
 
   private raster(el: HTMLElement, sitzungen: k.Sitzung[]) {
@@ -753,8 +758,8 @@ function isbnFeld(el: HTMLElement, gefunden: (nummer: string, info: isbn.BuchInf
 const VORSCHLAEGE = ['Theologie', 'Biografie', 'Geschichte', 'Philosophie', 'Roman', 'Sachbuch'];
 
 /** Eingabe wie im gedruckten Inhaltsverzeichnis, darunter was daraus wird. */
-function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v: string) => void, ergebnis: () => string, prozent: () => boolean = () => false) {
-  el.createEl('p', { cls: 'lf-leise', text: 'Kapitel (freiwillig): je Zeile Titel und Anfangsseite, wie im Inhaltsverzeichnis. Hauptkapitel genügen, das Ende wird berechnet. Zeilen mit # fassen Kapitel zu Teilen zusammen. Soll das Register nicht mitzählen, schreib als letzte Zeile „Ende 690“.' });
+function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v: string) => void, ergebnis: () => string, einheit: () => k.Einheit = () => '') {
+  el.createEl('p', { cls: 'lf-leise', text: 'Kapitel (freiwillig): je Zeile Titel und Anfangsseite, wie im Inhaltsverzeichnis. Hauptkapitel genügen, das Ende wird berechnet. Zeilen mit # fassen Kapitel zu Teilen zusammen. Soll das Register nicht mitzählen, schreib als letzte Zeile „Ende 690“. Römische Seiten gehen auch: „Vorwort IX–XVIII“.' });
   const scannen = el.createEl('button', { cls: 'lf-scannen', text: 'Inhaltsverzeichnis scannen' });
   const feld = el.createEl('textarea', {
     cls: 'lf-gliederung', attr: { rows: '7', 'aria-label': 'Kapitel', placeholder: 'Einleitung 9\nGotteslehre 33\nChristologie 121' },
@@ -763,18 +768,18 @@ function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v: string
   const zeige = () => {
     vorschau.empty();
     if (!feld.value.trim()) return;
-    const inhalt = k.liesInhalt(feld.value, prozent());
+    const inhalt = k.liesInhalt(feld.value, einheit());
     for (const h of inhalt.hinweise) vorschau.createDiv({ cls: 'lf-hinweis', text: h });
     const roh = ergebnis();
-    const buch = k.parseBuch(inhalt.ende && !prozent() ? roh.replace(/^---\n/, `---\nseiten: ${inhalt.ende}\n`) : roh);
+    const buch = k.parseBuch(inhalt.ende && einheit() !== '%' ? roh.replace(/^---\n/, `---\nseiten: ${inhalt.ende}\n`) : roh);
     const letztes = buch.abschnitte.filter((a) => a.seiten).sort((a, b) => a.seiten!.von - b.seiten!.von).at(-1);
     // Lange Verzeichnisse einklappen, sonst rutscht der Knopf zum Anlegen weit aus dem Bild.
     const liste = vorschau.createEl('details');
     liste.open = buch.abschnitte.length <= 8;
     const anzahl = buch.abschnitte.length;
-    liste.createEl('summary', { text: `${anzahl} Kapitel erkannt${buch.endeOffen ? ', Seitenzahl des Buchs fehlt' : ''}` });
+    liste.createEl('summary', { text: `${anzahl} Kapitel erkannt${buch.endeOffen ? (einheit() ? ', letzte Nummer fehlt' : ', Seitenzahl des Buchs fehlt') : ''}` });
     for (const a of buch.abschnitte) {
-      liste.createDiv({ text: `${a.titel}: ${!a.seiten ? (prozent() ? 'ohne Angabe' : 'ohne Seite') : a === letztes && buch.endeOffen ? `ab S. ${a.seiten.von}, Ende unklar (Seitenzahl fehlt)` : k.seitenText(a.seiten)}` });
+      liste.createDiv({ text: `${a.titel}: ${!a.seiten ? (einheit() ? 'ohne Angabe' : 'ohne Seite') : a === letztes && buch.endeOffen ? `ab ${k.ort(a.seiten.von, einheit())}, Ende unklar` : k.seitenText(a.seiten)}` });
     }
   };
   const neu = () => { setze(feld.value); zeige(); };
@@ -805,16 +810,18 @@ class Eintrag extends Modal {
 
   override onOpen() {
     const { uhr, g, alt } = this;
-    const { prozent } = g.buch;
+    const { einheit, roemisch } = g.buch;
+    const { eins, viele } = k.WORT[einheit];
     this.titleEl.setText(uhr ? 'Lesezeit beenden' : alt ? 'Lesezeit ändern' : 'Lesezeit nachtragen');
     const jetzt = k.lokal(new Date(uhr?.start ?? Date.now()));
     const a = g.buch.abschnitte.find((x) => x.id === this.abschnitt);
     const ms = uhr ? k.gelaufen(uhr, Date.now()) : 0;
     // Unglaubwürdig lange Zeiten nicht vorschlagen, sonst landen sie aus Versehen im Protokoll.
     const fraglich = !!uhr && k.zuLang(uhr, Date.now());
+    const zahl = (n: number | null | undefined) => (n ? k.zahlText(n) : '');
     const w = {
       datum: alt?.datum ?? jetzt.datum, zeit: alt?.zeit ?? jetzt.zeit,
-      von: alt ? String(alt.seiten?.von ?? '') : this.seite ? String(this.seite) : '', bis: String(alt?.seiten?.bis ?? ''),
+      von: zahl(alt ? alt.seiten?.von : this.seite), bis: zahl(alt?.seiten?.bis),
       minuten: alt ? String(alt.minuten) : uhr && !fraglich ? String(Math.max(1, Math.round(ms / 60000))) : '',
       wahl: null as k.Status | null,
     };
@@ -834,8 +841,9 @@ class Eintrag extends Modal {
       const vonLeer = !w.von.trim(), bisLeer = !w.bis.trim();
       // Nur der unveränderte Vorschlag steht da: Es wurde keine Seite angegeben.
       if (bisLeer && (vonLeer || (!alt && w.von === vorschlag))) return null;
-      const von = ganz(vonLeer ? w.bis : w.von), bis = ganz(bisLeer ? w.von : w.bis);
-      return von >= 1 && von <= bis && !(prozent && bis > 100) ? { von, bis, ...(prozent ? { prozent } : {}) } : undefined;
+      const von = k.liesZahl(vonLeer ? w.bis : w.von), bis = k.liesZahl(bisLeer ? w.von : w.bis);
+      if (Number.isNaN(von) || Number.isNaN(bis) || (einheit && von < 0) || (einheit === '%' && bis > 100)) return undefined;
+      return k.bereich(von, bis, einheit) ?? undefined;
     };
     const sitzung = (s: k.Seiten | null): k.Sitzung =>
       ({ datum: w.datum, zeit: w.zeit, minuten: ganz(w.minuten), seiten: s, abschnitt: this.abschnitt });
@@ -848,17 +856,19 @@ class Eintrag extends Modal {
     feld('Datum', 'date', w.datum, (v) => { w.datum = v; });
     feld('Beginn', 'time', w.zeit, (v) => { w.zeit = v; });
     feld('Minuten', 'number', w.minuten, (v) => { w.minuten = v; }, fraglich ? 'ungefähr' : '');
-    feld(prozent ? 'Von Prozent' : 'Von Seite', 'number', w.von, (v) => { w.von = v; }, a?.seiten ? String(a.seiten.von) : 'optional');
-    feld(prozent ? 'Bis Prozent' : 'Bis Seite', 'number', w.bis, (v) => { w.bis = v; }, a?.seiten ? String(a.seiten.bis) : 'optional');
+    // Für römische Seiten braucht es die Buchstabentastatur.
+    const art = roemisch ? 'text' : 'number';
+    feld(`Von ${eins}`, art, w.von, (v) => { w.von = v; }, zahl(a?.seiten?.von) || 'optional');
+    feld(`Bis ${eins}`, art, w.bis, (v) => { w.bis = v; }, zahl(a?.seiten?.bis) || 'optional');
     const verteilung = el.createDiv({ cls: 'lf-verteilung' });
     const zeigeVerteilung = () => {
       const s = seiten();
       const auf = s && ganz(w.minuten) >= 1 ? [...k.verteile(g.buch, sitzung(s))] : [];
       verteilung.empty();
       if (auf.length < 2) return;
-      verteilung.createDiv({ text: prozent ? 'Wird nach Prozent aufgeteilt:' : 'Wird nach Seiten aufgeteilt:' });
+      verteilung.createDiv({ text: `Wird nach ${viele} aufgeteilt:` });
       for (const [id, x] of auf) {
-        verteilung.createDiv({ cls: 'lf-leise', text: `${g.buch.abschnitte.find((y) => y.id === id)!.titel}: ${prozent ? `${x.seiten} %` : `${x.seiten} ${x.seiten === 1 ? 'Seite' : 'Seiten'}`}, ${k.dauer(x.minuten)}` });
+        verteilung.createDiv({ cls: 'lf-leise', text: `${g.buch.abschnitte.find((y) => y.id === id)!.titel}: ${x.seiten} ${x.seiten === 1 ? eins : viele}, ${k.dauer(x.minuten)}` });
       }
     };
     if (a && !alt) new Setting(el).setName('Status').addDropdown((d) => d
@@ -872,7 +882,10 @@ class Eintrag extends Modal {
       if (Number.isNaN(k.zeitpunkt(w.datum, w.zeit))) return void new Notice('Bitte Datum und Beginn angeben.');
       if (!(minuten >= 1 && minuten <= 1440)) return void new Notice('Bitte 1 bis 1440 Minuten angeben.');
       const s = seiten();
-      if (s === undefined) return void new Notice('Die Seitenangabe passt nicht.');
+      if (s === undefined) {
+        const gemischt = !einheit && k.liesZahl(w.von) < 0 && k.liesZahl(w.bis) > 0;
+        return void new Notice(gemischt ? 'Römische und normale Seiten bitte als zwei Lesezeiten eintragen.' : 'Die Seitenangabe passt nicht.');
+      }
       laeuft = true;
       try {
         await this.app.vault.process(g.datei, (t) => (alt ? k.aendereSitzung(t, alt, sitzung(s)) : k.bucheSitzung(t, sitzung(s), w.wahl)));
@@ -911,30 +924,32 @@ class NeuesBuch extends Modal {
       if (!info.seiten) new Notice('Gefunden, aber ohne Seitenzahl. Bitte selbst eintragen.');
     });
     let format: k.Format = 'Buch', seitenFeld: HTMLElement | null = null;
-    const istProzent = () => format !== 'Buch';
+    const einheit = () => k.einheitVon(format);
     const feld = (name: string, art: 'titel' | 'autor') => new Setting(el).setName(name).addText((t) => {
       t.onChange((v) => { w[art] = v; neuRechnen(); });
       setzer[art] = (v) => { w[art] = v; t.setValue(v); neuRechnen(); };
     });
     feld('Titel', 'titel');
     feld('Autor', 'autor');
-    new Setting(el).setName('Format').addDropdown((d) => d.addOptions({ Buch: 'Gedrucktes Buch', 'E-Book': 'E-Book (in Prozent)', Hörbuch: 'Hörbuch (in Prozent)' }).setValue(format)
-      .onChange((v) => { format = v as k.Format; seitenFeld!.hidden = istProzent(); neuRechnen(); }));
+    new Setting(el).setName('Format').addDropdown((d) => d.addOptions({ Buch: 'Gedrucktes Buch', 'E-Book': 'E-Book (in Prozent)', Hörbuch: 'Hörbuch (in Prozent)', Randnummern: 'Dokument mit Randnummern' }).setValue(format)
+      .onChange((v) => { format = v as k.Format; seitenFeld!.hidden = einheit() === '%'; seitenName(einheit() ? 'Letzte Nummer' : 'Seiten'); neuRechnen(); }));
     seitenFeld = el.createDiv();
-    new Setting(seitenFeld).setName('Seiten').addText((t) => {
+    const seitenZeile = new Setting(seitenFeld);
+    const seitenName = (name: string) => { seitenZeile.setName(name); };
+    seitenZeile.setName('Seiten').addText((t) => {
       t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric';
       t.onChange((v) => { w.seiten = v; neuRechnen(); });
       setzer.seiten = (v) => { w.seiten = v; t.setValue(v); neuRechnen(); };
     });
     let themen: string[] = [];
     begriffe(el, 'Themen', 'Theologie, Biografie', [...this.plugin.themen, ...VORSCHLAEGE], [], (v) => { themen = v; });
-    const zeige = inhaltsfeld(this.plugin, el, (v) => { w.gliederung = v; }, () => k.neueNotiz(w.gliederung, { seiten: Number(w.seiten) || null, format }), istProzent);
+    const zeige = inhaltsfeld(this.plugin, el, (v) => { w.gliederung = v; }, () => k.neueNotiz(w.gliederung, { seiten: Number(w.seiten) || null, format }), einheit);
     neuRechnen = zeige;
     new Setting(el).addButton((b) => b.setButtonText('Anlegen').setCta().onClick(async () => {
       if (laeuft) return;
       const name = dateiname(w.titel);
       if (!name) return void new Notice('Bitte einen Titel angeben.');
-      const seiten = istProzent() ? null : k.liesInhalt(w.gliederung).ende ?? (w.seiten.trim() ? Number(w.seiten) : null);
+      const seiten = einheit() === '%' ? null : k.liesInhalt(w.gliederung, einheit()).ende ?? (w.seiten.trim() ? Number(w.seiten) : null);
       if (seiten !== null && !(Number.isInteger(seiten) && seiten >= 1 && seiten <= 9999)) return void new Notice('Die Seitenzahl passt nicht.');
       const pfad = await this.plugin.imOrdner(this.plugin.daten.buchordner, `${name}.md`);
       if (this.app.vault.getAbstractFileByPath(pfad)) return void new Notice(`Es gibt schon eine Notiz „${name}“. Bitte den Titel ändern.`);
@@ -976,14 +991,15 @@ class Bearbeiten extends Modal {
     });
     feld('Titel', 'titel');
     feld('Autor', 'autor');
-    if (!g.buch.prozent) feld('Seiten', 'seiten');
+    const { einheit } = g.buch;
+    if (einheit !== '%') feld(einheit ? 'Letzte Nummer' : 'Seiten', 'seiten');
     let themen = g.themen;
     begriffe(el, 'Themen', 'Theologie, Biografie', [...plugin.themen, ...VORSCHLAEGE], g.themen, (v) => { themen = v; });
     isbnFeld(el, (nummer, info) => {
       fund = { nummer, cover: info.cover };
       if (info.autor) setzer.autor?.(info.autor);
-      if (info.seiten) setzer.seiten?.(String(info.seiten));
-      new Notice(`Gefunden: ${info.titel}. Mit „Speichern“ übernimmst du ${g.buch.prozent ? "Autor und Titelbild" : "Autor, Seitenzahl und Titelbild"}.`);
+      if (info.seiten && !einheit) setzer.seiten?.(String(info.seiten));
+      new Notice(`Gefunden: ${info.titel}. Mit „Speichern“ übernimmst du ${einheit ? 'Autor und Titelbild' : 'Autor, Seitenzahl und Titelbild'}.`);
     }, g.isbn);
 
     el.createEl('h3', { text: 'Kapitel' });
@@ -995,7 +1011,7 @@ class Bearbeiten extends Modal {
       kapitel.push(z);
       const d = liste.createDiv({ cls: 'lf-edit' });
       const titel = d.createEl('input', { attr: { type: 'text', 'aria-label': 'Kapiteltitel', placeholder: 'Titel' } });
-      const von = d.createEl('input', { attr: { type: 'number', inputmode: 'numeric', 'aria-label': 'Anfangsseite', placeholder: 'ab S.' } });
+      const von = d.createEl('input', { attr: { type: 'text', inputmode: g.buch.roemisch ? 'text' : 'numeric', 'aria-label': 'Anfangsseite', placeholder: einheit === '%' ? 'ab %' : `ab ${einheit || 'S.'}` } });
       titel.value = z.titel;
       von.value = z.von;
       titel.addEventListener('input', () => { z.titel = titel.value; });
@@ -1023,7 +1039,7 @@ class Bearbeiten extends Modal {
           i.addEventListener('input', () => { teile.set(alt, i.value); });
         }
       }
-      zeile({ id: a.id, titel: a.titel, von: a.seiten ? String(a.seiten.von) : '', weg: false });
+      zeile({ id: a.id, titel: a.titel, von: a.seiten ? k.zahlText(a.seiten.von) : '', weg: false });
     }
     const unten = new Setting(el.createDiv({ cls: 'lf-fuss' }));
     unten.addButton((b) => b.setButtonText('Kapitel hinzufügen').onClick(() => zeile({ id: null, titel: '', von: '', weg: false }).focus()));
@@ -1031,9 +1047,9 @@ class Bearbeiten extends Modal {
       if (laeuft) return;
       const name = dateiname(w.titel);
       if (!name) return void new Notice('Bitte einen Titel angeben.');
-      const zahl = (s: string) => (s.trim() ? (/^\d{1,4}$/.test(s.trim()) && Number(s) >= 1 ? Number(s) : NaN) : null);
+      const zahl = (s: string) => { const n = k.liesZahl(s); return !s.trim() ? null : n > 9999 || (einheit && n < 0) ? NaN : n; };
       const seiten = zahl(w.seiten);
-      if (Number.isNaN(seiten)) return void new Notice('Die Seitenzahl passt nicht.');
+      if (Number.isNaN(seiten) || (seiten && seiten < 0)) return void new Notice('Die Seitenzahl passt nicht.');
       // Leer gelassene neue Zeilen einfach übergehen.
       const edits = kapitel.filter((z) => z.id || z.titel.trim()).map((z) => ({ id: z.id, titel: z.titel.trim(), von: zahl(z.von), weg: z.weg }));
       const falsch = edits.find((z) => !z.weg && (!z.titel || Number.isNaN(z.von)));
@@ -1057,7 +1073,8 @@ class Bearbeiten extends Modal {
         const bild = fund ? await plugin.holeBild(fund.nummer, fund.cover, g.datei.path) : undefined;
         await this.app.fileManager.processFrontMatter(g.datei, (f) => {
           if (w.autor.trim()) f.autor = w.autor.trim(); else delete f.autor;
-          if (seiten && !g.buch.prozent) f.seiten = seiten; else delete f.seiten;
+          delete f[einheit ? 'nummern' : 'seiten'];
+          if (seiten && einheit !== '%') f[einheit ? 'nummern' : 'seiten'] = seiten;
           if (themen.length) f.themen = themen; else delete f.themen;
           if (fund) f.isbn = fund.nummer;
           if (bild) f.titelbild = bild;
@@ -1083,14 +1100,14 @@ class KapitelErgaenzen extends Modal {
     let eingabe = '', roh = '', laeuft = false;
     const el = this.contentEl;
     void this.app.vault.cachedRead(this.g.datei).then((t) => { roh = t; }).catch(meldung);
-    inhaltsfeld(this.plugin, el, (v) => { eingabe = v; }, () => k.ergaenzeKapitel(roh, eingabe), () => this.g.buch.prozent);
+    inhaltsfeld(this.plugin, el, (v) => { eingabe = v; }, () => k.ergaenzeKapitel(roh, eingabe), () => this.g.buch.einheit);
     new Setting(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(async () => {
-      const inhalt = k.liesInhalt(eingabe, this.g.buch.prozent);
+      const inhalt = k.liesInhalt(eingabe, this.g.buch.einheit);
       if (laeuft || (!inhalt.zeilen.length && !inhalt.ende)) return;
       laeuft = true;
       try {
         if (inhalt.zeilen.length) await this.app.vault.process(this.g.datei, (t) => k.ergaenzeKapitel(t, eingabe));
-        if (inhalt.ende && !this.g.buch.prozent) await this.app.fileManager.processFrontMatter(this.g.datei, (f) => { f.seiten = inhalt.ende; });
+        if (inhalt.ende && this.g.buch.einheit !== '%') await this.app.fileManager.processFrontMatter(this.g.datei, (f) => { f[this.g.buch.einheit ? 'nummern' : 'seiten'] = inhalt.ende; });
         this.close();
         this.plugin.zeichne();
       } catch (e) { meldung(e); } finally { laeuft = false; }
@@ -1111,7 +1128,8 @@ class NotizSchreiben extends Modal {
     const el = this.contentEl;
     let art: n.Art = 'Gedanke', laeuft = false;
     const start = (uhr?.pfad === g.datei.path ? uhr.seite : null) ?? k.weiterlesen(g.buch)?.seite ?? null;
-    let seite = start ? String(start) : '';
+    let seite = start ? k.zahlText(start) : '';
+    let stichworte: string[] = [], bibel = '';
 
     const reihe = el.createDiv({ cls: 'lf-arten', attr: { role: 'group', 'aria-label': 'Art' } });
     const hinweise: Record<n.Art, string> = {
@@ -1122,10 +1140,9 @@ class NotizSchreiben extends Modal {
       b.addEventListener('click', () => { art = a; zeige(); feld.focus(); });
       return b;
     });
-    const kapitel = () => (/^\d+$/.test(seite) ? k.abschnittZuSeite(g.buch, Number(seite))?.titel ?? '' : '');
-    new Setting(el).setName(g.buch.prozent ? 'Prozent' : 'Seite').addText((t) => {
-      t.inputEl.type = 'number';
-      t.inputEl.inputMode = 'numeric';
+    const kapitel = () => k.abschnittZuSeite(g.buch, k.liesZahl(seite))?.titel ?? '';
+    new Setting(el).setName(k.WORT[g.buch.einheit].eins).addText((t) => {
+      if (!g.buch.roemisch) { t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric'; }
       t.setPlaceholder('optional').setValue(seite).onChange((v) => { seite = v.trim(); zeige(); });
     });
     const ort = el.createDiv({ cls: 'lf-leise' });
@@ -1143,16 +1160,22 @@ class NotizSchreiben extends Modal {
       feld.placeholder = hinweise[art];
     };
     zeige();
+    // In einem Biologiebuch wäre das Feld nur im Weg.
+    const biblisch = !g.themen.length || g.themen.some((x) => /theolog|bibel|relig|dogmati|exege|predigt/i.test(x)) || g.notizen.some((e) => e.bibel.length);
+    if (biblisch) new Setting(el).setName('Bibelstelle').addText((t) => t.setPlaceholder('Röm 3,28').onChange((v) => { bibel = v; }));
+    // Auf die häufigsten beschränken, sonst schieben die Vorschläge den Knopf aus dem Bild.
+    begriffe(el, 'Stichworte', 'Gnade, Freier Wille', plugin.stichworte.slice(0, 8), [], (v) => { stichworte = v; });
 
     const speichern = async (weiter: boolean) => {
       if (laeuft) return;
       if (!feld.value.trim()) return void new Notice('Die Notiz ist leer.');
-      if (seite && !(/^\d+$/.test(seite) && Number(seite) >= 1)) return void new Notice('Die Seite passt nicht.');
+      const stelle = seite ? k.liesZahl(seite) : null;
+      if (Number.isNaN(stelle) || (g.buch.einheit && stelle && stelle < 0)) return void new Notice('Die Seite passt nicht.');
       laeuft = true;
       try {
         const autor = g.autor.split(',')[0]!.trim();
         await plugin.speichereNotiz(g.datei, {
-          seite: seite ? Number(seite) : null, art, kapitel: kapitel(), text: feld.value, prozent: g.buch.prozent,
+          seite: stelle, art, kapitel: kapitel(), text: feld.value, einheit: g.buch.einheit, stichworte, bibel,
           datum: k.lokal(new Date()).datum, quelle: [autor, g.datei.basename].filter(Boolean).join(', '),
         });
         plugin.daten.entwurf = null;

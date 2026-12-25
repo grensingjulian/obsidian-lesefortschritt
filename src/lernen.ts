@@ -1,16 +1,18 @@
-// Wiederholen, Prüfungen und Lehrstücke. Zugeordnet wird über Schlagwörter in der Kapitelzeile, reine Logik ohne Obsidian.
-import { abdeckung, seitenzahl, verteile, zeitpunkt, type Abschnitt, type Buch } from './kern.ts';
+// Wiederholen, Termine und Sammlungen. Zugeordnet wird über Schlagwörter in der Kapitelzeile, reine Logik ohne Obsidian.
+import { abdeckung, seitenzahl, verteile, zeitpunkt, type Abschnitt, type Buch, type Einheit, type Seiten } from './kern.ts';
 
-export type Art = 'lehrstück' | 'prüfung';
+export type Art = 'sammlung' | 'termin';
+/** Das erste Schlagwort vergibt das Plugin, die übrigen stammen aus früheren Versionen und gelten weiter. */
+const VORSILBEN: Record<Art, string[]> = { sammlung: ['sammlung', 'lehrstück'], termin: ['termin', 'prüfung'] };
 const TAG = 864e5;
 const tagzahl = (d: string) => Math.round(zeitpunkt(d, '00:00') / TAG);
 export const plusTage = (d: string, n: number) => new Date((tagzahl(d) + n) * TAG).toISOString().slice(0, 10);
 export const tageBis = (heute: string, d: string) => tagzahl(d) - tagzahl(heute);
 
-/** „Zwei-Naturen-Lehre 1“ → „prüfung/Zwei-Naturen-Lehre_1“; leer, wenn nichts Brauchbares übrig bleibt. */
-export function alsMarke(art: Art, name: string): string {
+/** „Predigt 1. Advent“ → „termin/Predigt_1_Advent“; leer, wenn nichts Brauchbares übrig bleibt. Beim Umbenennen bleibt die Vorsilbe von `alt`. */
+export function alsMarke(art: Art, name: string, alt = ''): string {
   const x = name.normalize('NFC').trim().replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '');
-  return x ? `${art}/${x}` : '';
+  return x ? `${alt ? alt.slice(0, alt.indexOf('/')) : VORSILBEN[art][0]}/${x}` : '';
 }
 export const markenName = (marke: string) => marke.slice(marke.indexOf('/') + 1).replace(/_/g, ' ');
 /** Schlagwörter unterscheiden in Obsidian keine Großschreibung. */
@@ -20,9 +22,9 @@ export const hatMarke = (a: Abschnitt, marke: string) => a.marken.some((m) => gl
 export function alleMarken(buecher: { buch: Buch }[], art: Art): string[] {
   const r = new Map<string, string>();
   for (const { buch } of buecher) for (const a of buch.abschnitte) for (const m of a.marken) {
-    if (m.toLowerCase().startsWith(`${art}/`) && !r.has(m.toLowerCase())) r.set(m.toLowerCase(), m);
+    if (VORSILBEN[art].some((v) => m.toLowerCase().startsWith(`${v}/`)) && !r.has(m.toLowerCase())) r.set(m.toLowerCase(), m);
   }
-  return [...r.values()].sort((a, b) => a.localeCompare(b, 'de'));
+  return [...r.values()].sort((a, b) => markenName(a).localeCompare(markenName(b), 'de'));
 }
 
 // ---------- Wiederholen ----------
@@ -48,16 +50,18 @@ export function wiederholungen<B extends { buch: Buch }>(buecher: B[], heute: st
   return r.sort((x, y) => x.faellig.localeCompare(y.faellig));
 }
 
-// ---------- Prüfungsplan ----------
+// ---------- Terminplan ----------
 
 export interface Plan<B> {
   kapitel: { b: B; abschnitt: Abschnitt }[];
-  /** Tage bis zur Prüfung, heute mitgezählt, der Prüfungstag nicht */
+  /** Tage bis zum Termin, heute mitgezählt, der Termin selbst nicht */
   tage: number;
   seiten: number; offen: number;
+  /** Zählt alles gleich, dann danach, sonst nur die Seiten. */
+  einheit: Einheit;
   /** Ziel für heute und was davon schon gelesen ist, in Seiten */
   heuteZiel: number; heute: number;
-  /** Offene Kapitel ohne Seitenangabe oder in Prozent */
+  /** Offene Kapitel ohne Angabe oder mit anderer Zählung */
   ohneSeiten: number;
   /** Minuten für das heutige Ziel nach bisherigem Tempo */
   minuten: number | null;
@@ -67,13 +71,16 @@ export interface Plan<B> {
 export function plan<B extends { buch: Buch }>(buecher: B[], marke: string, datum: string, heute: string): Plan<B> {
   const kapitel = buecher.flatMap((b) => b.buch.abschnitte.filter((a) => hatMarke(a, marke)).map((abschnitt) => ({ b, abschnitt })));
   const fertig = (a: Abschnitt) => a.status === 'x' || a.status === '>';
+  const arten = new Set(kapitel.flatMap((x) => (x.abschnitt.seiten ? [x.abschnitt.seiten.einheit ?? ''] : [])));
+  const einheit = (arten.size === 1 ? [...arten][0]! : '') as Einheit;
+  const zaehlt = (s: Seiten | null): s is Seiten => !!s && (s.einheit ?? '') === einheit;
   let seiten = 0, offen = 0, morgens = 0, ohneSeiten = 0, zeit = 0, gelesen = 0;
   let naechstes: Plan<B>['naechstes'] = null;
   for (const x of kapitel) {
     const { abschnitt: a, b } = x;
     const jetzt = fertig(a) ? 1 : abdeckung(a, b.buch.sitzungen);
     if (jetzt < 1) naechstes ??= x;
-    if (!a.seiten || a.seiten.prozent) { if (jetzt < 1) ohneSeiten++; continue; }
+    if (!zaehlt(a.seiten)) { if (jetzt < 1) ohneSeiten++; continue; }
     const n = seitenzahl(a.seiten);
     // Heute vollständig gelesene Kapitel stehen schon auf „gelesen“, zählen aber zum heutigen Ziel.
     const vonHand = fertig(a) && abdeckung(a, b.buch.sitzungen) < 1;
@@ -83,12 +90,12 @@ export function plan<B extends { buch: Buch }>(buecher: B[], marke: string, datu
     morgens += n * (1 - frueh);
   }
   for (const b of new Set(kapitel.map((x) => x.b))) for (const s of b.buch.sitzungen) {
-    if (s.seiten && !s.seiten.prozent) { zeit += s.minuten; gelesen += seitenzahl(s.seiten); }
+    if (zaehlt(s.seiten)) { zeit += s.minuten; gelesen += seitenzahl(s.seiten); }
   }
   const tage = Math.max(0, tageBis(heute, datum));
   const heuteZiel = tage ? Math.ceil(Math.round(morgens) / tage) : 0;
   return {
-    kapitel, tage, seiten, offen: Math.round(offen), heuteZiel, heute: Math.round(morgens - offen), ohneSeiten, naechstes,
+    kapitel, tage, seiten, einheit, offen: Math.round(offen), heuteZiel, heute: Math.round(morgens - offen), ohneSeiten, naechstes,
     minuten: gelesen && heuteZiel ? Math.round((heuteZiel * zeit) / gelesen) : null,
   };
 }

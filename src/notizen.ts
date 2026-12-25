@@ -1,8 +1,10 @@
 // Lesenotizen: eine eigenständige Notiz je Buch, Einträge nach Seite geordnet.
-import { ort } from './kern.ts';
+import { beruehrt, bibelstellen, type Bibelstelle } from './bibel.ts';
+import { liesZahl, ort, type Einheit } from './kern.ts';
 
 export type Art = 'Gedanke' | 'Zitat' | 'Frage' | 'These';
 export const ARTEN: Art[] = ['Gedanke', 'Zitat', 'Frage', 'These'];
+export const MEHRZAHL: Record<Art, string> = { Gedanke: 'Gedanken', Zitat: 'Zitate', Frage: 'Fragen', These: 'Thesen' };
 export interface Eintrag {
   seite: number | null; art: Art; kapitel: string;
   /** Erste Zeile, für die kurze Vorschau */
@@ -10,10 +12,18 @@ export interface Eintrag {
   /** Ganzer Text ohne Datum und Quellenangabe */
   voll: string;
   datum: string; offen: boolean; zeile: number;
+  /** Ohne #, aus der Datumszeile und aus dem Text */
+  stichworte: string[];
+  bibel: Bibelstelle[];
 }
-export interface NeuerEintrag { seite: number | null; art: Art; kapitel: string; text: string; datum: string; quelle: string; prozent?: boolean }
+export interface NeuerEintrag { seite: number | null; art: Art; kapitel: string; text: string; datum: string; quelle: string; einheit?: Einheit; stichworte?: string[]; bibel?: string }
 
-const KOPF = /^## (?:S\. (\d+)|(\d+) %|Ohne Seite) · (Gedanke|Zitat|Frage|These)(?: · (.*))?$/;
+const KOPF = /^## (?:S\. (\d+|[IVXLCD]+)|(\d+) %|Nr\. (\d+)|Ohne Seite) · (Gedanke|Zitat|Frage|These)(?: · (.*))?$/;
+/** Letzte Zeile eines Eintrags: *2026-12-24* · Röm 3,28 #Gnade */
+const FUSS = /^\*(\d{4}-\d{2}-\d{2})\*(?: · ([^#]+?))?((?:\s+#[\p{L}\p{N}_/-]+)*)$/u;
+const schlagworte = (z: string) => [...z.matchAll(/(?:^|\s)#([\p{N}_/-]*\p{L}[\p{L}\p{N}_/-]*)/gu)].map((m) => m[1]!);
+/** „Freier Wille“ → „Freier_Wille“, damit Obsidian es als Schlagwort erkennt. */
+export const alsStichwort = (s: string) => s.normalize('NFC').replace(/^#/, '').trim().replace(/[^\p{L}\p{N}/-]+/gu, '_').replace(/^_+|_+$/g, '');
 
 export function parseNotizen(text: string): Eintrag[] {
   const r: Eintrag[] = [];
@@ -21,31 +31,56 @@ export function parseNotizen(text: string): Eintrag[] {
   text.split(/\r?\n/).forEach((z, zeile) => {
     const k = KOPF.exec(z);
     if (k) {
-      r.push({ seite: k[1] ?? k[2] ? Number(k[1] ?? k[2]) : null, art: k[3] as Art, kapitel: k[4] ?? '', text: '', voll: '', datum: '', offen: false, zeile });
+      r.push({ seite: liesZahl(k[1] ?? k[2] ?? k[3] ?? '') || null, art: k[4] as Art, kapitel: k[5] ?? '', stichworte: [], bibel: [], text: '', voll: '', datum: '', offen: false, zeile });
       inhalt.push([]);
       return;
     }
     const e = r.at(-1);
     if (!e || !z.trim()) return;
-    const datum = /^\*(\d{4}-\d{2}-\d{2})\*$/.exec(z.trim())?.[1];
-    if (datum) { e.datum = datum; return; }
+    const fuss = FUSS.exec(z.trim());
+    if (fuss) {
+      e.datum = fuss[1]!;
+      e.stichworte.push(...schlagworte(fuss[3]!));
+      e.bibel.push(...bibelstellen(fuss[2] ?? '', true));
+      return;
+    }
     if (e.art === 'Frage' && /^- \[ \] /.test(z)) e.offen = true;
     // Die Quelle unter dem Zitat ergibt sich schon aus Buch und Seite.
     if (e.art === 'Zitat' && inhalt.at(-1)!.length && /^\(.*\)$/.test(z.trim())) return;
     inhalt.at(-1)!.push(z.replace(/^(?:- \[.\] |> ?)/, '').replace(/^\\#/, '#').trim());
   });
-  r.forEach((e, i) => { e.text = inhalt[i]![0] ?? ''; e.voll = inhalt[i]!.join('\n'); });
+  r.forEach((e, i) => {
+    e.text = inhalt[i]![0] ?? '';
+    e.voll = inhalt[i]!.join('\n');
+    e.stichworte = [...new Map([...e.stichworte, ...schlagworte(e.voll)].map((x) => [x.toLowerCase(), x])).values()];
+    e.bibel.push(...bibelstellen(`${e.kapitel}\n${e.voll}`));
+  });
   return r;
 }
 
 export type Auswahl = '' | 'offen' | Art;
-/** Alle Suchwörter müssen vorkommen, egal ob im Text, im Kapitel oder im Buchtitel. */
-export function findeNotizen<B extends { name: string; notizen: Eintrag[] }>(buecher: B[], suche: string, auswahl: Auswahl): { b: B; e: Eintrag }[] {
-  const worte = suche.toLowerCase().split(/\s+/).filter(Boolean);
+export interface Filter { suche: string; art: Auswahl; stichwort: string; bibel: string }
+/** Alle Suchwörter müssen vorkommen, egal ob im Text, im Kapitel oder im Buchtitel. „Röm 3“ findet auch „Röm 3,21–31“. */
+export function findeNotizen<B extends { name: string; notizen: Eintrag[] }>(buecher: B[], f: Filter): { b: B; e: Eintrag }[] {
+  const stellen = [...bibelstellen(f.suche, true), ...bibelstellen(f.bibel, true)];
+  const worte = bibelstellen(f.suche, true).reduce((s, x) => s.replace(x.text, ' '), f.suche).toLowerCase().split(/\s+/).filter(Boolean);
+  const gleich = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   return buecher.flatMap((b) => b.notizen.map((e) => ({ b, e })))
-    .filter(({ b, e }) => (!auswahl || (auswahl === 'offen' ? e.offen : e.art === auswahl))
-      && worte.every((w) => `${b.name}\n${e.kapitel}\n${e.voll}`.toLowerCase().includes(w)))
+    .filter(({ b, e }) => (!f.art || (f.art === 'offen' ? e.offen : e.art === f.art))
+      && (!f.stichwort || e.stichworte.some((x) => gleich(x, f.stichwort)))
+      && stellen.every((s) => e.bibel.some((x) => beruehrt(x, s)))
+      && worte.every((w) => `${b.name}\n${e.kapitel}\n${e.voll}\n${e.stichworte.map((x) => `#${x}`).join(' ')}`.toLowerCase().includes(w)))
     .sort((x, y) => y.e.datum.localeCompare(x.e.datum));
+}
+
+/** Häufigste zuerst, mit Anzahl. */
+export function alleStichworte(notizen: Eintrag[]): { name: string; anzahl: number }[] {
+  const je = new Map<string, { name: string; anzahl: number }>();
+  for (const e of notizen) for (const x of e.stichworte) {
+    const da = je.get(x.toLowerCase());
+    if (da) da.anzahl++; else je.set(x.toLowerCase(), { name: x, anzahl: 1 });
+  }
+  return [...je.values()].sort((a, b) => b.anzahl - a.anzahl || a.name.localeCompare(b.name, 'de'));
 }
 
 export function neueNotizdatei(buchLink: string, name: string): string {
@@ -55,10 +90,12 @@ export function neueNotizdatei(buchLink: string, name: string): string {
 export function fuegeNotizEin(text: string, n: NeuerEintrag): string {
   // Überschriften im Text würden die Einträge zerteilen.
   const zeilen = n.text.trim().split(/\r?\n/).map((z) => z.replace(/^(#{1,6}\s)/, '\\$1'));
-  const inhalt = n.art === 'Zitat' ? [...zeilen.map((z) => `> ${z}`.trimEnd()), '', `(${n.quelle}${n.seite ? `, ${ort(n.seite, n.prozent)}` : ''})`]
+  const inhalt = n.art === 'Zitat' ? [...zeilen.map((z) => `> ${z}`.trimEnd()), '', `(${n.quelle}${n.seite ? `, ${ort(n.seite, n.einheit)}` : ''})`]
     : n.art === 'Frage' ? zeilen.map((z, i) => (i ? `  ${z}`.trimEnd() : `- [ ] ${z}`)) : zeilen;
-  const kopf = `## ${n.seite ? ort(n.seite, n.prozent) : 'Ohne Seite'} · ${n.art}${n.kapitel ? ` · ${n.kapitel}` : ''}`;
-  const block = [kopf, '', ...inhalt, '', `*${n.datum}*`, ''];
+  const kopf = `## ${n.seite ? ort(n.seite, n.einheit) : 'Ohne Seite'} · ${n.art}${n.kapitel ? ` · ${n.kapitel}` : ''}`;
+  const bibel = n.bibel?.replace(/[#\n]/g, ' ').trim();
+  const fuss = `*${n.datum}*${bibel ? ` · ${bibel}` : ''}${(n.stichworte ?? []).map(alsStichwort).filter(Boolean).map((x) => ` #${x}`).join('')}`;
+  const block = [kopf, '', ...inhalt, '', fuss, ''];
   // Nach Seite einsortieren; Einträge ohne Seite stehen am Ende.
   const danach = parseNotizen(text).find((e) => (n.seite === null ? false : e.seite === null || e.seite > n.seite));
   const alle = text.split('\n');

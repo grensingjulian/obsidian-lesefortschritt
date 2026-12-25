@@ -27,7 +27,7 @@ export class Modal {
 }
 export class Setting {
   constructor(el) { this.el = this.controlEl = el.createDiv({ cls: 'setting' }); }
-  setName(n) { this.n = n; this.el.createSpan({ text: n }); return this; }
+  setName(n) { this.n = n; (this.nameEl ??= this.el.createSpan()).textContent = n; this.el.querySelector('input,select')?.setAttribute('aria-label', n); return this; }
   setDesc() { return this; }
   addText(f) { const i = this.el.createEl('input', { attr: { 'aria-label': this.n } }); const t = { inputEl: i, setPlaceholder(p) { i.placeholder = p; return t; }, setValue(v) { i.value = v; return t; }, onChange(g) { i.addEventListener('input', () => g(i.value)); return t; } }; f(t); return this; }
   addDropdown(f) { const s = this.el.createEl('select', { attr: { 'aria-label': this.n } }); const t = { addOptions(o) { for (const [v, x] of Object.entries(o)) s.createEl('option', { value: v, text: x }); return t; }, setValue(v) { s.value = v; return t; }, onChange(g) { s.addEventListener('change', () => g(s.value)); return t; } }; f(t); return this; }

@@ -7,13 +7,18 @@ export const STATUS: Record<Status, string> = {
 const FOLGE: Status[] = [' ', '/', 'x', '>'];
 export const naechsterStatus = (s: Status): Status => FOLGE[(FOLGE.indexOf(s) + 1) % FOLGE.length]!;
 
-/** `prozent`: Bei E-Books und Hörbüchern sind es Prozent statt Seiten. */
-export interface Seiten { von: number; bis: number; prozent?: true }
-export const FORMATE = ['Buch', 'E-Book', 'Hörbuch'] as const;
-export type Format = (typeof FORMATE)[number];
+/** Wonach ein Buch zählt: leer für Seiten, Prozent bei E-Books und Hörbüchern, Randnummern bei Dokumenten. */
+export type Einheit = '' | '%' | 'Nr.';
+export const WORT: Record<Einheit, { eins: string; viele: string }> = {
+  '': { eins: 'Seite', viele: 'Seiten' }, '%': { eins: 'Prozent', viele: 'Prozent' }, 'Nr.': { eins: 'Nummer', viele: 'Nummern' },
+};
+/** Römische Seiten sind negativ, damit sie vor Seite 1 liegen: IX ist -991. Ein Bereich ist nie gemischt. */
+export interface Seiten { von: number; bis: number; einheit?: Exclude<Einheit, ''> }
+export type Format = 'Buch' | 'E-Book' | 'Hörbuch' | 'Randnummern';
+export const einheitVon = (f: Format): Einheit => (f === 'Buch' ? '' : f === 'Randnummern' ? 'Nr.' : '%');
 export interface Abschnitt {
   id: string; titel: string; teil: string; status: Status; seiten: Seiten | null; zeile: number;
-  /** Schlagwörter des Plugins, z. B. „lehrstück/Taufe“ */
+  /** Schlagwörter des Plugins, z. B. „sammlung/Taufe“ */
   marken: string[];
 }
 export interface Sitzung {
@@ -27,31 +32,63 @@ export interface Buch {
   gesamt: number | null;
   /** Das Ende des letzten Kapitels ist geschätzt, weil die Seitenzahl des Buchs fehlt. */
   endeOffen: boolean;
-  /** E-Book oder Hörbuch */
-  prozent: boolean;
+  einheit: Einheit;
+  /** Es kommen römische Seitenzahlen vor. */
+  roemisch: boolean;
 }
 
 export const PROTOKOLL = 'Leseprotokoll';
 const AUFGABE = /^(\s*[-*+] \[)(.)(\]\s+)(.*)$/;
 // „(S. 9–32)“ ist ein fester Bereich, „(ab S. 9)“ reicht bis zum nächsten Kapitel.
-const SEITEN = /\s*\((ab\s+)?(?:S|pp?)\.\s*(\d+)(?:\s*[–—-]\s*(\d+))?\)\s*$/i;
-const PROZENT = /\s*\((ab\s+)?(\d+)(?:\s*[–—-]\s*(\d+))?\s*%\)\s*$/i;
-const SITZUNG = /^\s*[-*+] (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \| (\d+) min \| (?:S\. (\d+)(?:[–—-](\d+))?|(\d+)(?:[–—-](\d+))? %|–|-) \| (.+)$/;
+const ORT: Record<Einheit, RegExp> = {
+  '': /\s*\((ab\s+)?(?:S|pp?)\.\s*(\d+|[ivxlcdm]+)(?:\s*[–—-]\s*(\d+|[ivxlcdm]+))?\)\s*$/i,
+  '%': /\s*\((ab\s+)?(\d+)(?:\s*[–—-]\s*(\d+))?\s*%\)\s*$/i,
+  'Nr.': /\s*\((ab\s+)?(?:Nr|Rn|Rz)\.?\s*(\d+)(?:\s*[–—-]\s*(\d+))?\)\s*$/i,
+};
+const SITZUNG = /^\s*[-*+] (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \| (\d+) min \| (\S.*?) \| (.+)$/;
+
+const ROEMISCH = -1000;
+const ZIFFERN: [string, number][] = [['CM', 900], ['D', 500], ['CD', 400], ['C', 100], ['XC', 90], ['L', 50], ['XL', 40], ['X', 10], ['IX', 9], ['V', 5], ['IV', 4], ['I', 1]];
+function roemisch(n: number): string {
+  let r = '';
+  for (const [z, w] of ZIFFERN) while (n >= w) { r += z; n -= w; }
+  return r;
+}
+/** „12“ → 12, „IX“ → -991, alles andere NaN. */
+export function liesZahl(text: string): number {
+  const s = text.trim().toUpperCase();
+  if (/^\d+$/.test(s)) return Number(s) || NaN;
+  if (!/^[IVXLCD]+$/.test(s)) return NaN;
+  let rest = s, n = 0;
+  for (const [z, w] of ZIFFERN) while (rest.startsWith(z)) { n += w; rest = rest.slice(z.length); }
+  // Zurückrechnen entlarvt Wörter, die nur zufällig aus diesen Buchstaben bestehen.
+  return !rest && roemisch(n) === s ? n + ROEMISCH : NaN;
+}
+export const zahlText = (n: number) => (n < 0 ? roemisch(n - ROEMISCH) : String(n));
+
+/** Trennt „Taufe (ab S. 9)“ in Titel und Stelle. */
+function liesOrt(text: string, einheit: Einheit): { titel: string; ab: boolean; von: number; bis: number | null } | null {
+  const p = ORT[einheit].exec(text);
+  if (!p) return null;
+  const von = liesZahl(p[2]!), bis = p[3] ? liesZahl(p[3]) : null;
+  return Number.isNaN(von) || Number.isNaN(bis) ? null : { titel: text.slice(0, p.index).trim(), ab: !!p[1], von, bis };
+}
 
 // Nur eigene Schlagwörter am Zeilenende. Andere # bleiben Teil des Titels.
-const MARKEN = /(?:\s+#(?:lehrstück|prüfung)\/[\p{L}\p{N}_-]+)+\s*$/iu;
+const MARKEN = /(?:\s+#(?:lehrstück|prüfung|sammlung|termin)\/[\p{L}\p{N}_-]+)+\s*$/iu;
 const liesMarken = (z: string) => MARKEN.exec(z)?.[0].trim().split(/\s+/).map((x) => x.slice(1)) ?? [];
 
 const zwei = (n: number) => String(n).padStart(2, '0');
 export const seitenzahl = (s: Seiten | null) => (s ? s.bis - s.von + 1 : 0);
-/** „S. 9“ oder „9 %“ */
-export const ort = (n: number | string, prozent?: boolean) => (prozent ? `${n} %` : `S. ${n}`);
-export const seitenText = (s: Seiten | null) => (!s ? '–' : ort(s.von === s.bis ? s.von : `${s.von}–${s.bis}`, s.prozent));
+const mitEinheit = (s: string, e: Einheit) => (e === '%' ? `${s} %` : `${e || 'S.'} ${s}`);
+/** „S. 9“, „9 %“ oder „Nr. 9“ */
+export const ort = (n: number, einheit: Einheit = '') => mitEinheit(zahlText(n), einheit);
+const spanne = (von: number, bis: number, einheit: Einheit) => mitEinheit(von === bis ? zahlText(von) : `${zahlText(von)}–${zahlText(bis)}`, einheit);
+export const seitenText = (s: Seiten | null) => (s ? spanne(s.von, s.bis, s.einheit ?? '') : '–');
 
-function bereich(von: string | undefined, bis: string | undefined, prozent = false): Seiten | null {
-  if (von === undefined) return null;
-  const a = Number(von), b = Number(bis ?? von);
-  return b >= a ? { von: a, bis: b, ...(prozent ? { prozent } : {}) } : null;
+/** null, wenn das Ende vor dem Anfang liegt oder römische und arabische Seiten gemischt sind. */
+export function bereich(von: number, bis: number, einheit: Einheit): Seiten | null {
+  return bis >= von && von < 0 === bis < 0 ? { von, bis, ...(einheit ? { einheit } : {}) } : null;
 }
 
 /** Datum und Uhrzeit als Zahl, bewusst ohne Zeitzone: Es zählt, was auf der Uhr stand. */
@@ -62,7 +99,7 @@ export function zeitpunkt(datum: string, zeit: string): number {
 }
 
 export function parseBuch(text: string): Buch {
-  const buch: Buch = { abschnitte: [], sitzungen: [], fehlerhaft: [], gesamt: null, endeOffen: false, prozent: false };
+  const buch: Buch = { abschnitte: [], sitzungen: [], fehlerhaft: [], gesamt: null, endeOffen: false, einheit: '', roemisch: false };
   const nurAnfang: Abschnitt[] = [];
   const zeilen = text.split(/\r?\n/);
   const gesehen = new Map<string, number>();
@@ -71,13 +108,19 @@ export function parseBuch(text: string): Buch {
     const ende = zeilen.indexOf('---', 1);
     if (ende > 0) {
       i = ende + 1;
-      const n = zeilen.slice(1, ende).map((z) => /^seiten:\s*["']?(\d+)["']?\s*$/.exec(z)?.[1]).find(Boolean);
+      const n = zeilen.slice(1, ende).map((z) => /^(?:seiten|nummern):\s*["']?(\d+)["']?\s*$/.exec(z)?.[1]).find(Boolean);
       if (n) buch.gesamt = Number(n);
-      buch.prozent = zeilen.slice(1, ende).some((z) => /^format:\s*["']?(E-Book|Hörbuch)["']?\s*$/.test(z));
-      if (buch.prozent) buch.gesamt = 100;
+      const format = zeilen.slice(1, ende).map((z) => /^format:\s*["']?(E-Book|Hörbuch|Randnummern)["']?\s*$/.exec(z)?.[1]).find(Boolean);
+      if (format) buch.einheit = einheitVon(format as Format);
+      if (buch.einheit === '%') buch.gesamt = 100;
     }
   }
-  const muster = buch.prozent ? PROZENT : SEITEN;
+  if (!buch.einheit) {
+    // Von Hand geschriebene Dokumente wie „- [ ] Kapitel 1 (Nr. 1–8)“ brauchen keine eigene Angabe.
+    const stellen = zeilen.flatMap((z) => AUFGABE.exec(z)?.[4]!.replace(MARKEN, '') ?? []);
+    if (stellen.some((z) => liesOrt(z, 'Nr.')) && !stellen.some((z) => liesOrt(z, ''))) buch.einheit = 'Nr.';
+  }
+  const { einheit } = buch;
   for (; i < zeilen.length; i++) {
     const z = zeilen[i]!;
     if (/^\s*(```|~~~)/.test(z)) { zaun = !zaun; continue; }
@@ -91,9 +134,10 @@ export function parseBuch(text: string): Buch {
     }
     if (protokollEbene) {
       const s = SITZUNG.exec(z);
-      if (s && !Number.isNaN(zeitpunkt(s[1]!, s[2]!)) && Number(s[3]) > 0 && Number(s[3]) <= 1440) {
+      const stelle = s && liesStelle(s[4]!);
+      if (s && stelle !== undefined && !Number.isNaN(zeitpunkt(s[1]!, s[2]!)) && Number(s[3]) > 0 && Number(s[3]) <= 1440) {
         buch.sitzungen.push({
-          datum: s[1]!, zeit: s[2]!, minuten: Number(s[3]), seiten: s[6] ? bereich(s[6], s[7], true) : bereich(s[4], s[5]), abschnitt: s[8]!.trim(), zeile: i,
+          datum: s[1]!, zeit: s[2]!, minuten: Number(s[3]), seiten: stelle ?? null, abschnitt: s[5]!.trim(), zeile: i,
         });
       } else if (/^\s*[-*+] /.test(z)) buch.fehlerhaft.push(z.trim());
       continue;
@@ -102,8 +146,8 @@ export function parseBuch(text: string): Buch {
     if (!a) continue;
     const marken = liesMarken(a[4]!);
     const inhalt = a[4]!.replace(MARKEN, '');
-    const p = muster.exec(inhalt);
-    const titel = inhalt.replace(muster, '').trim();
+    const p = liesOrt(inhalt, einheit);
+    const titel = p ? p.titel : inhalt.trim();
     if (!titel) continue;
     const basis = teil ? `${teil} › ${titel}` : titel;
     const n = (gesehen.get(basis) ?? 0) + 1;
@@ -112,15 +156,19 @@ export function parseBuch(text: string): Buch {
     buch.abschnitte.push({
       id: n > 1 ? `${basis} #${n}` : basis, titel, teil, zeile: i, marken,
       status: (zeichen in STATUS ? zeichen : ' ') as Status,
-      seiten: p ? bereich(p[2], p[3], buch.prozent) : null,
+      seiten: p ? bereich(p.von, p.bis ?? p.von, einheit) : null,
     });
-    if (p?.[1] && !p[3]) nurAnfang.push(buch.abschnitte.at(-1)!);
+    if (p?.ab && p.bis === null) nurAnfang.push(buch.abschnitte.at(-1)!);
   }
   const anfaenge = buch.abschnitte.flatMap((a) => a.seiten?.von ?? []).sort((a, b) => a - b);
+  const letzteRoemische = [...buch.abschnitte, ...buch.sitzungen].reduce((m, x) => (x.seiten && x.seiten.bis < 0 ? Math.max(m, x.seiten.bis) : m), -Infinity);
+  buch.roemisch = Number.isFinite(letzteRoemische);
   for (const a of nurAnfang) {
     const von = a.seiten!.von;
     const naechster = anfaenge.find((x) => x > von);
-    if (naechster) a.seiten = { ...a.seiten!, bis: naechster - 1 };
+    // Wie lang der Vorspann ist, sagt die erste arabische Seite nicht.
+    if (von < 0 && !(naechster && naechster < 0)) a.seiten = { ...a.seiten!, bis: Math.max(von, letzteRoemische) };
+    else if (naechster) a.seiten = { ...a.seiten!, bis: naechster - 1 };
     else {
       buch.endeOffen = !(buch.gesamt && buch.gesamt >= von);
       // Ohne Seitenzahl des Buchs reicht das letzte Kapitel so weit, wie schon gelesen wurde.
@@ -129,6 +177,15 @@ export function parseBuch(text: string): Buch {
     }
   }
   return buch;
+}
+
+/** Stelle im Protokoll: null für „–“, undefined für Unlesbares. */
+function liesStelle(text: string): Seiten | null | undefined {
+  if (/^[–-]$/.test(text)) return null;
+  const m = /^(S\.|Nr\.)? ?(\d+|[IVXLCD]+)(?:[–—-](\d+|[IVXLCD]+))?( %)?$/.exec(text);
+  if (!m || !m[1] === !m[4]) return undefined;
+  const von = liesZahl(m[2]!), bis = m[3] ? liesZahl(m[3]) : von;
+  return Number.isNaN(von) || Number.isNaN(bis) ? undefined : bereich(von, bis, m[4] ? '%' : m[1] === 'Nr.' ? 'Nr.' : '');
 }
 
 /** Sucht den Abschnitt frisch im Text: Die Notiz kann inzwischen geändert worden sein. */
@@ -168,64 +225,97 @@ export function trageEin(text: string, s: Sitzung): string {
 export interface Buchdaten { autor?: string; isbn?: string; seiten?: number | null; titelbild?: string; themen?: string[]; format?: Format }
 
 export function neueNotiz(gliederung: string, daten: Buchdaten = {}): string {
-  const prozent = !!daten.format && daten.format !== 'Buch';
+  const { format, seiten } = daten;
+  const einheit = einheitVon(format ?? 'Buch');
   // JSON-Zeichenketten sind gültiges YAML; so stören Doppelpunkte und Anführungszeichen nicht.
-  const felder = Object.entries({ ...daten, seiten: prozent ? null : daten.seiten, format: prozent ? daten.format : null }).filter(([, v]) => (Array.isArray(v) ? v.length : v)).map(([n, v]) => `${n}: ${JSON.stringify(v)}`);
+  const felder = Object.entries({ ...daten, seiten: einheit === '%' ? null : seiten, format: einheit ? format : null }).filter(([, v]) => (Array.isArray(v) ? v.length : v))
+    .map(([n, v]) => `${einheit && n === 'seiten' ? 'nummern' : n}: ${JSON.stringify(v)}`);
   const zeilen = ['---', 'lesebuch: true', ...felder, '---', ''];
-  const inhalt = liesInhalt(gliederung, prozent);
-  if (inhalt.zeilen.length) zeilen.push(...inhalt.zeilen.map((z) => alsZeile(z, prozent)));
-  else if (daten.seiten || prozent) zeilen.push(`- [ ] ${GANZES} (ab ${ort(1, prozent)})`);
+  const inhalt = liesInhalt(gliederung, einheit);
+  if (inhalt.zeilen.length) zeilen.push(...inhalt.zeilen.map((z) => alsZeile(z, einheit)));
+  else if (seiten || einheit === '%') zeilen.push(`- [ ] ${GANZES} (ab ${ort(1, einheit)})`);
   return `${zeilen.join('\n').replace(/\n{3,}/g, '\n\n')}\n\n## ${PROTOKOLL}\n`;
 }
 
 // ---------- Inhaltsverzeichnis ----------
 
 const GANZES = 'Ganzes Buch';
-interface Inhaltszeile { teil: boolean; titel: string; von: number | null; fest: string }
+interface Inhaltszeile { teil: boolean; titel: string; von: number | null; bis: number | null }
 export interface Inhalt { zeilen: Inhaltszeile[]; ende: number | null; hinweise: string[] }
 
+// „Teil II“ und „Johannes Paul II“ sind Titel, „Vorwort IX“ ist eine Seitenzahl.
+const ZAEHLWORT = /(?:^|\s)(?:Teil|Band|Buch|Kapitel|Abschnitt|Abteilung|Artikel|Stufe|Part|Book|Chapter|Volume|Vol\.|Kap\.|Bd\.|Paul|Pius|Leo|Benedikt|Gregor|Innozenz|Urban|Karl|Ludwig|Friedrich|Wilhelm|Heinrich|Otto)$/i;
+const TRENNER = '[\\s.…·_,]+';
+const AM_ENDE = {
+  zahl: new RegExp(`^(.*\\p{L}.*?)${TRENNER}(\\d{1,4})$`, 'u'),
+  // Bereiche nur bei Randnummern und römischen Seiten: „Die Jahre 1933-1945“ ist ein Titel.
+  nummern: new RegExp(`^(.*?\\p{L}.*?)${TRENNER}(?:Nr\\.\\s*)?(\\d{1,4})(?:\\s*[–—-]\\s*(\\d{1,4}))?$`, 'u'),
+  roemisch: new RegExp(`^(.*?\\p{L}.*?)${TRENNER}(S\\.\\s*)?([IVXLCD]+|[ivxlcd]+)(?:\\s*[–—-]\\s*([IVXLCD]+|[ivxlcd]+))?$`, 'u'),
+};
+
 /** Liest abgetippte oder eingefügte Inhaltsverzeichnisse: „Christologie ..... 301“. */
-export function liesInhalt(text: string, prozent = false): Inhalt {
+export function liesInhalt(text: string, einheit: Einheit = ''): Inhalt {
   const r: Inhalt = { zeilen: [], ende: null, hinweise: [] };
-  let letzte = 0;
+  let letzte = -Infinity, vorspannOffen = '';
+  const lies = (z: string): { titel: string; von: number; bis: number | null } | null => {
+    const p = liesOrt(z, einheit);
+    if (p) return p;
+    if (einheit === 'Nr.') {
+      const m = AM_ENDE.nummern.exec(z);
+      return m && { titel: m[1]!.trim(), von: Number(m[2]), bis: m[3] ? Number(m[3]) : null };
+    }
+    const m = AM_ENDE.zahl.exec(z.replace(/,?\s+S\.\s*(\d+)$/, ' $1'));
+    if (m) return { titel: m[1]!.trim(), von: Number(m[2]), bis: null };
+    const x = einheit ? null : AM_ENDE.roemisch.exec(z);
+    if (!x) return null;
+    const von = liesZahl(x[3]!), bis = x[4] ? liesZahl(x[4]) : null, titel = x[1]!.trim();
+    if (Number.isNaN(von) || Number.isNaN(bis)) return null;
+    // Ohne „S.“ davor zählt es nur vor der ersten arabischen Seite und nicht nach Wörtern wie „Teil“.
+    return x[2] || (letzte <= 0 && !ZAEHLWORT.test(titel) && !/^[lcd]$/i.test(x[3]!)) ? { titel, von, bis } : null;
+  };
   for (const roh of text.split(/\r?\n/)) {
     let z = roh.trim().replace(/^[-*+]\s+(\[.\]\s+)?/, '');
     if (!z || z.startsWith('```')) continue; // Codeblock aus einer kopierten Antwort
     // „Die Taufe 190?“: beim Scannen schlecht lesbare Seitenzahl
     const unsicher = /\s\d{1,4}\?$/.test(z) && !z.startsWith('#');
     if (unsicher) z = z.slice(0, -1);
-    if (prozent) z = z.replace(/(\d)\s*%$/, '$1');
-    if (z.startsWith('#')) { r.zeilen.push({ teil: true, titel: z.replace(/^#+\s*/, ''), von: null, fest: '' }); continue; }
-    const p = SEITEN.exec(z);
-    const m = /^(.*\p{L}.*?)[\s.…·_,]+(\d{1,4})$/u.exec(z.replace(/,?\s+S\.\s*(\d+)$/, ' $1'));
-    const von = p ? Number(p[2]) : m ? Number(m[2]) : null;
-    const titel = p ? z.replace(SEITEN, '') : m ? m[1]!.trim() : z;
-    if (/^ende$/i.test(titel) && von) { r.ende = von; continue; }
+    if (einheit === '%') z = z.replace(/(\d)\s*%$/, '$1');
+    if (z.startsWith('#')) { r.zeilen.push({ teil: true, titel: z.replace(/^#+\s*/, ''), von: null, bis: null }); continue; }
+    const { titel, von, bis } = lies(z) ?? { titel: z, von: null, bis: null };
+    if (/^ende$/i.test(titel) && von && von > 0) { r.ende = von; continue; }
     // Bei E-Books und Hörbüchern sind Kapitel ohne Angabe der Normalfall.
-    if (von === null && prozent) { r.zeilen.push({ teil: false, titel, von, fest: '' }); continue; }
-    if (von === null) r.hinweise.push(`„${titel}“ hat keine Seitenzahl.`);
-    else if (von < letzte) r.hinweise.push(`„${titel}“ beginnt vor dem Kapitel darüber (${ort(von, prozent)}). Stimmt die Zahl?`);
+    if (von === null && einheit === '%') { r.zeilen.push({ teil: false, titel, von, bis }); continue; }
+    if (von === null) r.hinweise.push(`„${titel}“ hat keine ${einheit ? 'Nummer' : 'Seitenzahl'}.`);
+    else if (von < letzte) r.hinweise.push(`„${titel}“ beginnt vor dem Kapitel darüber (${ort(von, einheit)}). Stimmt die Zahl?`);
     else if (unsicher) r.hinweise.push(`„${titel}“: Seite ${von} war schlecht lesbar. Bitte im Buch prüfen.`);
-    if (von) letzte = von;
-    r.zeilen.push({ teil: false, titel, von, fest: p?.[3] ? `(S. ${p[2]}–${p[3]})` : '' });
+    if (von) {
+      letzte = von;
+      vorspannOffen = von < 0 ? (bis === null ? titel : '') : vorspannOffen;
+      if (von > 0 && vorspannOffen) {
+        r.hinweise.push(`Das Ende von „${vorspannOffen}“ fehlt. Schreib zum Beispiel „${vorspannOffen} IX–XVIII“.`);
+        vorspannOffen = '';
+      }
+    }
+    r.zeilen.push({ teil: false, titel, von, bis });
   }
   return r;
 }
 
-const alsZeile = (z: Inhaltszeile, prozent: boolean) => (z.teil ? `\n## ${z.titel}\n` : `- [ ] ${z.titel}${z.fest ? ` ${z.fest}` : z.von ? ` (ab ${ort(z.von, prozent)})` : ''}`);
+const stelleText = (von: number | null, bis: number | null, e: Einheit) => (!von ? '' : bis !== null && bis >= von ? ` (${spanne(von, bis, e)})` : ` (ab ${ort(von, e)})`);
+const alsZeile = (z: Inhaltszeile, einheit: Einheit) => (z.teil ? `\n## ${z.titel}\n` : `- [ ] ${z.titel}${stelleText(z.von, z.bis, einheit)}`);
 
 /** Ergänzt Kapitel in einer bestehenden Notiz an der richtigen Stelle. Vorhandenes bleibt unberührt. */
-export const ergaenzeKapitel = (text: string, eingabe: string) => ergaenzeZeilen(text, liesInhalt(eingabe, parseBuch(text).prozent).zeilen);
+export const ergaenzeKapitel = (text: string, eingabe: string) => ergaenzeZeilen(text, liesInhalt(eingabe, parseBuch(text).einheit).zeilen);
 
 function ergaenzeZeilen(text: string, neu: Inhaltszeile[]): string {
   const buch = parseBuch(text);
   const nurGanzes = buch.abschnitte.length === 1 && buch.abschnitte[0]!.titel === GANZES;
   let zeilen = text.split('\n');
   if (!buch.abschnitte.length || nurGanzes) {
-    const block = neu.map((z) => alsZeile(z, buch.prozent));
-    const erste = Math.min(...neu.flatMap((z) => z.von ?? []));
+    const block = neu.map((z) => alsZeile(z, buch.einheit));
+    const erste = Math.min(...neu.flatMap((z) => (z.von && z.von > 0 ? z.von : [])));
     // Schon Gelesenes vor dem ersten Kapitel (Vorwort) soll zugeordnet bleiben.
-    if (buch.sitzungen.some((s) => s.seiten && s.seiten.von < erste) && Number.isFinite(erste)) block.unshift(`- [ ] Vorspann (ab ${ort(1, buch.prozent)})`);
+    if (buch.sitzungen.some((s) => s.seiten && s.seiten.von > 0 && s.seiten.von < erste) && Number.isFinite(erste)) block.unshift(`- [ ] Vorspann (ab ${ort(1, buch.einheit)})`);
     const stelle = nurGanzes ? buch.abschnitte[0]!.zeile : zeilen.findIndex((z) => new RegExp(`^#{1,6}\\s+${PROTOKOLL}\\s*$`).test(z));
     if (stelle < 0) return `${text.trimEnd()}\n\n${block.join('\n').trim()}\n`;
     zeilen.splice(stelle, nurGanzes ? 1 : 0, ...block.join('\n').split('\n'), ...(nurGanzes ? [] : ['']));
@@ -236,7 +326,7 @@ function ergaenzeZeilen(text: string, neu: Inhaltszeile[]): string {
     const da = parseBuch(zeilen.join('\n')).abschnitte;
     if (da.some((a) => a.titel === z.titel && (!z.von || a.seiten?.von === z.von))) continue;
     const davor = z.von ? da.filter((a) => a.seiten && a.seiten.von <= z.von!).sort((a, b) => a.seiten!.von - b.seiten!.von).at(-1) : da.at(-1);
-    zeilen.splice(davor ? davor.zeile + 1 : da[0]!.zeile, 0, alsZeile(z, buch.prozent));
+    zeilen.splice(davor ? davor.zeile + 1 : da[0]!.zeile, 0, alsZeile(z, buch.einheit));
   }
   return zeilen.join('\n');
 }
@@ -249,7 +339,7 @@ export interface KapitelEdit { id: string | null; titel: string; von: number | n
  * `teile` ordnet alten Überschriften neue zu. `ids` sagt, wie die Kapitel jetzt heißen.
  */
 export function bearbeiteKapitel(text: string, kapitel: KapitelEdit[], teile: Map<string, string>): { text: string; ids: Map<string, string> } {
-  const { abschnitte: vorher, prozent } = parseBuch(text);
+  const { abschnitte: vorher, einheit } = parseBuch(text);
   const zeilen: (string | null)[] = text.split('\n');
   const bleibt: string[] = [];
   for (const a of vorher) {
@@ -263,19 +353,18 @@ export function bearbeiteKapitel(text: string, kapitel: KapitelEdit[], teile: Ma
     bleibt.push(a.id);
     if (!e || (e.titel === a.titel && e.von === (a.seiten?.von ?? null))) continue;
     const alt = AUFGABE.exec(zeilen[a.zeile]!)!;
-    const bis = Number((prozent ? PROZENT : SEITEN).exec(alt[4]!.replace(MARKEN, ''))?.[3] ?? 0);
-    const seiten = !e.von ? '' : bis >= e.von ? ` (${ort(`${e.von}–${bis}`, prozent)})` : ` (ab ${ort(e.von, prozent)})`;
-    zeilen[a.zeile] = `${alt[1]}${alt[2]}${alt[3]}${e.titel}${seiten}${a.marken.map((m) => ` #${m}`).join('')}`;
+    const bis = liesOrt(alt[4]!.replace(MARKEN, ''), einheit)?.bis ?? null;
+    zeilen[a.zeile] = `${alt[1]}${alt[2]}${alt[3]}${e.titel}${stelleText(e.von, bis, einheit)}${a.marken.map((m) => ` #${m}`).join('')}`;
   }
   const neu = zeilen.filter((z) => z !== null);
   // Die Reihenfolge ist unverändert, darum gehören alte und neue Namen der Reihe nach zusammen.
   const ids = new Map(parseBuch(neu.join('\n')).abschnitte.map((a, i) => [bleibt[i]!, a.id]));
   const protokoll = neu.map((z) => {
-    const id = SITZUNG.exec(z)?.[8]?.trim();
+    const id = SITZUNG.exec(z)?.[5]?.trim();
     const ziel = id && ids.get(id);
     return ziel && ziel !== id ? z.slice(0, z.lastIndexOf(id)) + ziel : z;
   }).join('\n');
-  const dazu = kapitel.filter((x) => !x.id && !x.weg).map((x) => ({ teil: false, titel: x.titel, von: x.von, fest: '' }));
+  const dazu = kapitel.filter((x) => !x.id && !x.weg).map((x) => ({ teil: false, titel: x.titel, von: x.von, bis: null }));
   return { text: dazu.length ? ergaenzeZeilen(protokoll, dazu) : protokoll, ids };
 }
 
@@ -319,7 +408,7 @@ export function verteile(buch: Buch, s: Sitzung): Map<string, { seiten: number; 
   };
   const b = buch.abschnitte.flatMap((a) => a.seiten ?? []);
   const von = Math.max(s.seiten.von, b.reduce((m, x) => Math.min(m, x.von), Infinity));
-  const bis = Math.min(s.seiten.bis, b.reduce((m, x) => Math.max(m, x.bis), 0));
+  const bis = Math.min(s.seiten.bis, b.reduce((m, x) => Math.max(m, x.bis), -Infinity));
   for (let p = von; p <= bis; p++) {
     const inEigen = eigen?.seiten && eigen.seiten.von <= p && p <= eigen.seiten.bis;
     gib((inEigen ? eigen : abschnittZuSeite(buch, p) ?? eigen)?.id, 1);
@@ -504,10 +593,10 @@ export function minutenJeTag(sitzungen: Sitzung[]): Map<string, number> {
   return tage;
 }
 
-/** Seiten zählen am Tag des Beginns. Prozent sind keine Seiten. */
+/** Seiten zählen am Tag des Beginns. Prozent und Randnummern sind keine Seiten. */
 export function seitenJeTag(sitzungen: Sitzung[]): Map<string, number> {
   const tage = new Map<string, number>();
-  for (const s of sitzungen) if (s.seiten && !s.seiten.prozent) tage.set(s.datum, (tage.get(s.datum) ?? 0) + seitenzahl(s.seiten));
+  for (const s of sitzungen) if (s.seiten && !s.seiten.einheit) tage.set(s.datum, (tage.get(s.datum) ?? 0) + seitenzahl(s.seiten));
   return tage;
 }
 
@@ -553,8 +642,9 @@ export const datumKurz = (d: string) => (d ? `${Number(d.slice(8))}.${Number(d.s
 // ---------- Karte je Seite ----------
 
 export interface Seitenkarte {
-  von: number; bis: number;
-  /** Minuten je Seite, Index 0 = Seite `von`. */
+  /** Zusammenhängende Seiten, erst römische, dann arabische. */
+  bloecke: { von: number; bis: number }[];
+  /** Minuten je Seite, über die Blöcke hinweg gezählt. */
   minuten: number[];
   /** Wert, ab dem die höchste Stufe gilt. */
   max: number;
@@ -569,10 +659,12 @@ export function seitenkarte(buch: Buch): Seitenkarte | null {
   const ausAbschnitten = buch.abschnitte.flatMap((a) => a.seiten ?? []);
   const alle = ausAbschnitten.length ? ausAbschnitten : buch.sitzungen.flatMap((s) => s.seiten ?? []);
   if (!alle.length) return null;
-  const von = alle.reduce((m, s) => Math.min(m, s.von), Infinity);
-  // Obergrenze, damit ein Tippfehler wie „S. 1–9999999“ nicht die Ansicht lahmlegt.
-  const bis = Math.min(von + 9999, alle.reduce((m, s) => Math.max(m, s.bis), 0));
-  const minuten = new Array<number>(bis - von + 1).fill(0);
+  const bloecke = [alle.filter((s) => s.von < 0), alle.filter((s) => s.von > 0)].filter((x) => x.length).map((x) => {
+    const von = x.reduce((m, s) => Math.min(m, s.von), Infinity);
+    // Obergrenze, damit ein Tippfehler wie „S. 1–9999999“ nicht die Ansicht lahmlegt.
+    return { von, bis: Math.min(von + 9999, x.reduce((m, s) => Math.max(m, s.bis), von)) };
+  });
+  const minuten = new Array<number>(bloecke.reduce((n, b) => n + seitenzahl(b), 0)).fill(0);
   const seitenVon = new Map(buch.abschnitte.map((a) => [a.id, a.seiten]));
   let geschaetzt = 0, ohne = 0;
   for (const s of buch.sitzungen) {
@@ -580,14 +672,34 @@ export function seitenkarte(buch: Buch): Seitenkarte | null {
     if (!b) { ohne += s.minuten; continue; }
     if (!s.seiten) geschaetzt++;
     const je = s.minuten / seitenzahl(b);
-    const a = Math.max(b.von, von), e = Math.min(b.bis, bis);
-    for (let p = a; p <= e; p++) minuten[p - von]! += je;
-    ohne += je * (seitenzahl(b) - Math.max(0, e - a + 1));
+    let drin = 0, ab = 0;
+    for (const x of bloecke) {
+      for (let p = Math.max(b.von, x.von); p <= Math.min(b.bis, x.bis); p++) { minuten[ab + p - x.von]! += je; drin++; }
+      ab += seitenzahl(x);
+    }
+    ohne += je * (seitenzahl(b) - drin);
   }
   // 95. Perzentil statt Höchstwert: Eine einzelne Ausreißerseite soll nicht den Rest verblassen lassen.
   const gelesen = minuten.filter((m) => m > 0).sort((x, y) => x - y);
   const max = gelesen.length ? gelesen[Math.ceil(gelesen.length * 0.95) - 1]! : 0;
-  return { von, bis, minuten, max, geschaetzt, ohne: Math.round(ohne) };
+  return { bloecke, minuten, max, geschaetzt, ohne: Math.round(ohne) };
+}
+
+/** Platz einer Seite in der Karte, -1 außerhalb. */
+export function kartenplatz(s: Seitenkarte, seite: number): number {
+  let ab = 0;
+  for (const b of s.bloecke) {
+    if (seite >= b.von && seite <= b.bis) return ab + seite - b.von;
+    ab += seitenzahl(b);
+  }
+  return -1;
+}
+export function kartenseite(s: Seitenkarte, platz: number): number {
+  for (const b of s.bloecke) {
+    if (platz < seitenzahl(b)) return b.von + platz;
+    platz -= seitenzahl(b);
+  }
+  return s.bloecke.at(-1)!.bis;
 }
 
 /** Fasst benachbarte Seiten mit gleichem Wert zusammen. */

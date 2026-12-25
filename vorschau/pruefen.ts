@@ -54,6 +54,9 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Zitat', { exact: true }).click();
   await s.getByLabel('Seite', { exact: true }).fill('357');
   await s.getByLabel('Notiz', { exact: true }).fill('Wahrer Gott und wahrer Mensch.');
+  await s.getByLabel('Bibelstelle').fill('Joh 1,14');
+  await s.getByLabel('Stichworte').fill('Freier Wille, Gnade');
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/notiz2.png' });
   await s.getByText('Speichern', { exact: true }).click();
   await s.getByText('Lesenotizen (2)').waitFor();
   const [nt, bt] = await s.evaluate(() => [(window as any).texte['Lesenotizen/Beispiel-Dogmatik – Lesenotizen.md'], (window as any).texte['Beispiel-Dogmatik.md']]);
@@ -386,8 +389,8 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Lesezeit läuft').waitFor();
   assert.equal(await s.locator('.lf-buch .mod-cta').count(), 0);
   // Lernen: Wiederholen, Prüfung, Lehrstück
-  await s.getByLabel('Buch', { exact: true }).selectOption({ label: 'Lernen' });
-  await s.getByText('Prüfung planen').click();
+  await s.getByLabel('Buch', { exact: true }).selectOption({ label: 'Planen' });
+  await s.getByText('Neuer Termin').click();
   await s.getByLabel('Name', { exact: true }).fill('Dogmatik I');
   await s.getByLabel('Suchen').fill('beispiel sünde');
   await s.locator('.lf-wahl').first().waitFor();
@@ -402,8 +405,8 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Speichern', { exact: true }).click();
   await s.getByText('31.12.2026, noch 7 Tage').waitFor();
   await s.getByText(/^Heute: \d+ von \d+ Seiten|^Heute geschafft/).waitFor();
-  assert.match(await notiz(), /3\.2 Sünde.* #prüfung\/Dogmatik_I\n/);
-  await s.locator('.lf-karte', { hasText: 'Lehrstücke' }).getByText('Neu', { exact: true }).click();
+  assert.match(await notiz(), /3\.2 Sünde.* #termin\/Dogmatik_I\n/);
+  await s.locator('.lf-karte', { hasText: 'Sammlungen' }).getByText('Neu', { exact: true }).click();
   await s.getByText('Taufe', { exact: true }).click();
   assert.equal(await s.getByLabel('Suchen').inputValue(), 'Taufe');
   await s.locator('.lf-wahl input').first().check();
@@ -411,12 +414,12 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.locator('.lf-wahl input').first().check();
   await s.getByText('Speichern', { exact: true }).click();
   await s.getByText(/^2 Kapitel, /).waitFor();
-  assert.match(await notiz(), /Taufe.* #lehrstück\/Taufe\n/);
+  assert.match(await notiz(), /Taufe.* #sammlung\/Taufe\n/);
   // Umbenennen nimmt die Kapitel mit
-  await s.getByLabel('Prüfung Dogmatik I ändern').click();
+  await s.getByLabel('Termin Dogmatik I ändern').click();
   await s.getByLabel('Name', { exact: true }).fill('Dogmatik II');
   await s.getByText('Speichern', { exact: true }).click();
-  await s.getByLabel('Prüfung Dogmatik II ändern').waitFor();
+  await s.getByLabel('Termin Dogmatik II ändern').waitFor();
   assert.doesNotMatch(await notiz(), /Dogmatik_I[ \n]/);
   await s.waitForTimeout(100);
   assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -437,6 +440,42 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Wie verhält sich das zu Luther?').waitFor();
   await s.getByLabel('Art', { exact: true }).selectOption('');
   await s.screenshot({ path: `vorschau/notizen-${thema}.png` });
+  await s.getByLabel('Stichwort', { exact: true }).selectOption('Gnade');
+  await s.getByText('1 Notiz', { exact: true }).waitFor();
+  await s.getByLabel('Bibelstelle').selectOption('Joh 1');
+  await s.getByText('Wahrer Gott und wahrer Mensch.').waitFor();
+  await s.screenshot({ path: `vorschau/notizen-${thema}.png` });
+  // Dokument mit Randnummern und Buch mit römischen Seiten
+  const neuesBuch = async (titel: string, format: string, seiten: string, kapitel: string) => {
+    await s.getByText('Neues Buch', { exact: true }).click();
+    await s.getByLabel('Titel').fill(titel);
+    await s.getByLabel('Format').selectOption(format);
+    await s.getByLabel(format === 'Buch' ? 'Seiten' : 'Letzte Nummer', { exact: true }).fill(seiten);
+    await s.getByLabel('Kapitel', { exact: true }).fill(kapitel);
+    await s.getByText('Anlegen').click();
+    await s.locator('.modal').waitFor({ state: 'detached' });
+  };
+  await neuesBuch('Lumen Gentium', 'Randnummern', '69', 'Mysterium 1–8\nVolk Gottes 9');
+  await s.getByText('Anfangen mit Nr. 1').waitFor();
+  await s.getByText('Nr. 9–69 · offen').waitFor();
+  await neuesBuch('Mit Vorwort', 'Buch', '40', 'Vorwort IX–XVIII\nAnfang 1');
+  await s.getByText('Anfangen mit S. IX').waitFor();
+  await s.getByLabel('Weiterlesen nachtragen').click();
+  await s.getByLabel('Minuten', { exact: true }).fill('30');
+  await s.getByLabel('Bis Seite').fill('5');
+  await s.getByText('Speichern', { exact: true }).click();
+  await hinweis('Römische und normale Seiten');
+  await s.getByLabel('Bis Seite').fill('xviii');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.getByText('Weiterlesen ab S. 1', { exact: true }).waitFor();
+  await s.getByText('S. IX–XVIII · gelesen').waitFor();
+  await s.getByText('Am intensivsten: S. IX–XVIII').waitFor();
+  await s.screenshot({ path: `vorschau/roemisch-${thema}.png`, fullPage: true });
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  assert.equal(await s.getByLabel('Anfangsseite').first().inputValue(), 'IX');
+  await s.getByLabel('Anfangsseite').first().fill('vii');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.getByText('S. VII–XVIII').waitFor();
   // Leseziele
   await s.getByLabel('Buch', { exact: true }).selectOption({ label: 'Statistik' });
   await s.getByText('Neues Ziel').click();

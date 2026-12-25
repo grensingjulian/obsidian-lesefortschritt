@@ -18,10 +18,12 @@ test('Marken lesen, setzen und beim Bearbeiten behalten', () => {
 });
 
 test('Namen von Marken', () => {
-  assert.equal(l.alsMarke('prüfung', ' Dogmatik I (Teil 2)! '), 'prüfung/Dogmatik_I_Teil_2');
+  assert.equal(l.alsMarke('termin', ' Dogmatik I (Teil 2)! '), 'termin/Dogmatik_I_Teil_2');
   assert.equal(l.markenName('lehrstück/Zwei-Naturen-Lehre_1'), 'Zwei-Naturen-Lehre 1');
-  assert.equal(l.alsMarke('prüfung', ' ?! '), '');
-  assert.deepEqual(l.alleMarken([b(NOTIZ), b(NOTIZ.replace('Taufe', 'taufe'))], 'lehrstück'), ['lehrstück/Taufe']);
+  assert.equal(l.alsMarke('termin', ' ?! '), '');
+  assert.equal(l.alsMarke('termin', 'Neu', 'prüfung/Alt'), 'prüfung/Neu');
+  assert.deepEqual(l.alleMarken([b('- [ ] A #termin/Predigt #prüfung/Examen #sammlung/Taufe')], 'termin'), ['prüfung/Examen', 'termin/Predigt']);
+  assert.deepEqual(l.alleMarken([b(NOTIZ), b(NOTIZ.replace('Taufe', 'taufe'))], 'sammlung'), ['lehrstück/Taufe']);
 });
 
 test('Wiederholen: Abstand wächst mit jedem vollständigen Lesen', () => {
@@ -46,4 +48,11 @@ test('Prüfungsplan rechnet mit dem Stand von heute früh', () => {
   t = k.setzeStatus(t, 'B', 'x');
   assert.deepEqual([plan().offen, plan().naechstes], [0, null]);
   assert.equal(l.plan([b(NOTIZ)], P, '2026-12-24', '2026-12-24').heuteZiel, 0);
+});
+
+test('Plan zählt Randnummern, wenn alles danach geht', () => {
+  const x = b('- [ ] A (Nr. 1–30) #termin/Sitzung');
+  assert.deepEqual([l.plan([x], 'termin/Sitzung', '2026-12-27', '2026-12-24')].map((p) => [p.einheit, p.heuteZiel, p.ohneSeiten]), [['Nr.', 10, 0]]);
+  const y = b('- [ ] A (S. 1–60) #termin/Sitzung');
+  assert.deepEqual([l.plan([x, y], 'termin/Sitzung', '2026-12-27', '2026-12-24')].map((p) => [p.einheit, p.heuteZiel, p.ohneSeiten]), [['', 20, 1]]);
 });

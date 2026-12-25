@@ -1,6 +1,7 @@
 // Karten und Dialoge, die nicht zum Kern der Buchansicht gehören.
 import { Modal, Notice, Setting } from 'obsidian';
 import * as k from './kern.ts';
+import { bibelkapitel } from './bibel.ts';
 import * as l from './lernen.ts';
 import * as n from './notizen.ts';
 import * as r from './rueckblick.ts';
@@ -56,12 +57,12 @@ class Bewerten extends Modal {
   override onClose() { this.contentEl.empty(); }
 }
 
-// ---------- Lernen ----------
+// ---------- Planen ----------
 
-export function lernAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
+export function planAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   wiederholen(el, plugin, buecher);
-  pruefungen(el, plugin, buecher);
-  lehrstuecke(el, plugin, buecher);
+  termine(el, plugin, buecher);
+  sammlungen(el, plugin, buecher);
 }
 
 /** Zeile für ein Kapitel aus irgendeinem Buch: Antippen öffnet das Buch, daneben nachtragen und starten. */
@@ -102,44 +103,45 @@ function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[
   if (spaeter.length > 5) karte.createDiv({ cls: 'lf-leise', text: `und ${spaeter.length - 5} weitere` });
 }
 
-function pruefungen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
+function termine(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const heute = k.lokal(new Date()).datum;
-  const karte = abschnittKarte(el, 'Prüfungen', (rechts) => knopf(rechts, 'Prüfung planen', () => new Zuordnen(plugin, buecher, 'prüfung', '').open()));
+  const karte = abschnittKarte(el, 'Termine', (rechts) => knopf(rechts, 'Neuer Termin', () => new Zuordnen(plugin, buecher, 'termin', '').open()));
   const { pruefungen: daten } = plugin.daten;
-  const eintraege = l.alleMarken(buecher, 'prüfung').map((marke) => ({ marke, datum: daten.find((x) => l.gleicheMarke(x.marke, marke))?.datum ?? '' }))
+  const eintraege = l.alleMarken(buecher, 'termin').map((marke) => ({ marke, datum: daten.find((x) => l.gleicheMarke(x.marke, marke))?.datum ?? '' }))
     .sort((a, b) => (a.datum || '9').localeCompare(b.datum || '9'));
-  if (!eintraege.length) karte.createDiv({ cls: 'lf-leise', text: 'Wähle Kapitel aus einem oder mehreren Büchern und ein Datum. Du siehst dann, wie viele Seiten du am Tag lesen musst.' });
+  if (!eintraege.length) karte.createDiv({ cls: 'lf-leise', text: 'Für Prüfung, Predigt, Sitzung oder Lesekreis: Wähle Kapitel aus einem oder mehreren Büchern und ein Datum. Du siehst dann, wie viel du am Tag lesen musst.' });
   for (const { marke, datum } of eintraege) {
     const box = karte.createDiv({ cls: 'lf-pruefung' });
     const kopf = box.createDiv({ cls: 'lf-teil' });
     kopf.createSpan({ text: l.markenName(marke) });
-    symbol(kopf, 'pencil', `Prüfung ${l.markenName(marke)} ändern`, () => new Zuordnen(plugin, buecher, 'prüfung', marke).open());
+    symbol(kopf, 'pencil', `Termin ${l.markenName(marke)} ändern`, () => new Zuordnen(plugin, buecher, 'termin', marke).open());
     const p = l.plan(buecher, marke, datum || heute, heute);
+    const { viele } = k.WORT[p.einheit];
     const bis = datum ? l.tageBis(heute, datum) : NaN;
     box.createDiv({ cls: 'lf-leise', text: !datum ? 'Kein Datum gesetzt' : `${datumLang(datum)}, ${bis > 0 ? `noch ${tageText(bis)}` : bis === 0 ? 'heute' : 'vorbei'}` });
     if (p.seiten) balken(box, 1 - p.offen / p.seiten);
-    const rest = [p.offen ? `noch ${p.offen} von ${p.seiten} Seiten` : '', p.ohneSeiten ? `${p.ohneSeiten} Kapitel ohne Seitenzahl offen` : ''].filter(Boolean).join(', ');
+    const rest = [p.offen ? `noch ${p.offen} von ${p.seiten} ${viele}` : '', p.ohneSeiten ? `${p.ohneSeiten} Kapitel ohne Angabe offen` : ''].filter(Boolean).join(', ');
     box.createDiv({ cls: 'lf-leise', text: rest ? rest[0]!.toUpperCase() + rest.slice(1) : 'Alles gelesen' });
     if (bis > 0 && p.heuteZiel) {
-      box.createDiv({ cls: 'lf-weiter-titel', text: p.heute >= p.heuteZiel ? `Heute geschafft: ${p.heute} von ${p.heuteZiel} Seiten`
-        : `Heute: ${p.heute} von ${p.heuteZiel} Seiten${p.minuten ? `, insgesamt etwa ${k.dauer(p.minuten)}` : ''}` });
+      box.createDiv({ cls: 'lf-weiter-titel', text: p.heute >= p.heuteZiel ? `Heute geschafft: ${p.heute} von ${p.heuteZiel} ${viele}`
+        : `Heute: ${p.heute} von ${p.heuteZiel} ${viele}${p.minuten ? `, insgesamt etwa ${k.dauer(p.minuten)}` : ''}` });
     }
     if (p.naechstes && !(bis < 0)) kapitelZeile(box, plugin, p.naechstes.b, p.naechstes.abschnitt, 'als Nächstes');
   }
 }
 
-function lehrstuecke(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
-  const marken = l.alleMarken(buecher, 'lehrstück');
+function sammlungen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
+  const marken = l.alleMarken(buecher, 'sammlung');
   const marke = marken.find((m) => l.gleicheMarke(m, plugin.daten.lehrstueck)) ?? marken[0];
-  const karte = abschnittKarte(el, 'Lehrstücke', (rechts) => {
+  const karte = abschnittKarte(el, 'Sammlungen', (rechts) => {
     if (marke) {
-      auswahl(rechts, 'Lehrstück', marken.map((m): [string, string] => [m, l.markenName(m)]), marke, (v) => plugin.merke({ lehrstueck: v }));
-      symbol(rechts, 'pencil', `Lehrstück ${l.markenName(marke)} ändern`, () => new Zuordnen(plugin, buecher, 'lehrstück', marke).open());
+      auswahl(rechts, 'Sammlung', marken.map((m): [string, string] => [m, l.markenName(m)]), marke, (v) => plugin.merke({ lehrstueck: v }));
+      symbol(rechts, 'pencil', `Sammlung ${l.markenName(marke)} ändern`, () => new Zuordnen(plugin, buecher, 'sammlung', marke).open());
     }
-    knopf(rechts, 'Neu', () => new Zuordnen(plugin, buecher, 'lehrstück', '').open());
+    knopf(rechts, 'Neu', () => new Zuordnen(plugin, buecher, 'sammlung', '').open());
   });
   if (!marke) {
-    karte.createDiv({ cls: 'lf-leise', text: 'Verbinde Kapitel zum selben Thema über mehrere Bücher, zum Beispiel alles zur Rechtfertigung.' });
+    karte.createDiv({ cls: 'lf-leise', text: 'Stell Kapitel zum selben Thema aus mehreren Büchern zusammen, zum Beispiel alles zur Rechtfertigung oder zur Zellteilung.' });
     return;
   }
   const werte = buecher.flatMap((g) => g.werte.filter((w) => l.hatMarke(w.abschnitt, marke)).map((w) => ({ g, w })));
@@ -150,9 +152,11 @@ function lehrstuecke(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[
   }
 }
 
+/** Ob mit alter oder neuer Vorsilbe: Zwei gleiche Namen wären nicht zu unterscheiden. */
+const gleicherName = (marke: string, name: string) => l.gleicheMarke(marke, l.alsMarke('sammlung', name, marke));
 const LEHRSTUECKE = ['Schrift', 'Gotteslehre', 'Trinität', 'Schöpfung', 'Sünde', 'Christologie', 'Rechtfertigung', 'Heiligung', 'Kirche', 'Taufe', 'Abendmahl', 'Eschatologie'];
 
-/** Kapitel aus allen Büchern einem Lehrstück oder einer Prüfung zuordnen. */
+/** Kapitel aus allen Büchern einer Sammlung oder einem Termin zuordnen. */
 class Zuordnen extends Modal {
   private plugin: Lesefortschritt;
   private buecher: Geladen[];
@@ -162,34 +166,35 @@ class Zuordnen extends Modal {
 
   override onOpen() {
     const { plugin, buecher, art, alt, contentEl: el } = this;
-    const pruefung = art === 'prüfung';
-    this.titleEl.setText(pruefung ? (alt ? 'Prüfung ändern' : 'Prüfung planen') : alt ? 'Lehrstück ändern' : 'Neues Lehrstück');
+    const termin = art === 'termin';
+    this.titleEl.setText(termin ? (alt ? 'Termin ändern' : 'Neuer Termin') : alt ? 'Sammlung ändern' : 'Neue Sammlung');
     const vorhandene = l.alleMarken(buecher, art);
     let name = alt ? l.markenName(alt) : '', laeuft = false;
     let datum = plugin.daten.pruefungen.find((x) => l.gleicheMarke(x.marke, alt))?.datum ?? '';
     const schluessel = (g: Geladen, a: k.Abschnitt) => `${g.datei.path}\n${a.id}`;
     const gewaehlt = new Set(buecher.flatMap((g) => g.buch.abschnitte.filter((a) => alt && l.hatMarke(a, alt)).map((a) => schluessel(g, a))));
 
-    let namensfeld!: HTMLInputElement, suche!: HTMLInputElement, selbstGesucht = !!alt || pruefung;
+    let namensfeld!: HTMLInputElement, suche!: HTMLInputElement, selbstGesucht = !!alt || termin;
     // Wer „Taufe“ eintippt, sieht gleich die Kapitel mit „Taufe“ im Titel.
     const neuerName = (v: string) => { name = v; if (!selbstGesucht) { suche.value = v; zeige(); } };
     new Setting(el).setName('Name').addText((t) => {
       namensfeld = t.inputEl;
-      t.setPlaceholder(pruefung ? 'Dogmatik I' : 'Rechtfertigung').setValue(name).onChange(neuerName);
+      t.setPlaceholder(termin ? 'Prüfung, Predigt, Lesekreis …' : 'Rechtfertigung').setValue(name).onChange(neuerName);
     });
-    if (pruefung) new Setting(el).setName('Datum').addText((t) => { t.inputEl.type = 'date'; t.setValue(datum).onChange((v) => { datum = v; }); });
-    else if (!alt) {
+    if (termin) new Setting(el).setName('Datum').addText((t) => { t.inputEl.type = 'date'; t.setValue(datum).onChange((v) => { datum = v; }); });
+    // Vorschläge aus der Dogmatik nur, wenn auch Theologie im Regal steht.
+    else if (!alt && buecher.some((g) => g.themen.some((x) => /theolog|dogmati/i.test(x)))) {
       const reihe = el.createDiv({ cls: 'lf-themen' });
-      for (const x of LEHRSTUECKE.filter((y) => !vorhandene.some((v) => l.gleicheMarke(v, l.alsMarke(art, y))))) knopf(reihe, x, () => { namensfeld.value = x; neuerName(x); });
+      for (const x of LEHRSTUECKE.filter((y) => !vorhandene.some((v) => gleicherName(v, y)))) knopf(reihe, x, () => { namensfeld.value = x; neuerName(x); });
     }
     new Setting(el).setName('Suchen').addText((t) => {
       suche = t.inputEl;
-      t.setPlaceholder('Kapitel, Buch oder Lehrstück').onChange(() => { selbstGesucht = true; zeige(); });
+      t.setPlaceholder('Kapitel, Buch oder Sammlung').onChange(() => { selbstGesucht = true; zeige(); });
     });
     const liste = el.createDiv({ cls: 'lf-wahlliste' });
     const stand = el.createDiv({ cls: 'lf-leise', attr: { role: 'status' } });
     const zaehle = () => {
-      const seiten = buecher.flatMap((g) => g.buch.abschnitte.filter((a) => a.seiten && !a.seiten.prozent && gewaehlt.has(schluessel(g, a)))).reduce((n, a) => n + k.seitenzahl(a.seiten), 0);
+      const seiten = buecher.flatMap((g) => g.buch.abschnitte.filter((a) => a.seiten && !a.seiten.einheit && gewaehlt.has(schluessel(g, a)))).reduce((n, a) => n + k.seitenzahl(a.seiten), 0);
       stand.setText(`${gewaehlt.size} Kapitel gewählt${seiten ? `, ${seiten} Seiten` : ''}`);
     };
     const zeige = () => {
@@ -232,7 +237,7 @@ class Zuordnen extends Modal {
           }).filter((x) => x.alt.join() !== x.neu.join());
           if (aendern.length) await plugin.app.vault.process(g.datei, (t) => aendern.reduce((s, x) => k.setzeMarken(s, x.id, x.neu), t));
         }
-        if (pruefung) {
+        if (termin) {
           plugin.daten.pruefungen = plugin.daten.pruefungen.filter((x) => !l.gleicheMarke(x.marke, alt) && !l.gleicheMarke(x.marke, neu));
           if (neu) plugin.daten.pruefungen.push({ marke: neu, datum });
         } else plugin.daten.lehrstueck = neu;
@@ -244,10 +249,10 @@ class Zuordnen extends Modal {
     const unten = new Setting(el.createDiv({ cls: 'lf-fuss' }));
     if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void schreibe(''));
     unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => {
-      const neu = l.alsMarke(art, name);
+      const neu = l.alsMarke(art, name, alt);
       if (!neu) return void new Notice('Bitte einen Namen angeben.');
-      if (!(alt && l.gleicheMarke(neu, alt)) && vorhandene.some((v) => l.gleicheMarke(v, neu))) return void new Notice(`„${l.markenName(neu)}“ gibt es schon.`);
-      if (pruefung && !k.istDatum(datum)) return void new Notice('Bitte ein Datum angeben.');
+      if (!(alt && l.gleicheMarke(neu, alt)) && vorhandene.some((v) => gleicherName(v, name))) return void new Notice(`„${l.markenName(neu)}“ gibt es schon.`);
+      if (termin && !k.istDatum(datum)) return void new Notice('Bitte ein Datum angeben.');
       if (!gewaehlt.size) return void new Notice('Bitte mindestens ein Kapitel wählen.');
       void schreibe(neu);
     }));
@@ -261,27 +266,39 @@ const SCHRITT = 30;
 export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const mitName = buecher.map((g) => ({ g, name: g.datei.basename, notizen: g.notizen }));
   const alle = mitName.flatMap((b) => b.notizen);
-  const karte = abschnittKarte(el, 'Lesenotizen', (rechts) => auswahl(rechts, 'Art', [['', 'Alle Arten'], ['offen', 'Offene Fragen'], ...n.ARTEN.map((a): [string, string] => [a, { Gedanke: 'Gedanken', Zitat: 'Zitate', Frage: 'Fragen', These: 'Thesen' }[a]])],
-    plugin.notizart, (v) => { plugin.notizart = v as n.Auswahl; anzahl = SCHRITT; zeige(); }));
-  const suche = karte.createEl('input', { cls: 'lf-suche', attr: { type: 'search', placeholder: 'Suchen', 'aria-label': 'Notizen durchsuchen' } });
-  suche.value = plugin.suche;
+  const { filter } = plugin;
+  const neu = (teil: Partial<n.Filter>) => { Object.assign(filter, teil); anzahl = SCHRITT; zeige(); };
+  const karte = abschnittKarte(el, 'Lesenotizen', (rechts) => auswahl(rechts, 'Art', [['', 'Alle Arten'], ['offen', 'Offene Fragen'], ...n.ARTEN.map((a): [string, string] => [a, n.MEHRZAHL[a]])],
+    filter.art, (v) => neu({ art: v as n.Auswahl })));
+  const worte = n.alleStichworte(alle), kapitel = bibelkapitel(alle.map((e) => e.bibel));
+  if (worte.length || kapitel.length) {
+    const reihe = karte.createDiv({ cls: 'lf-kopf' });
+    // Einen Filter, den es nicht mehr gibt, nicht unsichtbar weiterwirken lassen.
+    if (!worte.some((x) => x.name === filter.stichwort)) filter.stichwort = '';
+    if (!kapitel.some((x) => x.name === filter.bibel)) filter.bibel = '';
+    if (worte.length) auswahl(reihe, 'Stichwort', [['', 'Alle Stichworte'], ...worte.map((x): [string, string] => [x.name, `${x.name.replace(/_/g, ' ')} (${x.anzahl})`])], filter.stichwort, (v) => neu({ stichwort: v }));
+    if (kapitel.length) auswahl(reihe, 'Bibelstelle', [['', 'Alle Bibelstellen'], ...kapitel.map((x): [string, string] => [x.name, `${x.name} (${x.anzahl})`])], filter.bibel, (v) => neu({ bibel: v }));
+  } else Object.assign(filter, { stichwort: '', bibel: '' });
+  const suche = karte.createEl('input', { cls: 'lf-suche', attr: { type: 'search', placeholder: 'Suchen, auch „Röm 3“', 'aria-label': 'Notizen durchsuchen' } });
+  suche.value = filter.suche;
   const stand = karte.createDiv({ cls: 'lf-leise', attr: { role: 'status' } });
   const liste = karte.createDiv();
   let anzahl = SCHRITT;
   const zeige = () => {
     liste.empty();
-    const treffer = n.findeNotizen(mitName, plugin.suche, plugin.notizart);
+    const treffer = n.findeNotizen(mitName, filter);
     stand.setText(!alle.length ? 'Noch keine Lesenotizen. Du schreibst sie in einem Buch mit „Neue Notiz“.' : treffer.length === 1 ? '1 Notiz' : `${treffer.length} Notizen`);
     for (const { b, e } of treffer.slice(0, anzahl)) {
       const z = liste.createEl('button', { cls: 'lf-notiz' });
-      z.createDiv({ cls: 'lf-leise', text: [b.name, e.seite ? k.ort(e.seite, b.g.buch.prozent) : '', e.offen ? 'offene Frage' : e.art].filter(Boolean).join(' · ') });
+      z.createDiv({ cls: 'lf-leise', text: [b.name, e.seite ? k.ort(e.seite, b.g.buch.einheit) : '', e.offen ? 'offene Frage' : e.art].filter(Boolean).join(' · ') });
       z.createDiv({ cls: 'lf-notiz-text lf-notiz-lang', text: e.voll });
-      if (e.kapitel) z.createDiv({ cls: 'lf-leise', text: e.kapitel });
+      const unten = [e.kapitel, ...e.bibel.filter((x) => !`${e.kapitel}\n${e.voll}`.includes(x.text)).map((x) => x.text), ...e.stichworte.map((x) => `#${x}`)].filter(Boolean).join(' · ');
+      if (unten) z.createDiv({ cls: 'lf-leise', text: unten });
       z.addEventListener('click', () => void plugin.app.workspace.getLeaf('tab').openFile(b.g.notiz!, { eState: { line: e.zeile } }).catch(meldung));
     }
     if (treffer.length > anzahl) knopf(liste, 'Mehr anzeigen', () => { anzahl += SCHRITT; zeige(); });
   };
-  suche.addEventListener('input', () => { plugin.suche = suche.value; anzahl = SCHRITT; zeige(); });
+  suche.addEventListener('input', () => neu({ suche: suche.value }));
   zeige();
 }
 

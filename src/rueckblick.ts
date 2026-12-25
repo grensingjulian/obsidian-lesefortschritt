@@ -55,7 +55,7 @@ export function jahr<B extends { buch: Buch; themen: string[]; fertig: string; n
   });
   return {
     minuten: zeitVon(sitzungen), tage: tage.length, serie, monate,
-    seiten: sitzungen.reduce((n, s) => n + (s.seiten && !s.seiten.prozent ? seitenzahl(s.seiten) : 0), 0),
+    seiten: sitzungen.reduce((n, s) => n + (s.seiten && !s.seiten.einheit ? seitenzahl(s.seiten) : 0), 0),
     fertig: alle.filter((b) => im(b.fertig)).sort((a, b) => a.fertig.localeCompare(b.fertig)),
     buecher: absteigend(buecher.map((x) => ({ b: x.b, minuten: zeitVon(x.sitzungen) }))),
     themen: absteigend([...jeThema(buecher.map((x) => ({ themen: x.b.themen, sitzungen: x.sitzungen })))]
