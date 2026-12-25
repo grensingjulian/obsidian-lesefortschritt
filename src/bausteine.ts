@@ -2,7 +2,8 @@
 import { Notice, Setting, setIcon } from 'obsidian';
 import { dauer, liesThemen } from './kern.ts';
 
-export const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+/** Eine Liste in den Eigenschaften wird zu „Eva Muster; Max Beispiel“. */
+export const text = (v: unknown): string => (Array.isArray(v) ? v.map(text).filter(Boolean).join('; ') : typeof v === 'string' || typeof v === 'number' ? String(v) : '');
 export const linkziel = (v: unknown) => text(v).replace(/^!?\[\[|(\|.*)?\]\]$/g, '');
 export const meldung = (e: unknown) => new Notice(e instanceof Error ? e.message : String(e), 8000);
 export const kopiere = (text: string, hinweis = 'Kopiert.') => void navigator.clipboard.writeText(text).then(() => new Notice(hinweis)).catch(meldung);
