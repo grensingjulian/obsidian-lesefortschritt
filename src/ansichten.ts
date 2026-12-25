@@ -210,33 +210,39 @@ class Zuordnen extends Modal {
     const stand = el.createDiv({ cls: 'lf-leise', attr: { role: 'status' } });
     const zaehle = () => {
       const seiten = buecher.flatMap((g) => g.buch.abschnitte.filter((a) => a.seiten && !a.seiten.einheit && gewaehlt.has(schluessel(g, a)))).reduce((n, a) => n + k.seitenzahl(a.seiten), 0);
+      for (const { alle, zeilen } of gruppen) alle.setText(zeilen.some((x) => !x.zeile.hidden && !gewaehlt.has(x.id)) ? 'Alle' : 'Keines');
       stand.setText(`${gewaehlt.size} Kapitel gewählt${seiten ? `, ${seiten} Seiten` : ''}`);
     };
+    // Einmal aufbauen und beim Tippen nur ein- und ausblenden, sonst ruckelt es bei vielen Büchern.
+    const gruppen = buecher.map((g) => {
+      const box = liste.createDiv();
+      const kopf = box.createDiv({ cls: 'lf-teil' });
+      kopf.createSpan({ text: g.datei.basename });
+      const alle = knopf(kopf, '', () => {
+        const da = gruppe.zeilen.filter((x) => !x.zeile.hidden), an = da.some((x) => !gewaehlt.has(x.id));
+        for (const x of da) { x.haken.checked = an; if (an) gewaehlt.add(x.id); else gewaehlt.delete(x.id); }
+        zaehle();
+      });
+      const zeilen = g.buch.abschnitte.map((a) => {
+        const id = schluessel(g, a);
+        const zeile = box.createEl('label', { cls: 'lf-wahl' });
+        const haken = zeile.createEl('input', { attr: { type: 'checkbox' } });
+        haken.checked = gewaehlt.has(id);
+        haken.addEventListener('change', () => { if (haken.checked) gewaehlt.add(id); else gewaehlt.delete(id); zaehle(); });
+        zeile.createSpan({ text: `${a.titel}${a.seiten ? ` (${k.seitenText(a.seiten)})` : ''}` });
+        return { id, zeile, haken, text: [g.datei.basename, a.teil, a.titel, ...a.marken.map(l.markenName)].join(' ').toLowerCase() };
+      });
+      const gruppe = { box, alle, zeilen };
+      return gruppe;
+    });
+    const leer = liste.createDiv({ cls: 'lf-leise', text: 'Kein Kapitel gefunden.' });
     const zeige = () => {
-      liste.empty();
       const worte = suche.value.toLowerCase().split(/\s+/).filter(Boolean);
-      for (const g of buecher) {
-        const treffer = g.buch.abschnitte.filter((a) => {
-          const text = [g.datei.basename, a.teil, a.titel, ...a.marken.map(l.markenName)].join(' ').toLowerCase();
-          return worte.every((w) => text.includes(w));
-        });
-        if (!treffer.length) continue;
-        const kopf = liste.createDiv({ cls: 'lf-teil' });
-        kopf.createSpan({ text: g.datei.basename });
-        const alle = treffer.every((a) => gewaehlt.has(schluessel(g, a)));
-        knopf(kopf, alle ? 'Keines' : 'Alle', () => {
-          for (const a of treffer) if (alle) gewaehlt.delete(schluessel(g, a)); else gewaehlt.add(schluessel(g, a));
-          zeige();
-        });
-        for (const a of treffer) {
-          const zeile = liste.createEl('label', { cls: 'lf-wahl' });
-          const haken = zeile.createEl('input', { attr: { type: 'checkbox' } });
-          haken.checked = gewaehlt.has(schluessel(g, a));
-          haken.addEventListener('change', () => { if (haken.checked) gewaehlt.add(schluessel(g, a)); else gewaehlt.delete(schluessel(g, a)); zaehle(); });
-          zeile.createSpan({ text: `${a.titel}${a.seiten ? ` (${k.seitenText(a.seiten)})` : ''}` });
-        }
+      for (const { box, zeilen } of gruppen) {
+        for (const x of zeilen) x.zeile.hidden = !worte.every((w) => x.text.includes(w));
+        box.hidden = zeilen.every((x) => x.zeile.hidden);
       }
-      if (!liste.childElementCount) liste.createDiv({ cls: 'lf-leise', text: 'Kein Kapitel gefunden.' });
+      leer.hidden = gruppen.some((x) => !x.box.hidden);
       zaehle();
     };
     zeige();

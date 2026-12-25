@@ -3,6 +3,7 @@ const P = Node.prototype; // auch für Fragmente
 P.createEl = function (t, o = {}) { const e = document.createElement(t); if (o.cls) e.className = o.cls; if (o.text != null) e.textContent = o.text; if (o.value != null) e.value = o.value; for (const [k, v] of Object.entries(o.attr ?? {})) e.setAttribute(k, v); this.append(e); return e; };
 P.createDiv = function (o) { return this.createEl('div', o); };
 P.createSpan = function (o) { return this.createEl('span', o); };
+P.instanceOf = function (t) { return this instanceof t; };
 P.empty = function () { this.replaceChildren(); };
 P.addClass = function (c) { this.classList.add(c); };
 P.setText = function (t) { this.textContent = t; };
@@ -33,6 +34,7 @@ export class Setting {
   setName(n) { this.n = n; (this.nameEl ??= this.el.createSpan()).textContent = n; this.el.querySelector('input,select')?.setAttribute('aria-label', n); return this; }
   setDesc() { return this; }
   addText(f) { const i = this.el.createEl('input', { attr: { 'aria-label': this.n } }); const t = { inputEl: i, setPlaceholder(p) { i.placeholder = p; return t; }, setValue(v) { i.value = v; return t; }, onChange(g) { i.addEventListener('input', () => g(i.value)); return t; } }; f(t); return this; }
+  addToggle(f) { const i = this.el.createEl('input', { attr: { type: 'checkbox', 'aria-label': this.n } }); const t = { toggleEl: i, setValue(v) { i.checked = v; return t; }, onChange(g) { i.addEventListener('change', () => g(i.checked)); return t; } }; f(t); return this; }
   addDropdown(f) { const s = this.el.createEl('select', { attr: { 'aria-label': this.n } }); const t = { addOptions(o) { for (const [v, x] of Object.entries(o)) s.createEl('option', { value: v, text: x }); return t; }, setValue(v) { s.value = v; return t; }, onChange(g) { s.addEventListener('change', () => g(s.value)); return t; } }; f(t); return this; }
   addButton(f) { const e = this.el.createEl('button'); const b = { buttonEl: e, setButtonText(t) { e.textContent = t; return b; }, setCta() { e.className = 'mod-cta'; return b; }, onClick(g) { e.addEventListener('click', g); return b; } }; f(b); return this; }
 }
