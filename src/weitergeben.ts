@@ -25,7 +25,7 @@ export class Weitergeben extends Modal {
     const { auswahl, contentEl: el } = this;
     this.titleEl.setText('Weitergeben');
     el.addClass('lf-weitergeben');
-    const buecher = auswahl.map(({ g, notizen }): aus.Buchnotizen => ({ titel: g.datei.basename, quelle: zitation(g.quelle), fazit: g.fazit, bewertung: g.bewertung, einheit: g.buch.einheit, notizen }));
+    const buecher = auswahl.map(({ g, notizen }): aus.Buchnotizen => ({ titel: g.titel, quelle: zitation(g.quelle), fazit: g.fazit, bewertung: g.bewertung, einheit: g.buch.einheit, notizen }));
     const alle = auswahl.flatMap((x) => x.notizen);
 
     if (alle.length || (auswahl.length === 1 && auswahl[0]!.g.fazit)) {
@@ -53,16 +53,16 @@ export class Weitergeben extends Modal {
     if (auswahl.length) this.quellen(el, auswahl.map(({ g }) => g), ausKatalog && auswahl.some(({ g }) => g.notizen.some(istZitat)));
 
     if (alle.length) {
-      const k = aus.karten(buecher);
+      const k = aus.karten(buecher), ohne = aus.ohneErklaerung(buecher);
       el.createEl('h3', { text: `Karteikarten (${k.length})` });
-      el.createEl('p', { cls: 'lf-leise', text: k.length ? 'Für Anki, aus Definitionen und beantworteten Fragen. In Anki: „Importieren“ und die Datei wählen.'
+      el.createEl('p', { cls: 'lf-leise', text: k.length ? `Für Anki, aus Definitionen und beantworteten Fragen. In Anki: „Importieren“ und die Datei wählen.${ohne ? ` ${ohne === 1 ? 'Eine Definition ohne Erklärung fehlt' : `${ohne} Definitionen ohne Erklärung fehlen`} hier.` : ''}`
         : 'Karten entstehen aus Definitionen (Begriff, darunter die Erklärung) und aus abgehakten Fragen mit einer Antwort darunter.' });
       if (k.length) this.wege(el, 'Karteikarten', 'txt', () => aus.anki(k), () => aus.anki(k), 'Karten speichern', '', 'Karten teilen');
     }
 
     const anzahl = auswahl.reduce((x, { g }) => x + g.buch.sitzungen.length, 0);
     if (this.zeiten && anzahl) {
-      const csv = () => aus.lesezeiten(auswahl.map(({ g }) => ({ titel: g.datei.basename, autor: g.autor, themen: g.themen, buch: g.buch })));
+      const csv = () => aus.lesezeiten(auswahl.map(({ g }) => ({ titel: g.titel, autor: g.autor, themen: g.themen, buch: g.buch })));
       el.createEl('h3', { text: `Lesezeiten (${anzahl})` });
       el.createEl('p', { cls: 'lf-leise', text: `${auswahl.length === 1 ? 'Als' : 'Alle gezeigten Bücher als'} CSV-Tabelle, zum Beispiel für Excel, Numbers oder als Sicherung.` });
       this.wege(el, 'Lesezeiten', 'csv', csv, csv, 'CSV speichern', '', 'CSV teilen');
@@ -163,8 +163,8 @@ export class Weitergeben extends Modal {
       zitate?.(buecher.filter((g) => gewaehlt.has(g)).map((g) => ({ g, notizen: g.notizen })));
     };
     if (fuelle) {
-      fuelle([...buecher].sort((a, b) => a.datei.basename.localeCompare(b.datei.basename, 'de'))
-        .map((g) => ({ x: g, oben: g.datei.basename, unten: [g.autor, fehlt(g) ? 'Verlag und Jahr fehlen' : '', mitZitaten ? zahl(g.notizen.filter(istZitat).length) : ''].filter(Boolean).join(' · ') })));
+      fuelle([...buecher].sort((a, b) => a.titel.localeCompare(b.titel, 'de'))
+        .map((g) => ({ x: g, oben: g.titel, unten: [g.autor, fehlt(g) ? 'Verlag und Jahr fehlen' : '', mitZitaten ? zahl(g.notizen.filter(istZitat).length) : ''].filter(Boolean).join(' · ') })));
     } else zeige();
   }
 

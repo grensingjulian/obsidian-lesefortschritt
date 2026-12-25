@@ -1,6 +1,7 @@
 // Lesenotizen zum Weitergeben: Zusammenfassung und Karteikarten, reine Logik.
 import { ort, zahlText, type Buch, type Einheit } from './kern.ts';
 import { ARTEN, MEHRZAHL, type Art, type Eintrag } from './notizen.ts';
+import { ohneMarkdown } from './zitate.ts';
 
 export interface Buchnotizen { titel: string; quelle: string; fazit: string; bewertung: number; einheit: Einheit; notizen: Eintrag[] }
 const REIHENFOLGE: Art[] = ['These', 'Definition', 'Zitat', 'Gedanke', 'Frage'];
@@ -19,7 +20,7 @@ export function zusammenfassung(buecher: Buchnotizen[], arten: Art[] = ARTEN, bi
       teile.push(`## ${MEHRZAHL[art]}`);
       const texte = eintraege.map((e) => {
         const dazu = bilder ? e.bilder.map((x) => `\n  ![[${x}]]`).join('') : '';
-        if (art === 'Zitat') return `> ${e.voll.replace(/\n/g, '\n> ')}${stelle(e)}${dazu.replace(/\n {2}/g, '\n\n')}`;
+        if (art === 'Zitat') return `${e.voll.split('\n').map((z) => `> ${z}`.trimEnd()).join('\n')}${stelle(e)}${dazu.replace(/\n {2}/g, '\n\n')}${e.eigenes ? `\n\n${e.eigenes}` : ''}`;
         const [erste = '', ...rest] = e.voll.split('\n');
         const karte = art === 'Definition' ? begriff(e) : null;
         const text = karte ? `**${karte.vorne}**: ${karte.hinten.replace(/\n/g, '\n  ')}` : [erste, ...rest.map((z) => `  ${z}`)].join('\n');
@@ -35,7 +36,7 @@ export function zusammenfassung(buecher: Buchnotizen[], arten: Art[] = ARTEN, bi
 function begriff(e: Eintrag): { vorne: string; hinten: string } | null {
   const [erste = '', ...rest] = e.voll.split('\n');
   if (rest.length) return { vorne: erste.replace(/:$/, ''), hinten: rest.join('\n') };
-  const m = /^(.+?)(?::|\s[–—=])\s+(.+)$/.exec(erste);
+  const m = /^(.+?)(?::|\s[–—=-])\s+(.+)$/.exec(erste);
   return m ? { vorne: m[1]!, hinten: m[2]! } : null;
 }
 
@@ -46,20 +47,25 @@ export function karten(buecher: Buchnotizen[]): Karte[] {
     const [frage = '', ...antwort] = e.voll.split('\n');
     const k = e.art === 'Definition' ? begriff(e) : e.art === 'Frage' && !e.offen && antwort.length ? { vorne: frage, hinten: antwort.join('\n') } : null;
     if (!k) return [];
-    return [{ vorne: k.vorne, hinten: `${k.hinten}\n${[b.titel, e.seite ? ort(e.seite, b.einheit) : ''].filter(Boolean).join(', ')}`,
+    return [{ vorne: ohneMarkdown(k.vorne), hinten: `${ohneMarkdown(k.hinten)}\n${[b.titel, e.seite ? ort(e.seite, b.einheit) : ''].filter(Boolean).join(', ')}`,
       schlagworte: [b.titel, ...e.stichworte].map((x) => x.replace(/\s+/g, '_')) }];
   }));
 }
 
+/** Definitionen, aus denen keine Karte wird, weil nur der Begriff dasteht. */
+export const ohneErklaerung = (buecher: Buchnotizen[]) => buecher.reduce((n, b) => n + b.notizen.filter((e) => e.art === 'Definition' && e.voll && !begriff(e)).length, 0);
+
 /** Textdatei, die Anki ohne weitere Einstellungen liest: Vorderseite, Rückseite, Schlagworte. */
 export function anki(k: Karte[]): string {
-  const feld = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\t/g, ' ').replace(/\n/g, '<br>');
+  const feld = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\t/g, ' ').replace(/\n/g, '<br>').replace(/^#/, '&#35;'); // eine Zeile mit # am Anfang hält Anki für einen Kommentar
   return ['#separator:tab', '#html:true', '#tags column:3', ...k.map((x) => [feld(x.vorne), feld(x.hinten), feld(x.schlagworte.join(' '))].join('\t'))].join('\n') + '\n';
 }
 
 /** Alle Lesezeiten als Tabelle. Strichpunkt und BOM, damit ein deutsches Excel sie ohne Umwege öffnet. */
 export function lesezeiten(buecher: { titel: string; autor: string; themen: string[]; buch: Buch }[]): string {
-  const feld = (s: string | number) => (/[";\r\n]/.test(String(s)) ? `"${String(s).replace(/"/g, '""')}"` : String(s));
+  // Ein Kapitel „=1+1“ würde Excel als Formel ausführen.
+  const roh = (s: string | number) => (typeof s === 'string' && /^[=+@\t-]/.test(s) ? `'${s}` : String(s));
+  const feld = (s: string | number) => (/[";\r\n]/.test(String(s)) ? `"${roh(s).replace(/"/g, '""')}"` : roh(s));
   const zeilen = buecher.flatMap((b) => b.buch.sitzungen.map((s) => [s.datum, s.zeit, s.minuten, b.titel, b.autor, b.themen.join(', '), s.abschnitt,
     s.seiten ? zahlText(s.seiten.von) : '', s.seiten ? zahlText(s.seiten.bis) : '', !s.seiten ? '' : s.seiten.einheit === '%' ? 'Prozent' : s.seiten.einheit ? 'Randnummer' : 'Seite']))
     .sort((x, y) => `${x[0]} ${x[1]}`.localeCompare(`${y[0]} ${y[1]}`));
