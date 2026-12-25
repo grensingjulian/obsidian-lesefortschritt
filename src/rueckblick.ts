@@ -25,6 +25,11 @@ export function zielstand(ziel: Ziel, buecher: { themen: string[]; buch: Buch }[
   return { ist, fehlt: Math.max(0, ziel.minuten - ist), tage: ziel.je === 'tag' ? 1 : 7 - wochentag(heute), folge };
 }
 
+/** Ziel, das beim Lesen dieses Buchs zählt: am Tag vor der Woche, alle Bücher vor einem Thema. */
+export const passendesZiel = (ziele: Ziel[], themen: string[]): Ziel | null =>
+  ziele.filter((z) => !z.thema || themen.includes(z.thema))
+    .sort((a, b) => Number(a.je === 'woche') - Number(b.je === 'woche') || Number(!!a.thema) - Number(!!b.thema))[0] ?? null;
+
 export interface Jahr<B> {
   minuten: number; seiten: number; tage: number; serie: number;
   /** Minuten je Monat, Januar zuerst */

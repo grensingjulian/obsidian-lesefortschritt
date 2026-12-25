@@ -31,6 +31,27 @@ export function symbol(el: HTMLElement, bild: string, name: string, tut: () => v
   setIcon(b, bild);
   b.addEventListener('click', tut);
 }
+/** Knopf mit Symbol und Text */
+export function bildknopf(el: HTMLElement, bild: string, text: string, tut: () => void, cls = '') {
+  const b = el.createEl('button', { cls: `lf-bildknopf ${cls}`.trim() });
+  setIcon(b.createSpan({ cls: 'lf-icon', attr: { 'aria-hidden': 'true' } }), bild);
+  b.createSpan({ text });
+  b.addEventListener('click', tut);
+  return b;
+}
+export function reiter<T extends string>(el: HTMLElement, name: string, eintraege: [T, string, string][], aktiv: T, tut: (id: T) => void) {
+  const reihe = el.createEl('nav', { cls: 'lf-reiter', attr: { 'aria-label': name } });
+  for (const [id, text, bild] of eintraege) {
+    const b = bildknopf(reihe, bild, text, () => tut(id));
+    if (id === aktiv) b.setAttribute('aria-current', 'true');
+  }
+}
+export function titelbild(el: HTMLElement, bild: string | null, name: string) {
+  const d = el.createDiv({ cls: 'lf-bild' });
+  if (bild) d.createEl('img', { attr: { src: bild, alt: '', loading: 'lazy' } });
+  else d.createDiv({ cls: 'lf-bild-ersatz', text: name });
+  return d;
+}
 export function balken(el: HTMLElement, wert: number) {
   el.createDiv({ cls: 'lf-balken' }).createDiv().style.width = `${wert * 100}%`;
 }
@@ -106,12 +127,12 @@ export function begriffe(el: HTMLElement, name: string, hinweis: string, vorschl
 }
 
 /** Löschen braucht zwei Tipps, dafür keinen eigenen Dialog. */
-export function loeschknopf(el: HTMLElement, text: string, tut: () => void) {
+export function loeschknopf(el: HTMLElement, text: string, tut: () => void, frage = 'Wirklich löschen?') {
   let sicher = false;
   const b = knopf(el, text, () => {
     if (sicher) return tut();
     sicher = true;
-    b.setText('Wirklich löschen?');
+    b.setText(frage);
     window.setTimeout(() => { sicher = false; b.setText(text); }, 4000);
   });
   b.classList.add('mod-warning');

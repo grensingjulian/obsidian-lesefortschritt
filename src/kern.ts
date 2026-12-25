@@ -581,6 +581,15 @@ export function weiterIn(buch: Buch, a: Abschnitt): number | null {
   return letzte && letzte.seiten!.bis < bis ? letzte.seiten!.bis + 1 : von;
 }
 
+/** Beginn der letzten Sitzung, '' ohne Lesezeit */
+export const zuletzt = (buch: Buch) => buch.sitzungen.reduce((m, s) => (s.datum + s.zeit > m ? s.datum + s.zeit : m), '');
+
+/** Das zuletzt gelesene Buch, in dem es noch weitergeht. Weggelegte und fertige zählen nicht. */
+export function aktuelles<B extends { buch: Buch; stand: Stand }>(buecher: B[]): B | null {
+  return buecher.filter((b) => (b.stand === 'Lese ich' || b.stand === 'Will ich lesen') && weiterlesen(b.buch))
+    .reduce<B | null>((a, b) => (!a || zuletzt(b.buch) > zuletzt(a.buch) ? b : a), null);
+}
+
 export function fortschritt(w: Wert[]): number {
   const summe = w.reduce((n, x) => n + x.gewicht, 0);
   return summe ? w.reduce((n, x) => n + x.gewicht * x.anteil, 0) / summe : 0;
@@ -651,6 +660,11 @@ export function dauer(minuten: number): string {
   const m = Math.round(minuten);
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+/** Stand der Uhr: „24:18“, ab einer Stunde „1:24:18“. */
+export function uhrzeit(ms: number): string {
+  const s = Math.floor(ms / 1000), z = (n: number) => String(n).padStart(2, '0');
+  return `${s >= 3600 ? `${Math.floor(s / 3600)}:${z(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${z(s % 60)}`;
 }
 export const datumKurz = (d: string) => (d ? `${Number(d.slice(8))}.${Number(d.slice(5, 7))}.` : '–');
 

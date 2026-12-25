@@ -109,3 +109,15 @@ export function fuegeNotizEin(text: string, n: NeuerEintrag): string {
   if (danach) { alle.splice(danach.zeile, 0, ...block); return alle.join('\n'); }
   return `${text.trimEnd()}\n\n${block.join('\n')}`;
 }
+
+/** Jeden Tag ein anderes Zitat, den Tag über dasselbe, auch wenn neue Zitate dazukommen. */
+export function zitatDesTages<E extends { art: string; text: string }>(eintraege: E[], datum: string): E | null {
+  const los = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); h = Math.imul(h ^ (h >>> 15), 2246822507); return (h ^ (h >>> 13)) >>> 0; };
+  let bestes: E | null = null, hoechstes = -1;
+  for (const e of eintraege) {
+    if (e.art !== 'Zitat' || !e.text) continue;
+    const wert = los(`${e.text}\n${datum}`);
+    if (wert > hoechstes) { bestes = e; hoechstes = wert; }
+  }
+  return bestes;
+}

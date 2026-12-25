@@ -11,10 +11,55 @@
 .lf-leise { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .lf-kopf { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .lf-kopf select { flex: 1 1 200px; min-width: 0; }
-.lf-uhr { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--interactive-accent); border-radius: 8px; }
-.lf-uhr-text { flex: 1; min-width: 0; }
-.lf-uhr-zeit { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.lf-weiter { display: flex; align-items: center; gap: 8px; }
+.lf [hidden] { display: none; }
+/* Platz für die schwebende Leiste, die Obsidian am Handy über den Inhalt legt. */
+.is-phone .lf { padding-bottom: calc(var(--navbar-height, 64px) + var(--navbar-bottom-offset, 12px) + 24px); }
+.lf .lf-uhr { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 48px; padding: 8px 14px; margin-bottom: 12px; border: 1px solid var(--interactive-accent); border-radius: 14px; background: none; box-shadow: none; text-align: left; white-space: normal; }
+.lf-uhr-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lf-uhr-zeit { font-weight: 600; font-variant-numeric: tabular-nums; }
+.lf-pausiert .lf-uhr-zeit { color: var(--text-muted); }
+
+.lf button.lf-bildknopf { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; height: auto; white-space: normal; }
+.lf-icon { display: flex; flex: none; }
+.lf-icon svg { width: 18px; height: 18px; }
+.lf button.lf-zurueck, .lf button.lf-filter { padding: 0 4px; gap: 4px; background: none; box-shadow: none; border: 0; color: var(--text-muted); }
+.lf button.lf-zurueck { justify-content: flex-start; width: 100%; margin-bottom: 4px; }
+.lf button.lf-filter { text-align: right; }
+
+.lf-held { display: flex; gap: 14px; padding: 14px; margin-bottom: 10px; border-radius: 18px; background: var(--background-secondary); }
+.lf-held .lf-bild { flex: none; align-self: flex-start; width: 92px; font-size: var(--font-ui-smaller); }
+.lf-held-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.lf-held-titel { font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.lf button.lf-held-titel { height: auto; padding: 0; background: none; box-shadow: none; border: 0; text-align: left; justify-content: flex-start; white-space: normal; }
+.lf-held .lf-balken { height: 6px; }
+.lf-held-knoepfe { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; padding-top: 4px; }
+.lf .lf-held-knoepfe .lf-bildknopf { flex: 1 1 auto; max-width: 320px; padding-inline: 10px; border-radius: 22px; white-space: nowrap; }
+.lf .lf-held-knoepfe button.lf-symbol { height: 44px; }
+
+.lf button.lf-zielzeile { display: grid; grid-template-columns: 1fr minmax(80px, 34%); align-items: center; gap: 12px; width: 100%; height: auto; min-height: 44px; padding: 8px 14px; margin-bottom: 10px; border: 0; border-radius: 14px; background: var(--background-secondary); box-shadow: none; text-align: left; white-space: normal; }
+.lf-zielzeile .lf-balken { height: 6px; }
+.lf-zielzeile strong { font-weight: 600; }
+
+.lf-reiter { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px; margin-bottom: 14px; border-radius: 14px; background: var(--background-secondary); }
+.lf .lf-reiter button { flex-direction: column; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; border-radius: 11px; background: none; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.lf .lf-reiter button[aria-current="true"] { background: var(--background-primary); color: var(--text-normal); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 15%); }
+
+.lf button.lf-zitat { display: block; width: 100%; height: auto; padding: 2px 0 2px 12px; margin-bottom: 14px; border: 0; border-left: 3px solid var(--interactive-accent); border-radius: 0; background: none; box-shadow: none; text-align: left; white-space: normal; }
+.lf-zitat-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 2px; font-style: italic; line-height: 1.4; white-space: pre-line; }
+
+.lf-zahlen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-block: 14px; text-align: center; }
+.lf-zahl { font-size: 17px; font-weight: 600; }
+.lf-buchknoepfe .lf-bildknopf { flex: 1 1 110px; }
+.lf-angabe { display: grid; grid-template-columns: 90px 1fr; gap: 8px; padding: 6px 0; overflow-wrap: anywhere; }
+
+.lf-lesen { display: flex; flex-direction: column; align-items: center; max-width: 440px; margin-inline: auto; text-align: center; }
+.lf-lesen .lf-bild { width: min(128px, 20vh); margin-bottom: 14px; }
+.lf-lesen .lf-uhr-zeit { margin-top: 12px; font-size: 60px; line-height: 1.15; letter-spacing: -1px; }
+.lf-vier, .lf-zwei { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; margin-top: 20px; }
+.lf .lf-vier button { flex-direction: column; gap: 6px; min-height: 72px; padding: 4px 2px; border: 0; border-radius: 16px; background: var(--background-secondary); box-shadow: none; font-size: var(--font-ui-smaller); }
+.lf .lf-zwei button { border-radius: 22px; }
+.lf-ruecknahme { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lf-ruecknahme button { flex: none; min-height: 36px; }
 .lf-weiter-titel { font-weight: 600; }
 .lf-verteilung { margin: 8px 0; }
 .lf-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-bottom: 12px; }
@@ -31,6 +76,8 @@
 .lf-zeit-3 { background: var(--lf-z3); } .lf-zeit-4 { background: var(--lf-z4); }
 
 .lf-karte-flaeche { position: relative; height: 48px; border-radius: 3px; overflow: hidden; background: var(--lf-0); touch-action: pan-y; cursor: crosshair; }
+.lf-schmal { height: 28px; }
+.lf-schmal + .lf-marken + .lf-ablesung:empty { display: none; }
 .lf-lauf { position: absolute; top: 0; bottom: 0; min-width: 2px; }
 .lf-grenze { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--background-primary); }
 .lf-grenze-teil { width: 3px; }
@@ -46,20 +93,24 @@
 
 .lf-teil { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; padding-bottom: 4px; font-weight: 600; border-bottom: 1px solid var(--background-modifier-border); }
 .lf-zeile { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
+.lf-kapitelliste { margin-block: 4px 14px; }
+.lf-kapitelliste .lf-teil { border: 0; font-size: 16px; }
+.lf-kapitelliste .lf-zeile { min-height: 52px; border-top: 1px solid var(--background-modifier-border); }
+.lf-mehr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 0 0 10px 55px; }
 .lf-marke { width: 5px; align-self: stretch; border-radius: 3px; flex: none; }
 .lf-mitte { flex: 1; min-width: 0; padding-left: 4px; overflow-wrap: anywhere; }
 .lf button.lf-status, .lf button.lf-symbol { flex: none; width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; background: none; box-shadow: none; border: 0; color: var(--text-muted); }
 
-.lf-katalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 16px 12px; }
-.lf-buch { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.lf-buch > button:last-child:not(.lf-buch-oeffnen) { height: auto; min-height: 36px; white-space: normal; }
-.lf button.lf-buch-oeffnen { flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; height: auto; padding: 0; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; }
+.lf-katalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 14px 12px; margin-bottom: 16px; }
+.lf-buch { position: relative; min-width: 0; }
+.lf button.lf-buch-oeffnen { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; width: 100%; height: auto; padding: 0; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; }
 .lf-bild { position: relative; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--background-secondary); border: 1px solid var(--background-modifier-border); }
-.lf-bild img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.lf-bild-ersatz { height: 100%; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-weight: 600; overflow-wrap: anywhere; }
-.lf-prozent { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: 4px; background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-smaller); font-weight: 600; }
-.lf-buch-name { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.lf-laeuft { padding: 8px 0; text-align: center; }
+.lf-bild img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lf-bild-ersatz { height: 100%; display: flex; align-items: center; justify-content: center; padding: 6px; text-align: center; font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }
+.lf-buch-name { font-size: var(--font-ui-small); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }
+.lf-buch-start { position: absolute; inset: 0 0 auto; aspect-ratio: 2 / 3; display: flex; align-items: flex-end; justify-content: flex-end; padding: 4px; pointer-events: none; }
+.lf .lf-buch-start button.lf-symbol { pointer-events: auto; border-radius: 50%; background: var(--background-primary); color: var(--text-normal); box-shadow: 0 1px 4px rgb(0 0 0 / 30%); }
+.lf-buch-neu .lf-bild { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--background-modifier-border); background: none; color: var(--text-muted); }
 .lf-balken { flex: none; height: 8px; border-radius: 4px; background: var(--lf-0); overflow: hidden; }
 .lf-balken > div { height: 100%; background: var(--lf-blau); }
 
@@ -96,11 +147,7 @@
 input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-edit button { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; }
 .lf-weg input { text-decoration: line-through; opacity: 0.5; }
-.lf-fuss { position: sticky; bottom: 0; background: var(--background-primary); box-shadow: 0 16px 0 var(--background-primary); }
-.lf-uhr > .lf-uhr-text { flex: 1 1 100%; }
-.lf-uhr > button { flex: 1; }
-.lf-pausiert { border-style: dashed; }
-.lf-pausiert .lf-uhr-zeit { color: var(--text-muted); }
+.lf-fuss { position: sticky; bottom: 0; background: var(--modal-background, var(--background-primary)); box-shadow: 0 16px 0 var(--modal-background, var(--background-primary)); }
 .lf-scannen { width: 100%; margin-bottom: 8px; }
 .lf-themenraster { grid-template-columns: minmax(64px, 26%) repeat(12, 1fr); }
 .lf-themenraster > :nth-child(-n+13) { text-align: center; }
@@ -141,3 +188,5 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-hinweis:empty { display: none; }
 /* Am Handy ordnet Obsidian Dialoge als Spalte an und drückte Textfelder sonst auf eine Zeile zusammen. */
 textarea.lf-gliederung, button:has(+ textarea.lf-gliederung), .modal-content > .lf-karte, .lf-wahlliste, .lf-vorschau { flex-shrink: 0; }
+/* Uhrzeitfelder gestaltet Obsidian nicht mit. */
+.lf-dialog input[type="time"] { min-height: var(--input-height, 30px); padding: 4px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--input-radius, 5px); background: var(--background-modifier-form-field, transparent); color: var(--text-normal); font: inherit; }

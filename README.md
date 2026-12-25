@@ -14,6 +14,13 @@ Zum Ausprobieren [Beispiel-Dogmatik.md](Beispiel-Dogmatik.md) in den Vault legen
 
 Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](https://github.com/grensingjulian/obsidian-lesefortschritt/releases/latest) nach `DeinVault/.obsidian/plugins/lesefortschritt/` kopieren.
 
+## Bedienen
+
+- **Start:** oben das zuletzt gelesene Buch mit „Weiterlesen“, darunter die Leseziele und vier Bereiche: Bücher, Planen, Notizen, Statistik. Thema, Lesestatus und Reihenfolge stehen hinter „Filter“, „Neues Buch“ ist die letzte Kachel.
+- **Buch:** Kapitel, Notizen, Verlauf (große Intensitätskarte, Diagramme, Leseprotokoll) und Buch (Bearbeiten, Lesestatus, Weitergeben). Der Kreis vor einem Kapitel ändert den Status, ein Tipp auf den Titel zeigt Einzelheiten und „Lesezeit nachtragen“.
+- **Lesen:** Solange die Uhr läuft, gibt es einen eigenen Bildschirm. „Übersicht“ führt hinaus, die Zeile mit der Uhr wieder zurück. Bei „Fertig“ genügt die letzte Seite.
+- **Vom Home-Bildschirm (iPhone):** In den Einstellungen des Plugins den Link kopieren und in der App „Kurzbefehle“ mit der Aktion „URL öffnen“ verwenden: `obsidian://lesefortschritt?vault=NAME&aktion=weiterlesen`. `aktion=notiz` öffnet eine neue Lesenotiz, ohne `aktion` öffnet sich die Übersicht. Ein Link startet oder öffnet nur, er ändert nichts Vorhandenes.
+
 ## Neben dem übrigen Vault
 
 - Ein Buch ist jede Notiz mit der Eigenschaft `lesebuch: true`, egal in welchem Ordner. Andere Notizen werden nicht verändert.
@@ -56,7 +63,7 @@ Fragt nur nach Tippen auf „Suchen“ die Deutsche Nationalbibliothek und Open 
 - Arten: Gedanke, Zitat, Frage, These, Definition. Bei einer Definition steht der Begriff in der ersten Zeile, die Erklärung darunter.
 - „Bild anhängen“ speichert Bilder als JPEG dort, wo Obsidian Anhänge ablegt.
 - „Weitergeben“ (im Buch und in der Notizansicht, dort für die gefilterten Notizen): Zusammenfassung als Markdown, Quellenangabe, BibTeX und Karteikarten für Anki. Karten entstehen aus Definitionen und aus abgehakten Fragen mit einer Antwort darunter. Dateien landen im Ordner der Lesenotizen und überschreiben nie eine vorhandene.
-- „Quellen und Lesezeiten“ unter dem Katalog gibt Quellenangaben und alle Lesezeiten (CSV) der gezeigten Bücher aus.
+- „Quellen und Lesezeiten“ unter den Büchern gibt Quellenangaben und alle Lesezeiten (CSV) der gezeigten Bücher aus.
 
 ## Fotos scannen
 
@@ -76,10 +83,11 @@ In der Lesenotiz schreibt „Zitat aus Foto“ eine Buchseite ab, oder nur die m
 - Themen: frei wählbar. Ein Buch mit mehreren Themen zählt in der Statistik bei jedem ganz. Groß- und Kleinschreibung ist egal.
 - Lesestatus: ergibt sich aus dem Protokoll oder wird von Hand gesetzt (`lesestatus`, `fertig`, `bewertung`, `fazit` in den Eigenschaften).
 - E-Books und Hörbücher (`format: E-Book` oder `Hörbuch`): Stellen in Prozent, „(ab 40 %)“ statt „(ab S. 40)“. Sie zählen in der Lesezeit, nicht bei den Seiten.
-- Planen (oben im Menü): „Heute wiederholen“ zeigt Kapitel mit `[>]` nach 1, 3, 7, 14, 30 und 60 Tagen. Termine (Prüfung, Predigt, Sitzung, Lesekreis) rechnen aus Datum und Kapiteln das Pensum pro Tag aus. Sammlungen stellen Kapitel mehrerer Bücher zu einem Thema zusammen.
-- Notizen (oben im Menü): alle Lesenotizen durchsuchen, nach Thema, Art und offenen Fragen filtern.
-- Leseziele pro Tag oder Woche, für alle Bücher oder ein Thema (Statistik, bei gesetzten Zielen auch im Katalog). Sie liegen in den Plugin-Daten.
-- Jahresrückblick: fertige Bücher, Lesezeit je Monat, Themen, intensivste Kapitel.
+- Planen: „Heute wiederholen“ zeigt Kapitel mit `[>]` nach 1, 3, 7, 14, 30 und 60 Tagen. Termine (Prüfung, Predigt, Sitzung, Lesekreis) rechnen aus Datum und Kapiteln das Pensum pro Tag aus. Sammlungen stellen Kapitel mehrerer Bücher zu einem Thema zusammen.
+- Notizen: alle Lesenotizen durchsuchen, nach Thema, Art und offenen Fragen filtern.
+- Leseziele pro Tag oder Woche, für alle Bücher oder ein Thema (in der Statistik setzen und ändern, der Stand steht auch auf der Startseite).
+- Zitat des Tages: jeden Tag eines aus den eigenen Lesenotizen, in den Einstellungen abschaltbar.
+- Jahresrückblick (in der Statistik): fertige Bücher, Lesezeit je Monat, Themen, intensivste Kapitel.
 - Termine und Sammlungen stehen als Schlagwort am Ende der Kapitelzeile, z. B. `- [ ] Taufe (ab S. 571) #sammlung/Taufe #termin/Dogmatik_I`. Datum und Leseziele stehen in der Notiz „Leseplan“ im Ordner der Lesenotizen (Eigenschaft `leseplan: true`), etwa `- 2027-01-31 | #termin/Dogmatik_I` und `- Theologie | 300 min | Woche`. `#lehrstück/…` und `#prüfung/…` aus früheren Versionen gelten weiter.
 - Römische Seiten: „(S. IX–XVIII)“. Randnummern: `format: Randnummern` und `nummern: 69` in den Eigenschaften, Kapitel mit „(Nr. 1–8)“ oder „(ab Nr. 9)“.
 - Unter einer Lesenotiz stehen Datum, Bibelstelle und Stichworte: `*2026-12-24* · Röm 3,28 #Gnade`. Bibelstellen und `#Stichworte` im Text zählen auch. Die Suche nach „Röm 3“ findet „Röm 3,21–31“.

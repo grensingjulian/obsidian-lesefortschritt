@@ -1,5 +1,5 @@
 // Minimale Nachbildung der Obsidian-API, nur für den Test im Browser.
-const P = HTMLElement.prototype;
+const P = Node.prototype; // auch für Fragmente
 P.createEl = function (t, o = {}) { const e = document.createElement(t); if (o.cls) e.className = o.cls; if (o.text != null) e.textContent = o.text; if (o.value != null) e.value = o.value; for (const [k, v] of Object.entries(o.attr ?? {})) e.setAttribute(k, v); this.append(e); return e; };
 P.createDiv = function (o) { return this.createEl('div', o); };
 P.createSpan = function (o) { return this.createEl('span', o); };
@@ -7,7 +7,8 @@ P.empty = function () { this.replaceChildren(); };
 P.addClass = function (c) { this.classList.add(c); };
 P.setText = function (t) { this.textContent = t; };
 export class TFile { constructor(p) { this.path = p; this.basename = p.split('/').pop().replace(/\.md$/, ''); this.stat = { mtime: Date.now() }; } }
-export class Notice { constructor(t) { (window.hinweise ??= []).push(t); } }
+window.createFragment = (f) => { const x = document.createDocumentFragment(); f(x); return x; };
+export class Notice { constructor(t) { (window.hinweise ??= []).push(typeof t === 'string' ? t : t.textContent); if (typeof t !== 'string') { this.e = document.body.createDiv({ cls: 'notice' }); this.e.append(t); } } hide() { this.e?.remove(); } }
 export const debounce = (f, ms) => { let t; return () => { clearTimeout(t); t = setTimeout(f, ms); }; };
 const Z = { circle: '○', 'circle-dot': '◐', 'circle-check': '✓', 'rotate-ccw': '↻', plus: '+', 'trash-2': '✕', 'undo-2': '↶', play: '▶' };
 export const setIcon = (e, n) => { e.textContent = Z[n] ?? n; };
@@ -16,7 +17,7 @@ export class Plugin {
   constructor(app) { this.app = app; }
   async loadData() { return JSON.parse(localStorage.getItem('d') ?? 'null'); }
   async saveData(d) { localStorage.setItem('d', JSON.stringify(d)); }
-  registerView(t, f) { this.app.fabrik = f; } registerDomEvent(e, n, f) { e.addEventListener(n, f); } registerInterval() {} addRibbonIcon() {} addSettingTab(t) { window.einstellungen = t; } addCommand() {} registerEvent() {}
+  registerView(t, f) { this.app.fabrik = f; } registerDomEvent(e, n, f) { e.addEventListener(n, f); } registerInterval() {} addRibbonIcon() {} addSettingTab(t) { window.einstellungen = t; } addCommand() {} registerObsidianProtocolHandler(n, f) { window.link = f; } registerEvent() {}
 }
 export const normalizePath = (p) => p.replace(/\/+/g, '/').replace(/^\/|\/$/g, '');
 export class PluginSettingTab { constructor(app) { this.app = app; this.containerEl = document.createElement('div'); } }

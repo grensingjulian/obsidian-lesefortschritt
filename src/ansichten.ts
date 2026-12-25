@@ -94,7 +94,7 @@ function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[
   if (!faellig.length) karte.createDiv({ text: 'Heute ist nichts fällig.' });
   const zeige = (x: (typeof alle)[number], wann: string) => {
     const z = kapitelZeile(karte, plugin, x.b, x.abschnitt, [wann, x.mal ? `${x.mal}-mal gelesen` : 'noch ohne Lesezeit'].join(' · '));
-    symbol(z, 'check', `${x.abschnitt.titel} nicht mehr wiederholen`, () => void plugin.status(x.b.datei, x.abschnitt.id, 'x').catch(meldung));
+    symbol(z, 'check', `${x.abschnitt.titel} nicht mehr wiederholen`, () => void plugin.wechsleStatus(x.b.datei, x.abschnitt, 'x').catch(meldung));
   };
   for (const x of faellig) {
     const n = l.tageBis(x.faellig, heute);
@@ -317,6 +317,20 @@ export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
 }
 
 // ---------- Leseziele ----------
+
+/** Startseite: je Ziel eine Zeile. Ändern und Serien gibt es in der Statistik. */
+export function zielzeilen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[], tut: () => void) {
+  const heute = k.lokal(new Date()).datum;
+  for (const ziel of plugin.planung.ziele) {
+    const { ist } = r.zielstand(ziel, buecher, heute);
+    const z = el.createEl('button', { cls: 'lf-zielzeile' });
+    const text = z.createDiv();
+    text.createEl('strong', { text: `${ziel.thema ? `${ziel.thema} ` : ''}${ziel.je === 'tag' ? 'heute' : 'diese Woche'} ${k.dauer(ist)}`.replace(/^./, (c) => c.toUpperCase()) });
+    text.createSpan({ text: ` von ${k.dauer(ziel.minuten)}` });
+    balken(z, Math.min(1, ist / ziel.minuten));
+    z.addEventListener('click', tut);
+  }
+}
 
 export function zielKarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const heute = k.lokal(new Date()).datum;

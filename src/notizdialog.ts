@@ -17,14 +17,16 @@ const HINWEISE: Record<n.Art, string> = {
 export class NotizSchreiben extends Modal {
   private plugin: Lesefortschritt;
   private g: Geladen;
-  constructor(plugin: Lesefortschritt, g: Geladen) { super(plugin.app); this.plugin = plugin; this.g = g; }
+  private start: { art?: n.Art; foto?: boolean };
+  /** `foto` öffnet gleich die Bildauswahl. */
+  constructor(plugin: Lesefortschritt, g: Geladen, start: { art?: n.Art; foto?: boolean } = {}) { super(plugin.app); this.plugin = plugin; this.g = g; this.start = start; }
 
   override onOpen() {
     const { g, plugin, contentEl: el } = this;
     const { uhr, entwurf } = plugin.daten;
     const { einheit, roemisch } = g.buch;
     this.titleEl.setText('Lesenotiz');
-    let art: n.Art = 'Gedanke', laeuft = false;
+    let art: n.Art = this.start.art ?? 'Gedanke', laeuft = false;
     const start = (uhr?.pfad === g.datei.path ? uhr.seite : null) ?? k.weiterlesen(g.buch)?.seite ?? null;
     let seite = start ? k.zahlText(start) : '', bibel = '';
     let stichworte: string[] = [], bilder: string[] = [];
@@ -80,7 +82,7 @@ export class NotizSchreiben extends Modal {
         zeige();
       },
     }).open());
-    fotoknopf(fotos, 'Bild anhängen', 'Bilder', async (dateien) => {
+    const anhaengen = fotoknopf(fotos, 'Bild anhängen', 'Bilder', async (dateien) => {
       try { for (const d of dateien) bilder.push(await alsJpeg(d)); } catch (e) { meldung(e); }
       zeigeBilder();
     });
@@ -128,7 +130,7 @@ export class NotizSchreiben extends Modal {
     new Setting(el.createDiv({ cls: 'lf-fuss' }))
       .addButton((b) => b.setButtonText('Speichern und nächste').onClick(() => void speichern(true)))
       .addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => void speichern(false)));
-    feld.focus();
+    if (this.start.foto) anhaengen.click(); else feld.focus();
   }
   override onClose() { this.contentEl.empty(); }
 }
