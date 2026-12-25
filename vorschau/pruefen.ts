@@ -112,14 +112,14 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
     const c = document.createElement('canvas'); c.width = 300; c.height = 450;
     const x = c.getContext('2d')!; x.fillStyle = '#27455c'; x.fillRect(0, 0, 300, 450); x.fillStyle = '#e8dcc0'; x.font = '32px serif'; x.fillText('Beispiel-Cover', 45, 200);
     const f = (tag: string, c: string, v: string) => `<datafield tag="${tag}"><subfield code="${c}">${v}</subfield></datafield>`;
-    (window as any).antworten = { 'services.dnb': `<record type="Bibliographic">${f('100', 'a', 'Muster, Eva')}${f('245', 'a', 'Einführung: Theologie')}${f('300', 'a', 'XII, 320 S.')}</record>`,
+    (window as any).antworten = { 'services.dnb': `<record type="Bibliographic">${f('100', 'a', 'Muster, Eva')}${f('245', 'a', 'Einführung: Theologie')}${f('250', 'a', '2. Aufl.')}<datafield tag="264"><subfield code="a">Tübingen</subfield><subfield code="b">Mohr Siebeck</subfield><subfield code="c">2021</subfield></datafield>${f('300', 'a', 'XII, 320 S.')}</record>`,
       'covers.openlibrary': { bild: c.toDataURL('image/png').split(',')[1] } };
   });
   await s.getByText('Suchen').click();
   await s.waitForFunction(() => (document.querySelector('[aria-label=Seiten]') as HTMLInputElement)?.value === '320');
   await s.getByText('Anlegen').click();
   await s.getByText('Anfangen mit S. 1').waitFor();
-  assert.match(await s.evaluate(() => (window as any).texte['Bücher/Einführung Theologie.md']), /autor: "Muster, Eva"\nisbn: "9783161484100"\nseiten: 320\ntitelbild: "Titelbild 9783161484100.png"\n---[\s\S]*Ganzes Buch \(ab S\. 1\)/);
+  assert.match(await s.evaluate(() => (window as any).texte['Bücher/Einführung Theologie.md']), /autor: "Muster, Eva"\nisbn: "9783161484100"\nseiten: 320\ntitelbild: "Titelbild 9783161484100.png"\nauflage: "2. Aufl."\nort: "Tübingen"\nverlag: "Mohr Siebeck"\njahr: "2021"\n---[\s\S]*Ganzes Buch \(ab S\. 1\)/);
   // Andere Notizen im Vault lösen kein Neuzeichnen aus
   await s.waitForTimeout(500);
   await s.evaluate(() => { (document.querySelector('.lf') as any).firstChild.merker = 1; (window as any).setze('Tagebuch.md', '---\ntitel: "x"\n---\n- [ ] Einkaufen'); });
@@ -157,17 +157,16 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Inhaltsverzeichnis scannen').click();
   await s.getByLabel('Umfang').selectOption('alles');
   if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-mit.png' });
-  let anfrage: any, gut = false;
+  let anfrage: any, gut = false, antwort = ['Einleitung 9\n# 1. Got', 'teslehre\nKapitelanfang 13\na. Trinität 17?\n2. Christologie 40\nEnde 90'];
   await s.route('https://api.anthropic.com/**', (q: any) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (q.request().method() === 'OPTIONS') return q.fulfill({ status: 200, headers: { ...headers, 'access-control-allow-headers': q.request().headers()['access-control-request-headers'] } });
     if (!gut) return q.fulfill({ status: 401, headers, json: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } } });
     anfrage = { kopf: q.request().headers(), ...q.request().postDataJSON() };
     const usage = { input_tokens: 1, output_tokens: 1 };
-    const liste = ['Einleitung 9\n# 1. Got', 'teslehre\nKapitelanfang 13\na. Trinität 17?\n2. Christologie 40\nEnde 90'];
     const ereignisse = [{ type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: [], stop_reason: null, stop_sequence: null, usage } },
       { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-      ...liste.map((text) => ({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })),
+      ...antwort.map((text) => ({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })),
       { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage }, { type: 'message_stop' }];
     return q.fulfill({ status: 200, headers: { ...headers, 'content-type': 'text/event-stream' }, body: ereignisse.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('') });
   });
@@ -189,6 +188,49 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Anlegen').click();
   await s.getByText('Anfangen mit S. 9').waitFor();
   assert.match(await s.evaluate(() => (window as any).texte['Bücher/Gescannt.md']), /seiten: 90[\s\S]*## 1\. Gotteslehre\n+- \[ \] Kapitelanfang \(ab S\. 13\)\n- \[ \] a\. Trinität \(ab S\. 17\)/);
+  // Zitat aus Foto, Bild anhängen, Definition, Weitergeben
+  antwort = ['Allein aus Glau', 'ben.\nSeite 17'];
+  await s.getByText('Neue Notiz', { exact: true }).click();
+  await s.getByLabel('Notiz', { exact: true }).fill('Vorher');
+  await s.getByText('Zitat aus Foto', { exact: true }).click();
+  await s.getByLabel('Fotos', { exact: true }).waitFor({ state: 'attached' });
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/zitat.png' });
+  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('a.jpg', foto)]);
+  await s.waitForFunction(() => (document.querySelector('[aria-label=Notiz]') as HTMLTextAreaElement).value === 'Vorher\nAllein aus Glauben.');
+  assert.equal(await s.getByLabel('Seite', { exact: true }).inputValue(), '17');
+  assert.match(anfrage.messages[0].content[1].text, /wortgetreu/);
+  await s.getByText('Speichern und nächste').click();
+  await s.waitForFunction(() => (document.querySelector('[aria-label=Notiz]') as HTMLTextAreaElement).value === '');
+  await s.getByText('Definition', { exact: true }).click();
+  await s.getByLabel('Notiz', { exact: true }).fill('Perichorese\nWechselseitige Durchdringung der göttlichen Personen.');
+  await s.getByLabel('Bilder', { exact: true }).setInputFiles([datei('a.jpg', foto), datei('b.jpg', foto)]);
+  await s.getByLabel('Bild 2 entfernen').click();
+  await s.getByLabel('Bild 2 entfernen').waitFor({ state: 'detached' });
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/definition.png' });
+  const fuss = (await s.getByText('Speichern', { exact: true }).boundingBox())!;
+  assert.ok(fuss.y + fuss.height <= 844, `Speichern bei ${fuss.y}`);
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.getByText('Lesenotizen (2)').waitFor();
+  const gescannt = await s.evaluate(() => (window as any).texte['Lesenotizen/Gescannt – Lesenotizen.md']);
+  assert.ok(/\*\*Perichorese\*\*\nWechsel.*\n\n!\[\[Gescannt 2026-12-24\.jpg\]\]/.test(gescannt) && gescannt.includes('> Allein aus Glauben.'), gescannt);
+  await s.locator('.lf-notizbild').waitFor();
+  await s.screenshot({ path: `vorschau/notizbild-${thema}.png`, fullPage: true });
+  await s.getByText('Weitergeben', { exact: true }).click();
+  await s.getByText('Karteikarten (1)').waitFor();
+  await s.getByText('Zitate', { exact: true }).click();
+  assert.doesNotMatch(await s.getByLabel('Zusammenfassung').inputValue(), /Zitate/);
+  await s.screenshot({ path: `vorschau/weitergeben-${thema}.png` });
+  await s.getByText('Karten speichern').click();
+  await hinweis('Gespeichert: Lesenotizen/Gescannt – Karteikarten 2026-12-24.txt');
+  await s.getByText('Als Notiz speichern').click();
+  await hinweis('Zusammenfassung 2026-12-24.md');
+  await s.getByText('Als Notiz speichern').click();
+  await hinweis('Zusammenfassung 2026-12-24 2.md');
+  assert.match(await s.evaluate(() => (window as any).texte['Lesenotizen/Gescannt – Zusammenfassung 2026-12-24.md']), /^# Gescannt\n[\s\S]*!\[\[Gescannt/);
+  await s.getByText('BibTeX kopieren').click();
+  await hinweis('Kopiert');
+  assert.match(await s.evaluate(() => (window as any).kopiert), /^@book\{gescannt,/);
+  await zu();
   // Gleicher Titel wird nicht überschrieben
   await s.getByText('Neues Buch', { exact: true }).click();
   await s.getByLabel('Titel').fill('Einführung: Theologie');
@@ -430,7 +472,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.match(await notiz(), /\[x\] 4\.2/);
   // Alle Notizen
   await s.getByLabel('Buch', { exact: true }).selectOption({ label: 'Notizen' });
-  await s.getByText('2 Notizen').waitFor();
+  await s.getByText('4 Notizen').waitFor();
   await s.getByLabel('Notizen durchsuchen').pressSequentially('wahrer dogmatik');
   await s.getByText('1 Notiz', { exact: true }).waitFor();
   assert.equal(await s.getByLabel('Notizen durchsuchen').inputValue(), 'wahrer dogmatik');
@@ -445,6 +487,23 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByLabel('Bibelstelle').selectOption('Joh 1');
   await s.getByText('Wahrer Gott und wahrer Mensch.').waitFor();
   await s.screenshot({ path: `vorschau/notizen-${thema}.png` });
+  await s.getByText('Weitergeben', { exact: true }).click();
+  assert.match(await s.getByLabel('Zusammenfassung').inputValue(), /^# Beispiel-Dogmatik[\s\S]*> Wahrer Gott und wahrer Mensch\. \(S\. 357\)\n$/);
+  await zu();
+  // Verlagsangaben nachtragen, dann alle Quellen aus dem Katalog
+  await s.getByLabel('Buch', { exact: true }).selectOption('Beispiel-Dogmatik.md');
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  await s.locator('summary', { hasText: 'Quellenangabe' }).click();
+  await s.getByLabel('Verlag').fill('Mohr Siebeck');
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/quelle.png' });
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.waitForFunction(() => (window as any).texte['Beispiel-Dogmatik.md'].includes('verlag: "Mohr Siebeck"'));
+  await s.getByLabel('Buch', { exact: true }).selectOption({ label: 'Alle Bücher' });
+  await s.getByText('Quellen und BibTeX').click();
+  await s.getByText('BibTeX kopieren').click();
+  assert.match(await s.evaluate(() => (window as any).kopiert), /publisher = \{Mohr Siebeck\}[\s\S]*@book/);
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/literatur.png' });
+  await zu();
   // Dokument mit Randnummern und Buch mit römischen Seiten
   const neuesBuch = async (titel: string, format: string, seiten: string, kapitel: string) => {
     await s.getByText('Neues Buch', { exact: true }).click();

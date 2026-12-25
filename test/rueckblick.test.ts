@@ -43,7 +43,7 @@ test('Notizen durchsuchen', () => {
   let t = n.neueNotizdatei('Dogmatik', 'Dogmatik');
   for (const x of [e('Zitat', 'Allein\naus Glauben', '2026-12-01', 'Rechtfertigung'), e('Frage', 'Und die Werke?', '2026-12-02'), e('Gedanke', 'Vgl. Taufe (Luther)', '2026-12-03')]) t = n.fuegeNotizEin(t, x);
   const b = [{ name: 'Dogmatik', notizen: n.parseNotizen(t) }];
-  assert.deepEqual(b[0]!.notizen[0], { seite: 5, art: 'Zitat', kapitel: 'Rechtfertigung', text: 'Allein', voll: 'Allein\naus Glauben', datum: '2026-12-01', offen: false, zeile: 5, stichworte: [], bibel: [] });
+  assert.deepEqual(b[0]!.notizen[0], { seite: 5, art: 'Zitat', kapitel: 'Rechtfertigung', text: 'Allein', voll: 'Allein\naus Glauben', datum: '2026-12-01', offen: false, zeile: 5, stichworte: [], bibel: [], bilder: [] });
   const finde = (x: string, a: n.Auswahl = '') => n.findeNotizen(b, { suche: x, art: a, stichwort: '', bibel: '' }).map((y) => y.e.art);
   assert.deepEqual(finde(''), ['Gedanke', 'Frage', 'Zitat']);
   assert.deepEqual(finde('GLAUBEN dogmatik'), ['Zitat']);

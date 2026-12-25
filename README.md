@@ -47,9 +47,18 @@ Kapitel am besten über „Bearbeiten“ umbenennen, dann bleibt das Leseprotoko
 
 Fragt nur nach Tippen auf „Suchen“ die Deutsche Nationalbibliothek und Open Library, Titelbilder kommen beim Anlegen von dort. Übertragen wird die ISBN, sonst nichts aus dem Vault. Kein Konto nötig.
 
-## Inhaltsverzeichnis scannen
+Übernommen werden Titel, Autor, Seitenzahl, Auflage, Ort, Verlag und Jahr. Sie stehen als `auflage`, `ort`, `verlag` und `jahr` in den Eigenschaften und lassen sich unter „Bearbeiten“ → „Quellenangabe“ ändern.
 
-Beim Anlegen und Ergänzen gibt es „Inhaltsverzeichnis scannen“. Das Ergebnis landet im Kapitelfeld und wird erst nach dem Prüfen gespeichert.
+## Lesenotizen und Weitergeben
+
+- Arten: Gedanke, Zitat, Frage, These, Definition. Bei einer Definition steht der Begriff in der ersten Zeile, die Erklärung darunter.
+- „Bild anhängen“ speichert Bilder als JPEG dort, wo Obsidian Anhänge ablegt.
+- „Weitergeben“ (im Buch und in der Notizansicht, dort für die gefilterten Notizen): Zusammenfassung als Markdown, Quellenangabe, BibTeX und Karteikarten für Anki. Karten entstehen aus Definitionen und aus abgehakten Fragen mit einer Antwort darunter. Dateien landen im Ordner der Lesenotizen und überschreiben nie eine vorhandene.
+- „Quellen und BibTeX“ unter dem Katalog gibt die Angaben aller gezeigten Bücher aus.
+
+## Fotos scannen
+
+In der Lesenotiz schreibt „Zitat aus Foto“ eine Buchseite ab, oder nur die markierten Stellen. Beim Anlegen und Ergänzen gibt es „Inhaltsverzeichnis scannen“. Das Ergebnis landet im Kapitelfeld und wird erst nach dem Prüfen gespeichert.
 
 - **Über die Claude-App:** Auftrag kopieren, dort mit den Fotos senden, Antwort einfügen. Kein Schlüssel nötig.
 - **Direkt:** Mit eigenem Claude-API-Schlüssel (Einstellungen des Plugins). Die ausgewählten Fotos gehen an Anthropic, sonst nichts aus dem Vault. Die Nutzung kostet API-Guthaben. Der Schlüssel liegt unverschlüsselt im Speicher des Geräts, nicht im Vault.

@@ -1,6 +1,8 @@
 // ISBN prüfen und Antworten der Buchdienste lesen. Ohne Obsidian und ohne Netz, damit es testbar ist.
 
-export interface BuchInfo { titel: string; autor: string; seiten: number | null; cover: string[] }
+import type { Verlagsangaben } from './quelle.ts';
+
+export interface BuchInfo extends Verlagsangaben { titel: string; autor: string; seiten: number | null; cover: string[] }
 
 const pruefziffer = (zwoelf: string) =>
   String((10 - ([...zwoelf].reduce((n, z, i) => n + Number(z) * (i % 2 ? 3 : 1), 0) % 10)) % 10);
@@ -41,7 +43,10 @@ export function liesDnb(xml: string): Partial<BuchInfo> | null {
       return f ? [...f[1]!.matchAll(/<(?:\w+:)?subfield\b[^>]*code="(\w)"[^>]*>([^<]*)</g)]
         .filter((m) => codes.includes(m[1]!)).map((m) => klar(m[2]!)).filter(Boolean) : [];
     };
+    // ind2=1 ist der Verlag, ind2=4 nur das Urheberrecht; ältere Sätze benutzen 260.
+    const verlag = (code: string) => (feld('264" ind1=" " ind2="1', code)[0] ?? feld('264', code)[0] ?? feld('260', code)[0] ?? '').replace(/\s*[:;,]$/, '');
     return {
+      auflage: feld('250', 'a')[0] ?? '', ort: verlag('a').replace(/^\[(.*)\]$/, '$1'), verlag: verlag('b'), jahr: /\d{4}/.exec(verlag('c'))?.[0] ?? '',
       // n und p: Bandzählung und Bandtitel, bei mehrbändigen Dogmatiken entscheidend
       titel: feld('245', 'anp').map((t) => t.replace(/\s*[:/]$/, '')).join(', '),
       autor: feld('100', 'a')[0] ?? feld('700', 'a')[0] ?? '',
@@ -56,9 +61,11 @@ export function liesOpenLibrary(json: unknown, isbn: string): Partial<BuchInfo> 
   const b = (json as Record<string, any> | null)?.[`ISBN:${isbn}`];
   if (!b || typeof b.title !== 'string') return null;
   const seiten = Number(b.number_of_pages);
+  const name = (x: any) => klar(String((Array.isArray(x) && x[0]?.name) || ''));
   return {
     titel: klar(b.title),
-    autor: Array.isArray(b.authors) ? b.authors.map((a: any) => klar(String(a?.name ?? ''))).filter(Boolean).join(', ') : '',
+    autor: Array.isArray(b.authors) ? b.authors.map((a: any) => klar(String(a?.name ?? ''))).filter(Boolean).join('; ') : '',
+    auflage: '', ort: name(b.publish_places), verlag: name(b.publishers), jahr: /\d{4}/.exec(String(b.publish_date ?? ''))?.[0] ?? '',
     seiten: Number.isInteger(seiten) && seiten > 0 ? seiten : null,
   };
 }
@@ -69,7 +76,10 @@ export function vereine(isbn: string, dnb: Partial<BuchInfo> | null, ol: Partial
   const [a, b] = deutsch ? [dnb, ol] : [ol, dnb];
   const titel = a?.titel || b?.titel;
   if (!titel) return null;
+  // Ort, Verlag und Jahr vom selben Dienst, sonst mischen sich verschiedene Ausgaben.
+  const q = [a, b].find((x) => x?.verlag) ?? a ?? b;
   return {
+    auflage: q?.auflage || '', ort: q?.ort || '', verlag: q?.verlag || '', jahr: q?.jahr || '',
     titel, autor: a?.autor || b?.autor || '', seiten: a?.seiten ?? b?.seiten ?? null,
     cover: deutsch ? [dnbCover(isbn), olCover(isbn)] : [olCover(isbn), dnbCover(isbn)],
   };

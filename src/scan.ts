@@ -42,8 +42,8 @@ export function fehlertext(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** `bilder` sind JPEGs in Base64. `fortschritt` bekommt die Zahl der bisher gelesenen Zeilen. */
-export async function scanne(schluessel: string, bilder: string[], tiefe: Tiefe, abbruch: AbortSignal, fortschritt: (zeilen: number) => void): Promise<string> {
+/** `bilder` sind JPEGs in Base64. `bisher` bekommt laufend den schon gelesenen Text. */
+async function frage(schluessel: string, bilder: string[], text: string, abbruch: AbortSignal, bisher: (text: string) => void): Promise<string> {
   // dangerouslyAllowBrowser: Der Schlüssel gehört dem Nutzer selbst und liegt nur auf dessen Gerät.
   const client = new Anthropic({ apiKey: schluessel, dangerouslyAllowBrowser: true, maxRetries: 1 });
   const lauf = client.beta.messages.stream({
@@ -55,14 +55,46 @@ export async function scanne(schluessel: string, bilder: string[], tiefe: Tiefe,
     fallbacks: 'default',
     messages: [{ role: 'user', content: [
       ...bilder.map((data) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } })),
-      { type: 'text' as const, text: auftrag(tiefe) },
+      { type: 'text' as const, text },
     ] }],
   }, { signal: abbruch });
-  lauf.on('text', (_, bisher) => fortschritt(bisher.split('\n').length));
+  lauf.on('text', (_, x) => bisher(x));
   const antwort = await lauf.finalMessage();
   if (antwort.stop_reason === 'refusal') throw new Error('Claude hat diese Fotos abgelehnt. Versuch es mit anderen Aufnahmen.');
-  if (antwort.stop_reason === 'max_tokens') throw new Error('Das Verzeichnis ist zu lang für einen Durchgang. Scanne es in zwei Hälften.');
-  const text = antwort.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
+  if (antwort.stop_reason === 'max_tokens') throw new Error('Das ist zu lang für einen Durchgang. Nimm weniger Fotos auf einmal.');
+  return antwort.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
+}
+
+/** `fortschritt` bekommt die Zahl der bisher gelesenen Zeilen. */
+export async function scanne(schluessel: string, bilder: string[], tiefe: Tiefe, abbruch: AbortSignal, fortschritt: (zeilen: number) => void): Promise<string> {
+  const text = await frage(schluessel, bilder, auftrag(tiefe), abbruch, (x) => fortschritt(x.split('\n').length));
   if (!text || text.includes(NICHTS)) throw new Error('Auf den Fotos war kein Inhaltsverzeichnis zu erkennen.');
   return text;
+}
+
+// ---------- Zitat aus einem Foto ----------
+
+const KEIN_TEXT = 'KEIN TEXT';
+export const ABSCHRIFT = `Das Foto zeigt eine Buchseite, vielleicht gewölbt oder gedreht. Ich möchte daraus zitieren. Schreib den Text wortgetreu ab.
+
+- Ist eine Stelle markiert (Textmarker, Unterstreichung, Strich am Rand), schreib nur die markierten Stellen ab, jede in einer eigenen Zeile. Sonst den ganzen Haupttext der Seite.
+- Nichts verbessern, kürzen, übersetzen oder ergänzen. Alte Rechtschreibung bleibt.
+- Löse Trennungen am Zeilenende auf. Zeilenumbrüche nur zwischen Absätzen.
+- Lass Kopfzeile, Fußnoten und Fußnotenziffern weg.
+- Schreib für unlesbare Wörter […]. Rate nicht.
+- Ist die Seitenzahl auf dem Foto zu sehen, schreib sie als letzte Zeile: „Seite 123“. Sonst entfällt diese Zeile.
+- Ist kein Text zu erkennen, antworte nur: ${KEIN_TEXT}
+
+Antworte nur mit dem Text, ohne Einleitung, Anführungszeichen und Erklärung.`;
+
+export async function schreibAb(schluessel: string, bilder: string[], abbruch: AbortSignal): Promise<string> {
+  const text = await frage(schluessel, bilder, ABSCHRIFT, abbruch, () => {});
+  if (!text || text === KEIN_TEXT) throw new Error('Auf dem Foto war kein Text zu erkennen.');
+  return text;
+}
+
+/** Trennt die Seitenzahl in der letzten Zeile ab. */
+export function liesAbschrift(text: string): { text: string; seite: string } {
+  const m = /\n\s*Seite (\d{1,4}|[ivxlcd]+)\s*$/i.exec(text);
+  return m ? { text: text.slice(0, m.index).trim(), seite: m[1]!.toUpperCase() } : { text, seite: '' };
 }

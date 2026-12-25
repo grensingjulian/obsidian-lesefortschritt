@@ -2,9 +2,9 @@
 import { beruehrt, bibelstellen, type Bibelstelle } from './bibel.ts';
 import { liesZahl, ort, type Einheit } from './kern.ts';
 
-export type Art = 'Gedanke' | 'Zitat' | 'Frage' | 'These';
-export const ARTEN: Art[] = ['Gedanke', 'Zitat', 'Frage', 'These'];
-export const MEHRZAHL: Record<Art, string> = { Gedanke: 'Gedanken', Zitat: 'Zitate', Frage: 'Fragen', These: 'Thesen' };
+export type Art = 'Gedanke' | 'Zitat' | 'Frage' | 'These' | 'Definition';
+export const ARTEN: Art[] = ['Gedanke', 'Zitat', 'Frage', 'These', 'Definition'];
+export const MEHRZAHL: Record<Art, string> = { Gedanke: 'Gedanken', Zitat: 'Zitate', Frage: 'Fragen', These: 'Thesen', Definition: 'Definitionen' };
 export interface Eintrag {
   seite: number | null; art: Art; kapitel: string;
   /** Erste Zeile, für die kurze Vorschau */
@@ -15,10 +15,12 @@ export interface Eintrag {
   /** Ohne #, aus der Datumszeile und aus dem Text */
   stichworte: string[];
   bibel: Bibelstelle[];
+  /** Eingebettete Bilder, so wie sie in der Notiz verlinkt sind */
+  bilder: string[];
 }
-export interface NeuerEintrag { seite: number | null; art: Art; kapitel: string; text: string; datum: string; quelle: string; einheit?: Einheit; stichworte?: string[]; bibel?: string }
+export interface NeuerEintrag { seite: number | null; art: Art; kapitel: string; text: string; datum: string; quelle: string; einheit?: Einheit; stichworte?: string[]; bibel?: string; bilder?: string[] }
 
-const KOPF = /^## (?:S\. (\d+|[IVXLCD]+)|(\d+) %|Nr\. (\d+)|Ohne Seite) · (Gedanke|Zitat|Frage|These)(?: · (.*))?$/;
+const KOPF = /^## (?:S\. (\d+|[IVXLCD]+)|(\d+) %|Nr\. (\d+)|Ohne Seite) · (Gedanke|Zitat|Frage|These|Definition)(?: · (.*))?$/;
 /** Letzte Zeile eines Eintrags: *2026-12-24* · Röm 3,28 #Gnade */
 const FUSS = /^\*(\d{4}-\d{2}-\d{2})\*(?: · ([^#]+?))?((?:\s+#[\p{L}\p{N}_/-]+)*)$/u;
 const schlagworte = (z: string) => [...z.matchAll(/(?:^|\s)#([\p{N}_/-]*\p{L}[\p{L}\p{N}_/-]*)/gu)].map((m) => m[1]!);
@@ -31,7 +33,7 @@ export function parseNotizen(text: string): Eintrag[] {
   text.split(/\r?\n/).forEach((z, zeile) => {
     const k = KOPF.exec(z);
     if (k) {
-      r.push({ seite: liesZahl(k[1] ?? k[2] ?? k[3] ?? '') || null, art: k[4] as Art, kapitel: k[5] ?? '', stichworte: [], bibel: [], text: '', voll: '', datum: '', offen: false, zeile });
+      r.push({ seite: liesZahl(k[1] ?? k[2] ?? k[3] ?? '') || null, art: k[4] as Art, kapitel: k[5] ?? '', stichworte: [], bibel: [], bilder: [], text: '', voll: '', datum: '', offen: false, zeile });
       inhalt.push([]);
       return;
     }
@@ -44,10 +46,12 @@ export function parseNotizen(text: string): Eintrag[] {
       e.bibel.push(...bibelstellen(fuss[2] ?? '', true));
       return;
     }
+    const bild = /^!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(z.trim());
+    if (bild) { e.bilder.push(bild[1]!); return; }
     if (e.art === 'Frage' && /^- \[ \] /.test(z)) e.offen = true;
     // Die Quelle unter dem Zitat ergibt sich schon aus Buch und Seite.
     if (e.art === 'Zitat' && inhalt.at(-1)!.length && /^\(.*\)$/.test(z.trim())) return;
-    inhalt.at(-1)!.push(z.replace(/^(?:- \[.\] |> ?)/, '').replace(/^\\#/, '#').trim());
+    inhalt.at(-1)!.push(z.replace(/^(?:- \[.\] |> ?)/, '').replace(/^\\#/, '#').replace(e.art === 'Definition' ? /^\*\*(.+?)\*\*/ : /^$/, '$1').trim());
   });
   r.forEach((e, i) => {
     e.text = inhalt[i]![0] ?? '';
@@ -70,7 +74,8 @@ export function findeNotizen<B extends { name: string; notizen: Eintrag[] }>(bue
       && (!f.stichwort || e.stichworte.some((x) => gleich(x, f.stichwort)))
       && stellen.every((s) => e.bibel.some((x) => beruehrt(x, s)))
       && worte.every((w) => `${b.name}\n${e.kapitel}\n${e.voll}\n${e.stichworte.map((x) => `#${x}`).join(' ')}`.toLowerCase().includes(w)))
-    .sort((x, y) => y.e.datum.localeCompare(x.e.datum));
+    // Definitionen allein sind ein Glossar, darum alphabetisch.
+    .sort((x, y) => (f.art === 'Definition' ? x.e.text.localeCompare(y.e.text, 'de') : y.e.datum.localeCompare(x.e.datum)));
 }
 
 /** Häufigste zuerst, mit Anzahl. */
@@ -90,8 +95,10 @@ export function neueNotizdatei(buchLink: string, name: string): string {
 export function fuegeNotizEin(text: string, n: NeuerEintrag): string {
   // Überschriften im Text würden die Einträge zerteilen.
   const zeilen = n.text.trim().split(/\r?\n/).map((z) => z.replace(/^(#{1,6}\s)/, '\\$1'));
-  const inhalt = n.art === 'Zitat' ? [...zeilen.map((z) => `> ${z}`.trimEnd()), '', `(${n.quelle}${n.seite ? `, ${ort(n.seite, n.einheit)}` : ''})`]
-    : n.art === 'Frage' ? zeilen.map((z, i) => (i ? `  ${z}`.trimEnd() : `- [ ] ${z}`)) : zeilen;
+  const inhalt = !n.text.trim() ? [] : n.art === 'Zitat' ? [...zeilen.map((z) => `> ${z}`.trimEnd()), '', `(${n.quelle}${n.seite ? `, ${ort(n.seite, n.einheit)}` : ''})`]
+    : n.art === 'Frage' ? zeilen.map((z, i) => (i ? `  ${z}`.trimEnd() : `- [ ] ${z}`))
+    : n.art === 'Definition' ? [zeilen.length > 1 ? `**${zeilen[0]}**` : zeilen[0]!.replace(/^(.+?)(?=:\s)/, '**$1**'), ...zeilen.slice(1)] : zeilen;
+  if (n.bilder?.length) inhalt.push(...(inhalt.length ? [''] : []), ...n.bilder.map((b) => `![[${b}]]`));
   const kopf = `## ${n.seite ? ort(n.seite, n.einheit) : 'Ohne Seite'} · ${n.art}${n.kapitel ? ` · ${n.kapitel}` : ''}`;
   const bibel = n.bibel?.replace(/[#\n]/g, ' ').trim();
   const fuss = `*${n.datum}*${bibel ? ` · ${bibel}` : ''}${(n.stichworte ?? []).map(alsStichwort).filter(Boolean).map((x) => ` #${x}`).join('')}`;

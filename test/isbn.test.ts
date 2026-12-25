@@ -21,17 +21,19 @@ test('Umfang', () => {
 
 test('DNB: Band mit Seitenzahl geht vor Gesamtwerk', () => {
   const xml = `<searchRetrieveResponse><records><record><recordData>${satz(feld('245', { a: 'Dogmatik' }))}</recordData></record>
-    <record><recordData>${satz(feld('100', { a: 'Muster, Eva' }) + feld('245', { a: '\u0098Die\u009c Dogmatik &amp; Ethik', b: 'Untertitel', n: 'Band 2' }) + feld('300', { a: 'XVIII, 710 S.', c: '24 cm' }))}</recordData></record></records></searchRetrieveResponse>`;
-  assert.deepEqual(i.liesDnb(xml), { titel: 'Die Dogmatik & Ethik, Band 2', autor: 'Muster, Eva', seiten: 710 });
+    <record><recordData>${satz(feld('100', { a: 'Muster, Eva' }) + feld('245', { a: '\u0098Die\u009c Dogmatik &amp; Ethik', b: 'Untertitel', n: 'Band 2' }) + feld('250', { a: '6. Aufl.' }) + feld('264', { a: 'Tübingen :', b: 'Mohr Siebeck,', c: '[2022]' }) + feld('300', { a: 'XVIII, 710 S.', c: '24 cm' }))}</recordData></record></records></searchRetrieveResponse>`;
+  assert.deepEqual(i.liesDnb(xml), { titel: 'Die Dogmatik & Ethik, Band 2', autor: 'Muster, Eva', seiten: 710, auflage: '6. Aufl.', ort: 'Tübingen', verlag: 'Mohr Siebeck', jahr: '2022' });
   assert.equal(i.liesDnb('<searchRetrieveResponse><numberOfRecords>0</numberOfRecords></searchRetrieveResponse>'), null);
 });
 
 test('Open Library und Zusammenführen', () => {
-  const ol = i.liesOpenLibrary({ 'ISBN:1': { title: 'Book', authors: [{ name: 'A' }, { name: 'B' }], number_of_pages: 300 } }, '1');
-  assert.deepEqual(ol, { titel: 'Book', autor: 'A, B', seiten: 300 });
+  const ol = i.liesOpenLibrary({ 'ISBN:1': { title: 'Book', authors: [{ name: 'A' }, { name: 'B' }], number_of_pages: 300, publishers: [{ name: 'Eerdmans' }], publish_places: [{ name: 'Grand Rapids' }], publish_date: 'March 1998' } }, '1');
+  assert.deepEqual(ol, { titel: 'Book', autor: 'A; B', seiten: 300, auflage: '', ort: 'Grand Rapids', verlag: 'Eerdmans', jahr: '1998' });
   assert.equal(i.liesOpenLibrary({}, '1'), null);
   const v = i.vereine('9783161484100', { titel: 'Buch', autor: '', seiten: null }, ol)!;
-  assert.deepEqual([v.titel, v.autor, v.seiten], ['Buch', 'A, B', 300]);
+  assert.deepEqual([v.titel, v.autor, v.seiten], ['Buch', 'A; B', 300]);
+  // Verlagsangaben nie aus zwei Diensten mischen
+  assert.deepEqual([v.ort, v.verlag, v.jahr], ['Grand Rapids', 'Eerdmans', '1998']);
   assert.match(v.cover[0]!, /dnb/);
   assert.equal(i.vereine('9783161484100', null, null), null);
 });

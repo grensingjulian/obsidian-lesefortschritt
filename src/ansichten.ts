@@ -1,5 +1,5 @@
 // Karten und Dialoge, die nicht zum Kern der Buchansicht gehören.
-import { Modal, Notice, Setting } from 'obsidian';
+import { Modal, Notice, Setting, type TFile } from 'obsidian';
 import * as k from './kern.ts';
 import { bibelkapitel } from './bibel.ts';
 import * as l from './lernen.ts';
@@ -7,6 +7,7 @@ import * as n from './notizen.ts';
 import * as r from './rueckblick.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './main.ts';
+import { Weitergeben } from './weitergeben.ts';
 import { abschnittKarte, auswahl, balken, kacheln, knopf, loeschknopf, meldung, prozent, rang, saeulen, symbol } from './bausteine.ts';
 
 const datumLang = (d: string) => `${k.datumKurz(d)}${d.slice(0, 4)}`;
@@ -262,6 +263,14 @@ class Zuordnen extends Modal {
 
 // ---------- Alle Lesenotizen ----------
 
+/** Bilder einer Lesenotiz, `notiz` ist die Datei, in der sie verlinkt sind. */
+export function zeigeBilder(el: HTMLElement, plugin: Lesefortschritt, notiz: TFile, bilder: string[]) {
+  for (const b of bilder) {
+    const datei = plugin.app.metadataCache.getFirstLinkpathDest(b, notiz.path);
+    if (datei) el.createEl('img', { cls: 'lf-notizbild', attr: { src: plugin.app.vault.getResourcePath(datei), alt: '', loading: 'lazy' } });
+  }
+}
+
 const SCHRITT = 30;
 export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const mitName = buecher.map((g) => ({ g, name: g.datei.basename, notizen: g.notizen }));
@@ -282,20 +291,27 @@ export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
   const suche = karte.createEl('input', { cls: 'lf-suche', attr: { type: 'search', placeholder: 'Suchen, auch „Röm 3“', 'aria-label': 'Notizen durchsuchen' } });
   suche.value = filter.suche;
   const stand = karte.createDiv({ cls: 'lf-leise', attr: { role: 'status' } });
+  const weiter = karte.createDiv({ cls: 'lf-weitergeben' });
   const liste = karte.createDiv();
   let anzahl = SCHRITT;
   const zeige = () => {
     liste.empty();
+    weiter.empty();
     const treffer = n.findeNotizen(mitName, filter);
     stand.setText(!alle.length ? 'Noch keine Lesenotizen. Du schreibst sie in einem Buch mit „Neue Notiz“.' : treffer.length === 1 ? '1 Notiz' : `${treffer.length} Notizen`);
     for (const { b, e } of treffer.slice(0, anzahl)) {
       const z = liste.createEl('button', { cls: 'lf-notiz' });
       z.createDiv({ cls: 'lf-leise', text: [b.name, e.seite ? k.ort(e.seite, b.g.buch.einheit) : '', e.offen ? 'offene Frage' : e.art].filter(Boolean).join(' · ') });
-      z.createDiv({ cls: 'lf-notiz-text lf-notiz-lang', text: e.voll });
+      if (e.voll) z.createDiv({ cls: 'lf-notiz-text lf-notiz-lang', text: e.voll });
+      zeigeBilder(z, plugin, b.g.notiz!, e.bilder);
       const unten = [e.kapitel, ...e.bibel.filter((x) => !`${e.kapitel}\n${e.voll}`.includes(x.text)).map((x) => x.text), ...e.stichworte.map((x) => `#${x}`)].filter(Boolean).join(' · ');
       if (unten) z.createDiv({ cls: 'lf-leise', text: unten });
       z.addEventListener('click', () => void plugin.app.workspace.getLeaf('tab').openFile(b.g.notiz!, { eState: { line: e.zeile } }).catch(meldung));
     }
+    if (treffer.length) knopf(weiter, 'Weitergeben', () => {
+      const name = [filter.bibel, filter.stichwort.replace(/_/g, ' '), filter.suche].filter(Boolean).join(' ') || 'Meine Bücher';
+      new Weitergeben(plugin, name, [...new Set(treffer.map((x) => x.b))].map((b) => ({ g: b.g, notizen: b.notizen.filter((e) => treffer.some((x) => x.e === e)) }))).open();
+    });
     if (treffer.length > anzahl) knopf(liste, 'Mehr anzeigen', () => { anzahl += SCHRITT; zeige(); });
   };
   suche.addEventListener('input', () => neu({ suche: suche.value }));
