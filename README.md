@@ -61,3 +61,7 @@ Von selbst nichts. Drei Dinge fragen im Netz nach, und nur, wenn du darauf tipps
 `npm run vorschau` prüft die Oberfläche im Browser gegen eine Nachbildung von Obsidian und legt Bilder in `vorschau/` ab, dafür muss Playwright vorhanden sein. Einen neuen Stand von `styles.css` und `main.js` immer auch in Obsidian selbst ansehen, die Nachbildung kann nicht alles.
 
 Neue Version: `npm version 1.2.3 --no-git-tag-version` und dieselbe Nummer in `manifest.json`. Sobald das auf `main` liegt, entsteht das Release von selbst.
+
+## Lizenz
+
+[MIT](LICENSE), © 2026 Julian Grensing

@@ -1,7 +1,9 @@
 {
   "name": "lesefortschritt",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "private": true,
+  "license": "MIT",
+  "author": "Julian Grensing",
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && esbuild src/main.ts --bundle --minify --external:obsidian --format=cjs --target=es2020,ios15 --outfile=main.js",
