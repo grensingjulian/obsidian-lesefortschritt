@@ -3,7 +3,7 @@ import { Modal, Notice } from 'obsidian';
 import { knopf, meldung } from './bausteine.ts';
 import { datumKurz, lokal } from './kern.ts';
 import type Lesefortschritt from './main.ts';
-import type { Geladen } from './main.ts';
+import type { Geladen } from './typen.ts';
 import { fehlende } from './zwilling.ts';
 
 export class Vergleichen extends Modal {

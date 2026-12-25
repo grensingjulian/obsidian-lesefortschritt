@@ -7,7 +7,7 @@ import * as n from './notizen.ts';
 import * as r from './rueckblick.ts';
 import { gleichesZiel, setzeTermin, setzeZiel } from './leseplan.ts';
 import type Lesefortschritt from './main.ts';
-import type { Geladen } from './main.ts';
+import type { Geladen } from './typen.ts';
 import { istZitat, Weitergeben, zitatstelle } from './weitergeben.ts';
 import { werkzahl } from './quelle.ts';
 import { mitFundstelle } from './zitate.ts';

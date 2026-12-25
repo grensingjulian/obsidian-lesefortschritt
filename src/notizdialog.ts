@@ -4,7 +4,7 @@ import { begriffe, knopf, meldung } from './bausteine.ts';
 import { alsJpeg, fotoknopf, FotoLesen } from './foto.ts';
 import * as k from './kern.ts';
 import type Lesefortschritt from './main.ts';
-import type { Geladen } from './main.ts';
+import type { Geladen } from './typen.ts';
 import * as n from './notizen.ts';
 import { mitSeite } from './quelle.ts';
 import * as scan from './scan.ts';

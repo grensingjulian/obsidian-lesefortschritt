@@ -4,7 +4,7 @@ import * as aus from './ausgabe.ts';
 import { auswahl as waehle, knopf, kopiere, meldung } from './bausteine.ts';
 import { lokal, ort } from './kern.ts';
 import type Lesefortschritt from './main.ts';
-import type { Geladen } from './main.ts';
+import type { Geladen } from './typen.ts';
 import * as n from './notizen.ts';
 import { bibtex, fehlendes, zitation } from './quelle.ts';
 import { fundstelle, literatur, zitatblatt, type Fundstelle, type Zitatstelle } from './zitate.ts';

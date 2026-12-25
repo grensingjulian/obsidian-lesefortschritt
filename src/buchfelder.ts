@@ -1,0 +1,160 @@
+// Felder, die beim Anlegen und Bearbeiten eines Buchs gleich sind.
+import { Modal, Notice, Setting, type App } from 'obsidian';
+import * as k from './kern.ts';
+import * as isbn from './isbn.ts';
+import * as scan from './scan.ts';
+import * as doi from './doi.ts';
+import type Lesefortschritt from './main.ts';
+import { knopf, meldung } from './bausteine.ts';
+import { FotoLesen } from './foto.ts';
+import { mitUntertitel, nachSuche, ohneHg, VERLAGSFELDER, type Verlagsangaben, type Werkart } from './quelle.ts';
+import { sucheIsbn, sucheDoi } from './buchdienst.ts';
+
+/** Zeile mit Eingabe und „Suchen“. Zurück kommt, was gerade im Feld steht, und das Ein- und Ausblenden. */
+function suchfeld<T extends { titel: string; autor: string; verlag: string; jahr: string }>(el: HTMLElement, name: string, platzhalter: string, wert: string, pruefe: (text: string) => string | null, suche: (nummer: string) => Promise<T[]>, gefunden: (nummer: string, info: T) => void) {
+  let eingabe = wert, laeuft = false;
+  const zeile = new Setting(el).setName(name).addText((t) => {
+    t.inputEl.autocomplete = 'off';
+    t.inputEl.addClass('lf-isbn');
+    t.setPlaceholder(platzhalter).setValue(wert).onChange((v) => { eingabe = v; });
+  }).addButton((b) => b.setButtonText('Suchen').onClick(async () => {
+    if (laeuft) return;
+    const nummer = pruefe(eingabe);
+    if (!nummer) return void new Notice(`Diese ${name} stimmt nicht. Bitte noch einmal prüfen.`);
+    laeuft = true;
+    b.setButtonText('Sucht …');
+    wahl.empty();
+    try {
+      const werke = await suche(nummer);
+      if (werke.length === 1) gefunden(nummer, werke[0]!);
+      else {
+        wahl.createDiv({ cls: 'lf-leise', text: `Zu dieser ${name} gibt es mehrere Bücher. Welches ist es?` });
+        for (const x of werke) {
+          const z = knopf(wahl, '', () => { wahl.empty(); gefunden(nummer, x); });
+          z.createDiv({ text: x.titel });
+          z.createDiv({ cls: 'lf-leise', text: [x.autor, [x.verlag, x.jahr].filter(Boolean).join(' ')].filter(Boolean).join(' · ') });
+        }
+      }
+    } catch (e) { meldung(e); }
+    laeuft = false;
+    b.setButtonText('Suchen');
+  })).settingEl;
+  const wahl = el.createDiv({ cls: 'lf-isbnwahl', attr: { role: 'status' } });
+  return { zeige: (an: boolean) => { zeile.hidden = wahl.hidden = !an; }, wert: () => eingabe };
+}
+export const isbnFeld = (el: HTMLElement, gefunden: (nummer: string, info: isbn.BuchInfo) => void, wert = '') => suchfeld(el, 'ISBN', '978-3-…', wert, isbn.isbn13, sucheIsbn, gefunden);
+export const doiFeld = (el: HTMLElement, gefunden: (nummer: string, info: doi.DoiInfo) => void, wert = '') => suchfeld(el, 'DOI', '10.…', wert, doi.liesDoi, sucheDoi, gefunden);
+/** Zur ISBN gehört der Sammelband, nicht der Beitrag darin. */
+export const alsBand = (info: isbn.BuchInfo): Partial<Verlagsangaben> => ({ ...info, sammelband: mitUntertitel(info), herausgeber: ohneHg(info.autor) });
+
+/** Was in den Feldern steht, auch in gerade verborgenen, und was davon aus der letzten Suche stammt. */
+export interface Quellenstand { w: Record<keyof Verlagsangaben, string>; gesucht: Partial<Verlagsangaben> }
+/** Eingeklappte Felder für die Quellenangabe, passend zur Art des Werks. `oben` füllt den Anfang der Klappe. */
+export function quellenfelder(el: HTMLElement, start: Verlagsangaben, { stand, geaendert = () => {}, oben }: { stand?: Quellenstand; geaendert?: () => void; oben?: (el: HTMLElement) => void } = {}) {
+  const w = { ...Object.fromEntries(VERLAGSFELDER.map(([x]) => [x, start[x] ?? ''])), ...stand?.w } as Quellenstand['w'];
+  const gesucht = { ...stand?.gesucht };
+  let werkart: Werkart = '';
+  const box = el.createEl('details', { cls: 'lf-quellenfelder' });
+  box.createEl('summary', { text: 'Quellenangabe' });
+  oben?.(box);
+  const felder = VERLAGSFELDER.map(([art, name, arten]) => {
+    let feld!: HTMLInputElement;
+    const zeile = new Setting(box).setName(name).addText((t) => { feld = t.inputEl; t.setValue(w[art]).onChange((v) => { w[art] = v; geaendert(); }); }).settingEl;
+    return { art, feld, zeile, arten };
+  });
+  return {
+    zeige: (art: Werkart) => {
+      werkart = art;
+      // Bei Aufsätzen gehören Zeitschrift und Seiten zum Nötigsten.
+      if (art) box.open = true;
+      for (const x of felder) x.zeile.hidden = !x.arten.includes(art);
+    },
+    /** `nur`: Felder, über die diese Suche etwas aussagt. In ihnen bleibt nichts vom vorigen Fund stehen. */
+    setze: (info: Partial<Verlagsangaben>, nur: (keyof Verlagsangaben)[] = VERLAGSFELDER.map(([x]) => x)) => {
+      for (const { art, feld } of felder) {
+        if (!nur.includes(art)) continue;
+        feld.value = w[art] = nachSuche(w[art], info[art] ?? '', gesucht[art] ?? '', start[art] ?? '');
+        gesucht[art] = info[art];
+      }
+      geaendert();
+    },
+    stand: (): Quellenstand => ({ w, gesucht }),
+    werte: () => Object.fromEntries(felder.map(({ art, arten }) => [art, arten.includes(werkart) ? w[art].trim() : ''])) as unknown as Verlagsangaben,
+  };
+}
+export const AUTOR = 'Muster, Eva; Beispiel, Max';
+export const VORSCHLAEGE = ['Theologie', 'Biografie', 'Geschichte', 'Philosophie', 'Roman', 'Sachbuch'];
+
+/** Eingabe wie im gedruckten Inhaltsverzeichnis, darunter was daraus wird. */
+export function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v: string) => void, ergebnis: () => string, einheit: () => k.Einheit = () => '', gesamt: () => number | null = () => null, start = '') {
+  el.createEl('p', { cls: 'lf-leise', text: 'Kapitel (freiwillig): je Zeile Titel und Anfangsseite, wie im Inhaltsverzeichnis. Hauptkapitel genügen, das Ende wird berechnet. Zeilen mit # fassen Kapitel zu Teilen zusammen. Soll das Register nicht mitzählen, schreib als letzte Zeile „Ende 690“. Römische Seiten gehen auch: „Vorwort IX–XVIII“.' });
+  const scannen = el.createEl('button', { cls: 'lf-scannen', text: 'Inhaltsverzeichnis scannen' });
+  const feld = el.createEl('textarea', {
+    cls: 'lf-gliederung', attr: { rows: '7', 'aria-label': 'Kapitel', placeholder: 'Einleitung 9\nGotteslehre 33\nChristologie 121' },
+  });
+  feld.value = start;
+  const vorschau = el.createDiv({ cls: 'lf-vorschau lf-leise' });
+  const zeige = () => {
+    vorschau.empty();
+    if (!feld.value.trim()) return;
+    const inhalt = k.liesInhalt(feld.value, einheit(), gesamt());
+    for (const h of inhalt.hinweise) vorschau.createDiv({ cls: 'lf-hinweis', text: h });
+    const roh = ergebnis();
+    const buch = k.parseBuch(inhalt.ende && einheit() !== '%' ? roh.replace(/^---\n/, `---\nseiten: ${inhalt.ende}\n`) : roh);
+    const letztes = buch.abschnitte.filter((a) => a.seiten).sort((a, b) => a.seiten!.von - b.seiten!.von).at(-1);
+    // Lange Verzeichnisse einklappen, sonst rutscht der Knopf zum Anlegen weit aus dem Bild.
+    const liste = vorschau.createEl('details');
+    liste.open = buch.abschnitte.length <= 8;
+    const anzahl = buch.abschnitte.length;
+    liste.createEl('summary', { text: `${anzahl} Kapitel erkannt${buch.endeOffen ? (einheit() ? ', letzte Nummer fehlt' : ', Seitenzahl des Buchs fehlt') : ''}` });
+    for (const a of buch.abschnitte) {
+      liste.createDiv({ text: `${a.titel}: ${!a.seiten ? (einheit() ? 'ohne Angabe' : 'ohne Seite') : a === letztes && buch.endeOffen ? `ab ${k.ortFest(a.seiten.von, einheit())}, Ende unklar` : k.seitenFest(a.seiten)}` });
+    }
+  };
+  const neu = () => { setze(feld.value); zeige(); };
+  feld.addEventListener('input', neu);
+  scannen.addEventListener('click', () => new FotoLesen(plugin.app, plugin.schluessel(), {
+    titel: 'Inhaltsverzeichnis scannen', hoechstens: 12, dauer: 'Liest die Fotos. Das dauert etwa eine Minute, lass Obsidian solange offen.',
+    aufnahme: 'Fotografiere die Seiten aufrecht, möglichst flach und bei gutem Licht.',
+    kopf: (x) => new Setting(x).setName('Umfang').addDropdown((d) => d.addOptions({ alles: 'Alle Ebenen', haupt: 'Nur Hauptkapitel' }).setValue(plugin.daten.tiefe)
+      .onChange((v) => { plugin.daten.tiefe = v as scan.Tiefe; void plugin.sichere().catch(meldung); })),
+    auftrag: () => scan.auftrag(plugin.daten.tiefe),
+    schritte: ['In der Claude-App einfügen, Fotos des Inhaltsverzeichnisses anhängen und senden.', 'Die Antwort kopieren und hier ins Kapitelfeld einfügen.'],
+    lies: (schluessel, bilder, abbruch, stand) => scan.scanne(schluessel, bilder, plugin.daten.tiefe, abbruch, (n) => stand(`Schreibt ab: ${n} Zeilen …`)),
+    fertig: (text) => {
+      // Anhängen, damit lange Verzeichnisse in mehreren Durchgängen gehen.
+      feld.value = [feld.value.trim(), text].filter(Boolean).join('\n');
+      neu();
+    },
+  }).open());
+  return zeige;
+}
+
+/** Entwürfe überleben den Tipp daneben und auch, wenn iOS Obsidian beendet. Sie bleiben auf diesem Gerät. */
+export const ENTWURF_BUCH = 'lesefortschritt-entwurf-buch', ENTWURF_KAPITEL = 'lesefortschritt-entwurf-kapitel';
+/** Sichert nach jeder Eingabe, was `lies` liefert; null heißt leer. */
+export function entwurf<T>(app: App, el: HTMLElement, schluessel: string, lies: () => T | null) {
+  let fertig = false;
+  const sichere = () => { if (!fertig) app.saveLocalStorage(schluessel, lies()); };
+  for (const art of ['input', 'change', 'click']) el.addEventListener(art, sichere);
+  return { sichere, verwirf: () => { fertig = true; app.saveLocalStorage(schluessel, null); } };
+}
+export function entwurfZeile(el: HTMLElement, neu: () => void) {
+  const z = el.createDiv({ cls: 'lf-entwurf' });
+  z.createSpan({ cls: 'lf-leise', text: 'Dein Entwurf vom letzten Mal.' });
+  knopf(z, 'Leeren', neu);
+}
+
+/** Fragt nach, bevor Änderungen verloren gehen. */
+export class Verwerfen extends Modal {
+  private ja: () => void;
+  constructor(app: App, ja: () => void) { super(app); this.ja = ja; }
+  override onOpen() {
+    this.titleEl.setText('Änderungen verwerfen?');
+    this.contentEl.createEl('p', { text: 'Du hast etwas geändert und noch nicht gespeichert.' });
+    new Setting(this.contentEl)
+      .addButton((b) => b.setButtonText('Verwerfen').setWarning().onClick(() => { this.close(); this.ja(); }))
+      .addButton((b) => b.setButtonText('Weiter bearbeiten').setCta().onClick(() => this.close()));
+  }
+  override onClose() { this.contentEl.empty(); }
+}
