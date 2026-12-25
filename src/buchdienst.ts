@@ -2,14 +2,15 @@
 import { requestUrl } from 'obsidian';
 import * as isbn from './isbn.ts';
 import * as doi from './doi.ts';
+import { tr } from './sprache.ts';
 
 export async function hole(url: string, kopf?: Record<string, string>) {
   // requestUrl statt fetch: Die Dienste erlauben keine Anfragen aus fremden Webseiten (CORS).
   const antwort = await Promise.race([
     requestUrl({ url, throw: false, ...(kopf ? { headers: kopf } : {}) }),
-    new Promise<never>((_, nein) => window.setTimeout(() => nein(new Error('Zeitüberschreitung')), 15000)),
+    new Promise<never>((_, nein) => window.setTimeout(() => nein(new Error(tr('Zeitüberschreitung'))), 15000)),
   ]);
-  if (antwort.status !== 200) throw new Error(`Antwort ${antwort.status}`);
+  if (antwort.status !== 200) throw new Error(tr`Antwort ${antwort.status}`);
   return antwort;
 }
 
@@ -21,9 +22,9 @@ export async function sucheIsbn(nummer: string): Promise<isbn.BuchInfo[]> {
   ]);
   const buecher = isbn.treffer(nummer, a.status === 'fulfilled' ? a.value : [], b.status === 'fulfilled' ? b.value : null);
   if (buecher.length) return buecher;
-  if (a.status === 'rejected' && b.status === 'rejected') throw new Error('Die Buchdienste sind nicht erreichbar. Besteht eine Internetverbindung?');
-  if (a.status === 'rejected' || b.status === 'rejected') throw new Error('Nicht gefunden, aber ein Buchdienst war nicht erreichbar. Versuch es später noch einmal.');
-  throw new Error('Zu dieser ISBN wurde nichts gefunden. Du kannst das Buch händisch anlegen.');
+  if (a.status === 'rejected' && b.status === 'rejected') throw new Error(tr('Die Buchdienste sind nicht erreichbar. Besteht eine Internetverbindung?'));
+  if (a.status === 'rejected' || b.status === 'rejected') throw new Error(tr('Nicht gefunden, aber ein Buchdienst war nicht erreichbar. Versuch es später noch einmal.'));
+  throw new Error(tr('Zu dieser ISBN wurde nichts gefunden. Du kannst das Buch händisch anlegen.'));
 }
 
 /** Erst Crossref, dann der Dienst, bei dem die DOI eingetragen ist. */
@@ -38,5 +39,5 @@ export async function sucheDoi(nummer: string): Promise<doi.DoiInfo[]> {
     } catch (e) { grund = e instanceof Error ? e.message : ''; }
   }
   // 429 heißt nur: gerade zu viele Anfragen.
-  throw new Error(/^Antwort 4(?!29)/.test(grund) || !grund ? 'Zu dieser DOI wurde nichts gefunden. Du kannst die Angaben händisch eintragen.' : 'Die Suche ist nicht erreichbar. Besteht eine Internetverbindung?');
+  throw new Error(/^Antwort 4(?!29)/.test(grund) || !grund ? tr('Zu dieser DOI wurde nichts gefunden. Du kannst die Angaben händisch eintragen.') : tr('Die Suche ist nicht erreichbar. Besteht eine Internetverbindung?'));
 }

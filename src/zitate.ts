@@ -1,6 +1,7 @@
 // Zitate mit Fundstelle für Hausarbeit, Predigt oder Aufsatz, reine Logik.
-import { ort, type Einheit } from './kern.ts';
+import { ortText, type Einheit } from './kern.ts';
 import { mitSeite, mitWeiteren, nachname, personen, umgedreht, zitation, type Quelle } from './quelle.ts';
+import { englisch, tr } from './sprache.ts';
 
 export type Fundstelle = 'voll' | 'kurz';
 export interface Zitatstelle { text: string; seite: number | null; einheit: Einheit; quelle: Quelle }
@@ -8,8 +9,8 @@ export interface Zitatstelle { text: string; seite: number | null; einheit: Einh
 /** voll: „Muster, Eva: Grundriss, Tübingen: Mohr 2005, S. 357“, kurz: „Muster, Grundriss, S. 357“ */
 export function fundstelle(z: Zitatstelle, form: Fundstelle): string {
   const namen = personen(z.quelle.autor).map(nachname);
-  const wer = namen.length > 3 || (namen.length && mitWeiteren(z.quelle.autor)) ? `${namen[0]} u. a.` : namen.join('/');
-  const seite = z.seite ? ort(z.seite, z.einheit) : '';
+  const wer = namen.length > 3 || (namen.length && mitWeiteren(z.quelle.autor)) ? tr`${namen[0]} u. a.` : namen.join('/');
+  const seite = z.seite ? ortText(z.seite, z.einheit) : '';
   return form === 'voll' ? mitSeite(z.quelle, seite) : [wer, z.quelle.titel, seite].filter(Boolean).join(', ');
 }
 
@@ -44,7 +45,7 @@ export function zitattext(text: string): string {
   for (let vorher = ''; vorher !== innen;) { vorher = innen; innen = innen.replace(/„([^„“”]*)[“”]/g, '‚$1‘'); }
   // Nach einer Ziffer ist " ein Zoll.
   innen = innen.replace(/“([^“”]*)”/g, '‚$1‘').replace(/(^|[^\p{L}\p{N}])"([^"]*)"/gu, '$1‚$2‘').replace(/»([^»«]*)«/g, '›$1‹').replace(/«([^»«]*)»/g, '‹$1›');
-  return `„${innen}“`;
+  return englisch() ? `“${innen.replace(/‚([^‚‘]*)‘/g, '‘$1’')}”` : `„${innen}“`;
 }
 
 export const mitFundstelle = (z: Zitatstelle, form: Fundstelle) => `${zitattext(z.text)} (${fundstelle(z, form)})`;
@@ -57,4 +58,4 @@ export function literatur(quellen: Quelle[]): string {
 }
 
 export const zitatblatt = (zitate: Zitatstelle[], form: Fundstelle, mitLiteratur: boolean) =>
-  zitate.map((z) => mitFundstelle(z, form)).join('\n\n') + (mitLiteratur && zitate.length ? `\n\nLiteratur\n\n${literatur(zitate.map((z) => z.quelle))}` : '');
+  zitate.map((z) => mitFundstelle(z, form)).join('\n\n') + (mitLiteratur && zitate.length ? tr`\n\nLiteratur\n\n${literatur(zitate.map((z) => z.quelle))}` : '');

@@ -1,12 +1,14 @@
 // Strichlisten einlesen, wie man sie abtippt, einfügt oder von einem Foto abschreiben lässt. Reine Logik ohne Obsidian.
 import { GRUPPEN, liesStellen, MAL_HOECHSTENS, stellenText, type Strich } from './bibellesen.ts';
-import { buchKurz } from './bibel.ts';
+import { buchKuerzel, zeigeStellen } from './bibel.ts';
+import { tr } from './sprache.ts';
 
 /** Namen für mehrere Bücher auf einmal */
 const SAMMEL: Record<string, string> = { at: 'Gen–Mal', 'altes testament': 'Gen–Mal', nt: 'Mt–Offb', 'neues testament': 'Mt–Offb', bibel: 'Gen–Offb', 'ganze bibel': 'Gen–Offb', 'die ganze bibel': 'Gen–Offb',
+  ot: 'Gen–Mal', 'old testament': 'Gen–Mal', 'new testament': 'Mt–Offb', bible: 'Gen–Offb', 'whole bible': 'Gen–Offb', 'the whole bible': 'Gen–Offb', gospels: 'Mt–Joh', 'the gospels': 'Mt–Joh', torah: 'Gen–Dtn',
   evangelien: 'Mt–Joh', paulusbriefe: 'Röm–Phlm', 'mosebücher': 'Gen–Dtn', 'bücher mose': 'Gen–Dtn', 'fünf bücher mose': 'Gen–Dtn', tora: 'Gen–Dtn', pentateuch: 'Gen–Dtn' };
-const VORNE = /^(\d{1,3})\s*(?:×|x|mal)\s+(.+)$/i;
-const HINTEN = /^(.*?\D)(\d{1,3})\s*(?:×|x|mal)\.?$/i;
+const VORNE = /^(\d{1,3})\s*(?:×|x|mal|times)\s+(.+)$/i;
+const HINTEN = /^(.*?\D)(\d{1,3})\s*(?:×|x|mal|times)\.?$/i;
 const STRICHE = /^(.+?)(?:\s+\|\s+|\s*[:=]\s*|\s+)((?:[I|/✓✔☑x×+l]\s*)+)$/i;
 const ZAHL = /^(.+?)(\s*[:=|→\t]\s*|;|\s+[–—-]\s+)(\d{1,3})$/;
 
@@ -28,7 +30,7 @@ export function liesStrichliste(text: string): { striche: Strich[]; unklar: stri
   for (const roh of text.replace(/\u00a0/g, ' ').split(/\r?\n/)) {
     let z = roh.trim();
     // Überschriften, Tabellenkopf und offene Aufgaben
-    if (!z || z.startsWith('#') || /^[|\s:-]*-[|\s:-]*$/.test(z) || /^[-*+]\s+\[ \]/.test(z) || /^\|?\s*(?:Buch|Bibelbuch|Stelle|Bibelstelle)\s*[|;,\t]/i.test(z)) continue;
+    if (!z || z.startsWith('#') || /^[|\s:-]*-[|\s:-]*$/.test(z) || /^[-*+]\s+\[ \]/.test(z) || /^\|?\s*(?:Buch|Bibelbuch|Stelle|Bibelstelle|Book|Passage)\s*[|;,\t]/i.test(z)) continue;
     z = z.replace(/^[-*+•]\s+(?:\[[^\]]\]\s+)?/, '').replace(/^\|(.*?)\|?$/, '$1').replace(/"/g, '').replace(/~~([I|l/]{4})~~/g, '$1|').trim();
     const t = trenne(z);
     if (!t || !t.mal) continue;
@@ -43,9 +45,9 @@ export function liesStrichliste(text: string): { striche: Strich[]; unklar: stri
 }
 
 /** Vorlage zum Ausfüllen. Zeilen ohne Zahl werden übersprungen. */
-export const alleBuecher = () => GRUPPEN.map((g) => `# ${g.name}\n${g.buecher().map((x) => `${buchKurz(x)}: `).join('\n')}`).join('\n');
+export const alleBuecher = () => GRUPPEN.map((g) => `# ${tr(g.name)}\n${g.buecher().map((x) => `${buchKuerzel(x)}: `).join('\n')}`).join('\n');
 /** Für die Anzeige: „Ganze Bibel“ statt einer langen Reihe */
 export function strichName(s: Strich): string {
-  const name = stellenText(s.stellen);
-  return ([['Gen–Offb', 'Ganze Bibel'], ['Gen–Mal', 'Altes Testament'], ['Mt–Offb', 'Neues Testament']] as const).find(([x]) => stellenText(liesStellen(x).stellen) === name)?.[1] ?? name;
+  const name = stellenText(s.stellen), sammel = ([['Gen–Offb', 'Ganze Bibel'], ['Gen–Mal', 'Altes Testament'], ['Mt–Offb', 'Neues Testament']] as const).find(([x]) => stellenText(liesStellen(x).stellen) === name)?.[1];
+  return sammel ? tr(sammel) : zeigeStellen(name);
 }

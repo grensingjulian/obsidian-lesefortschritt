@@ -1,6 +1,7 @@
 // Quellenangaben und BibTeX, reine Logik.
 
-import { bereich, liesZahl, seitenText, zahlText } from './kern.ts';
+import { bereich, liesZahl, stellenangabe, zahlText } from './kern.ts';
+import { tr } from './sprache.ts';
 
 /** Leer heißt Buch. „Aufsatz“ steht in einer Zeitschrift, „Beitrag“ in einem Sammelband. */
 export type Werkart = '' | 'Aufsatz' | 'Beitrag';
@@ -51,7 +52,7 @@ export function liesSpanne(text: string): { von: number; bis: number } | null {
   const von = m ? liesZahl(m[1]!) : NaN, bis = m?.[2] ? liesZahl(m[2]) : von;
   return Number.isNaN(von) || Number.isNaN(bis) || bis > 9999 ? null : bereich(von, bis, '');
 }
-const spanneText = (text: string) => { const s = liesSpanne(text); return s ? seitenText(s) : text && `S. ${text}`; };
+const spanneText = (text: string) => { const s = liesSpanne(text); return s ? stellenangabe(s) : text && tr`S. ${text}`; };
 
 /**
  * „Popper, Karl R.: Logik der Forschung, 11. Aufl., Tübingen: Mohr Siebeck 2005“
@@ -63,10 +64,10 @@ export function zitation(q: Quelle): string {
   const mitAutor = [q.autor, mitUntertitel(q)].filter(Boolean).join(': '), seiten = spanneText(q.seitenspanne);
   if (q.werkart === 'Aufsatz') {
     const wo = [q.zeitschrift, q.jahrgang, q.jahr && `(${q.jahr})`].filter(Boolean).join(' ');
-    return [mitAutor, wo && `in: ${wo}`, q.heft && `Heft ${q.heft}`, seiten].filter(Boolean).join(', ');
+    return [mitAutor, wo && `in: ${wo}`, q.heft && tr`Heft ${q.heft}`, seiten].filter(Boolean).join(', ');
   }
   if (q.werkart === 'Beitrag') {
-    const hg = q.herausgeber && `${ohneHg(q.herausgeber)} (Hg.)`, wo = [hg, q.sammelband].filter(Boolean).join(': ');
+    const hg = q.herausgeber && tr`${ohneHg(q.herausgeber)} (Hg.)`, wo = [hg, q.sammelband].filter(Boolean).join(': ');
     return [mitAutor, wo && `in: ${wo}`, q.auflage, verlag, seiten].filter(Boolean).join(', ');
   }
   return [mitAutor, q.auflage, verlag].filter(Boolean).join(', ');
@@ -74,16 +75,16 @@ export function zitation(q: Quelle): string {
 
 /** Was für eine brauchbare Angabe mindestens fehlt. */
 export const fehlendes = (q: Quelle): string => (q.jahr || (q.werkart === 'Aufsatz' ? q.zeitschrift : q.werkart ? q.sammelband : q.verlag) ? ''
-  : `${q.werkart === 'Aufsatz' ? 'Zeitschrift' : q.werkart ? 'Sammelband' : 'Verlag'} und Jahr fehlen`);
+  : tr`${q.werkart === 'Aufsatz' ? tr('Zeitschrift') : q.werkart ? tr('Sammelband') : tr('Verlag')} und Jahr fehlen`);
 
 /** „3 Bücher, 1 Aufsatz“ */
 export function werkzahl(werke: { quelle: { werkart: Werkart } }[]): string {
   const a = werke.filter((x) => x.quelle.werkart).length, b = werke.length - a;
-  return [b || !a ? (b === 1 ? '1 Buch' : `${b} Bücher`) : '', a ? (a === 1 ? '1 Aufsatz' : `${a} Aufsätze`) : ''].filter(Boolean).join(', ');
+  return [b || !a ? (b === 1 ? tr('1 Buch') : tr`${b} Bücher`) : '', a ? (a === 1 ? tr('1 Aufsatz') : tr`${a} Aufsätze`) : ''].filter(Boolean).join(', ');
 }
 
 /** Hängt die zitierte Seite an. Bei Aufsätzen steht davor schon, wo sie zu finden sind: „S. 123–145, hier S. 130“. */
-export const mitSeite = (q: Quelle, seite: string) => [zitation(q), seite && `${q.werkart && q.seitenspanne ? 'hier ' : ''}${seite}`].filter(Boolean).join(', ');
+export const mitSeite = (q: Quelle, seite: string) => [zitation(q), seite && `${q.werkart && q.seitenspanne ? tr('hier ') : ''}${seite}`].filter(Boolean).join(', ');
 
 // ---------- Namen ----------
 

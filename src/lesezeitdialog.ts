@@ -5,6 +5,7 @@ import type Lesefortschritt from './main.ts';
 import { knopf, loeschknopf, meldung, Zeile } from './bausteine.ts';
 import { geraeteversatz, versatz, zonenname } from './zeit.ts';
 import type { Geladen, Uhr } from './typen.ts';
+import { tr } from './sprache.ts';
 
 export class Eintrag extends Modal {
   private plugin: Lesefortschritt;
@@ -24,7 +25,7 @@ export class Eintrag extends Modal {
     const { uhr, g, alt } = this;
     const { einheit, roemisch } = g.buch;
     const { eins, viele } = k.WORT[einheit];
-    this.titleEl.setText(uhr ? 'Lesezeit beenden' : alt ? 'Lesezeit ändern' : 'Lesezeit nachtragen');
+    this.titleEl.setText(uhr ? tr('Lesezeit beenden') : alt ? tr('Lesezeit ändern') : tr('Lesezeit nachtragen'));
     const jetzt = k.lokal(new Date(uhr?.start ?? Date.now()), uhr?.versatz);
     const a = g.buch.abschnitte.find((x) => x.id === this.abschnitt);
     const ms = uhr ? k.gelaufen(uhr, Date.now()) : 0;
@@ -45,13 +46,13 @@ export class Eintrag extends Modal {
     if (alt) {
       const namen = g.buch.abschnitte.map((x) => x.id);
       const alle = namen.includes(alt.abschnitt) ? namen : [alt.abschnitt, ...namen];
-      new Zeile(el).setName('Kapitel').addDropdown((d) => d.addOptions(Object.fromEntries(alle.map((x) => [x, x])))
+      new Zeile(el).setName(tr('Kapitel¦eins')).addDropdown((d) => d.addOptions(Object.fromEntries(alle.map((x) => [x, x])))
         .setValue(alt.abschnitt).onChange((v) => { this.abschnitt = v; zeigeVerteilung(); }));
     } else el.createEl('p', { text: this.abschnitt });
     // Beim Beenden genügt meist die letzte Seite, alles andere ist eingeklappt.
     const stand = uhr && !fraglich ? el.createEl('p', { cls: 'lf-leise' }) : null;
-    if (versehen) el.createEl('p', { cls: 'lf-hinweis', text: 'Das war weniger als eine Minute. Aus Versehen gestartet?' });
-    if (fraglich) el.createEl('p', { cls: 'lf-hinweis', text: `${verstellt ? 'Die Uhrzeit des Geräts wurde inzwischen zurückgestellt.' : `Die Uhr lief ${k.dauer(ms / 60000)}.`} Wie lange hast du wirklich gelesen?` });
+    if (versehen) el.createEl('p', { cls: 'lf-hinweis', text: tr('Das war weniger als eine Minute. Aus Versehen gestartet?') });
+    if (fraglich) el.createEl('p', { cls: 'lf-hinweis', text: tr`${verstellt ? tr('Die Uhrzeit des Geräts wurde inzwischen zurückgestellt.') : tr`Die Uhr lief ${k.dauer(ms / 60000)}.`} Wie lange hast du wirklich gelesen?` });
     const vorschlag = w.von;
     // Kapitel mit fester Seitenangabe dürfen hinter der Seitenzahl des Buchs liegen, etwa das Register.
     const ende = einheit === '%' ? 100 : g.buch.gesamt ? g.buch.abschnitte.reduce((m, x) => Math.max(m, x.seiten?.bis ?? 0), g.buch.gesamt) : 9999;
@@ -80,57 +81,57 @@ export class Eintrag extends Modal {
       });
     // Für römische Seiten braucht es die Buchstabentastatur.
     const art = roemisch ? 'text' : 'number';
-    const minuten = (ziel: HTMLElement) => feld(ziel, 'Minuten', 'number', w.minuten, (v) => { w.minuten = v; }, fraglich ? 'ungefähr' : '');
+    const minuten = (ziel: HTMLElement) => feld(ziel, tr('Minuten'), 'number', w.minuten, (v) => { w.minuten = v; }, fraglich ? tr('ungefähr') : '');
     const bis = (ziel: HTMLElement) => {
-      bisFeld = feld(ziel, `Bis ${eins}`, art, w.bis, (v) => { w.bis = v; ohneSeite = false; speichern?.setButtonText('Speichern'); }, alt ? 'optional' : 'zuletzt gelesen').controlEl.querySelector('input');
+      bisFeld = feld(ziel, tr`Bis ${eins}`, art, w.bis, (v) => { w.bis = v; ohneSeite = false; speichern?.setButtonText(tr('Speichern')); }, alt ? tr('optional') : tr('zuletzt gelesen')).controlEl.querySelector('input');
     };
     let bisFeld: HTMLInputElement | null = null;
     if (fraglich) minuten(el);
     if (uhr) bis(el);
     const verteilung = el.createDiv({ cls: 'lf-verteilung' });
     const mehr = uhr ? el.createEl('details', { cls: 'lf-quellenfelder' }) : el;
-    if (uhr) mehr.createEl('summary', { text: 'Mehr angeben' });
-    feld(mehr, 'Datum', 'date', w.datum, (v) => { w.datum = v; });
-    feld(mehr, 'Beginn', 'time', w.zeit, (v) => { w.zeit = v; });
+    if (uhr) mehr.createEl('summary', { text: tr('Mehr angeben') });
+    feld(mehr, tr('Datum'), 'date', w.datum, (v) => { w.datum = v; });
+    feld(mehr, tr('Beginn'), 'time', w.zeit, (v) => { w.zeit = v; });
     const dort = versatz({ ...w, zone: zone() });
-    if (dort !== geraeteversatz(w)) mehr.createEl('p', { cls: 'lf-leise', text: `Datum und Beginn in der Ortszeit, in der du gelesen hast (${zonenname(dort)}).` });
+    if (dort !== geraeteversatz(w)) mehr.createEl('p', { cls: 'lf-leise', text: tr`Datum und Beginn in der Ortszeit, in der du gelesen hast (${zonenname(dort)}).` });
     if (!fraglich) minuten(mehr);
-    feld(mehr, `Von ${eins}`, art, w.von, (v) => { w.von = v; }, zahl(a?.seiten?.von) || 'optional');
+    feld(mehr, tr`Von ${eins}`, art, w.von, (v) => { w.von = v; }, zahl(a?.seiten?.von) || tr('optional'));
     if (!uhr) { bis(mehr); el.append(verteilung); }
     const zeigeVerteilung = () => {
-      stand?.setText([ganz(w.minuten) >= 1 ? k.dauer(ganz(w.minuten)) : '', w.von.trim() ? `ab ${k.ortFest(k.liesZahl(w.von) || 0, einheit)}` : ''].filter(Boolean).join(' · '));
+      stand?.setText([ganz(w.minuten) >= 1 ? k.dauer(ganz(w.minuten)) : '', w.von.trim() ? tr`ab ${k.ortFest(k.liesZahl(w.von) || 0, einheit)}` : ''].filter(Boolean).join(' · '));
       const s = seiten();
       const auf = s && ganz(w.minuten) >= 1 ? [...k.verteile(g.buch, sitzung(s))] : [];
       verteilung.empty();
       if (auf.length < 2) return;
-      verteilung.createDiv({ text: `Wird nach ${viele} aufgeteilt:` });
+      verteilung.createDiv({ text: tr`Wird nach ${viele} aufgeteilt:` });
       for (const [id, x] of auf) {
         verteilung.createDiv({ cls: 'lf-leise', text: `${k.kapitelname(g.buch.abschnitte.find((y) => y.id === id)!)}: ${x.seiten} ${x.seiten === 1 ? eins : viele}, ${k.dauer(x.minuten)}` });
       }
     };
-    if (a && !alt) new Zeile(mehr).setName('Status').addDropdown((d) => d
-      .addOptions({ auto: 'automatisch', '/': k.STATUS['/'], x: k.STATUS.x, '>': k.STATUS['>'] })
+    if (a && !alt) new Zeile(mehr).setName(tr('Status')).addDropdown((d) => d
+      .addOptions({ auto: tr('automatisch'), '/': k.STATUS['/'], x: k.STATUS.x, '>': k.STATUS['>'] })
       .setValue('auto').onChange((v) => { w.wahl = v === 'auto' ? null : (v as k.Status); }));
 
     let laeuft = false, versuch: k.Sitzung | null = null;
     const sichern = async () => {
       if (laeuft) return;
       const minuten = ganz(w.minuten);
-      if (Number.isNaN(k.zeitpunkt(w.datum, w.zeit))) return void new Notice('Bitte Datum und Beginn angeben.');
-      if (!(minuten >= 1 && minuten <= 1440)) return void new Notice('Bitte 1 bis 1440 Minuten angeben.');
+      if (Number.isNaN(k.zeitpunkt(w.datum, w.zeit))) return void new Notice(tr('Bitte Datum und Beginn angeben.'));
+      if (!(minuten >= 1 && minuten <= 1440)) return void new Notice(tr('Bitte 1 bis 1440 Minuten angeben.'));
       const s = seiten();
       if (s === undefined) {
         const gemischt = !einheit && k.liesZahl(w.von) < 0 && k.liesZahl(w.bis) > 0;
-        return void new Notice(gemischt ? 'Römische und normale Seiten bitte als zwei Lesezeiten eintragen.' : 'Die Seitenangabe passt nicht.');
+        return void new Notice(gemischt ? tr('Römische und normale Seiten bitte als zwei Lesezeiten eintragen.') : tr('Die Seitenangabe passt nicht.'));
       }
       if (s && s.bis > ende && s.bis !== alt?.seiten?.bis) {
-        return void new Notice(g.buch.gesamt ? `Das Buch endet bei ${k.ort(ende, einheit)}. Stimmt „Bis ${eins}“? Eine falsche Seitenzahl des Buchs änderst du unter „Bearbeiten“.` : `${k.ort(s.bis, einheit)} ist zu hoch. Bitte „Bis ${eins}“ prüfen.`, 8000);
+        return void new Notice(g.buch.gesamt ? tr`Das Buch endet bei ${k.ortText(ende, einheit)}. Stimmt „Bis ${eins}“? Eine falsche Seitenzahl des Buchs änderst du unter „Bearbeiten“.` : tr`${k.ortText(s.bis, einheit)} ist zu hoch. Bitte „Bis ${eins}“ prüfen.`, 8000);
       }
       if (!s && !alt && !w.wahl && a?.seiten && !ohneSeite) {
         ohneSeite = true;
-        speichern?.setButtonText(einheit ? 'Ohne Angabe speichern' : 'Ohne Seite speichern');
+        speichern?.setButtonText(einheit ? tr('Ohne Angabe speichern') : tr('Ohne Seite speichern'));
         bisFeld?.focus();
-        return void new Notice(`Bis ${einheit === '%' ? 'zu wie viel Prozent' : `zu welcher ${eins}`} hast du gelesen? Ohne Angabe bleibt dein Fortschritt stehen.`);
+        return void new Notice(tr`Bis ${einheit === '%' ? tr('zu wie viel Prozent') : tr`zu welcher ${eins}`} hast du gelesen? Ohne Angabe bleibt dein Fortschritt stehen.`);
       }
       laeuft = true;
       try {
@@ -148,11 +149,11 @@ export class Eintrag extends Modal {
       } catch (e) { meldung(e); } finally { laeuft = false; }
     };
     const unten = new Zeile(el.createDiv({ cls: 'lf-fuss' }));
-    if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void this.plugin.loescheSitzung(g.datei, alt).then(() => this.close()).catch(meldung));
+    if (alt) loeschknopf(unten.controlEl, tr('Löschen'), () => void this.plugin.loescheSitzung(g.datei, alt).then(() => this.close()).catch(meldung));
     const verwirf = () => { void this.plugin.stoppe().catch(meldung); this.close(); };
-    if (versehen) knopf(unten.controlEl, 'Verwerfen', verwirf, true);
-    else if (uhr) loeschknopf(unten.controlEl, 'Verwerfen', verwirf, 'Wirklich verwerfen?');
-    unten.addButton((b) => { speichern = b.setButtonText('Speichern').onClick(() => void sichern()); if (!versehen) b.setCta(); });
+    if (versehen) knopf(unten.controlEl, tr('Verwerfen'), verwirf, true);
+    else if (uhr) loeschknopf(unten.controlEl, tr('Verwerfen'), verwirf, tr('Wirklich verwerfen?'));
+    unten.addButton((b) => { speichern = b.setButtonText(tr('Speichern')).onClick(() => void sichern()); if (!versehen) b.setCta(); });
     zeigeVerteilung();
     if (uhr) (eingabe as HTMLInputElement | null)?.focus();
   }
@@ -166,12 +167,12 @@ export class LiestDuNoch extends Modal {
   constructor(app: App, plugin: Lesefortschritt, uhr: Uhr, zu: () => void) { super(app); this.plugin = plugin; this.uhr = uhr; this.zu = zu; }
 
   override onOpen() {
-    this.titleEl.setText('Liest du noch?');
-    this.contentEl.createEl('p', { text: `Deine Lesezeit läuft seit ${k.dauer(k.gelaufen(this.uhr, Date.now()) / 60000)}: ${this.uhr.abschnitt}` });
+    this.titleEl.setText(tr('Liest du noch?'));
+    this.contentEl.createEl('p', { text: tr`Deine Lesezeit läuft seit ${k.dauer(k.gelaufen(this.uhr, Date.now()) / 60000)}: ${this.uhr.abschnitt}` });
     const antwort = (tut: () => Promise<void>) => () => { this.close(); void tut().catch(meldung); };
     new Zeile(this.contentEl)
-      .addButton((b) => b.setButtonText('Nein, beenden').onClick(antwort(() => this.plugin.beende())))
-      .addButton((b) => b.setButtonText('Ja, weiter').setCta().onClick(antwort(() => this.plugin.bestaetige())));
+      .addButton((b) => b.setButtonText(tr('Nein, beenden')).onClick(antwort(() => this.plugin.beende())))
+      .addButton((b) => b.setButtonText(tr('Ja, weiter')).setCta().onClick(antwort(() => this.plugin.bestaetige())));
   }
   override onClose() { this.contentEl.empty(); this.zu(); }
 }

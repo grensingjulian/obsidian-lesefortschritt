@@ -4,6 +4,7 @@ import { buchName } from './bibel.ts';
 import * as z from './bibelzeit.ts';
 import type Lesefortschritt from './main.ts';
 import { abschnittKarte, auswahl, knopf } from './bausteine.ts';
+import { englisch, tr } from './sprache.ts';
 
 /** Was in der Karte gewählt ist, gilt bis zum Neustart. */
 export interface Zeitwahl { teil: 'at' | 'nt'; art: z.Zeitart; buch: number | null; links: Record<'at' | 'nt', number> }
@@ -15,9 +16,9 @@ const ZEILE = 28;
 export function zeittafel(el: HTMLElement, plugin: Lesefortschritt, gelesen: (buch: number) => number, oeffne: (buch: number) => void) {
   const wahl = plugin.zeitwahl, at = wahl.teil === 'at', teil = at ? (plugin.daten.spaet ? z.AT_LANG : z.AT) : z.NT;
   const setze = (x: Partial<Zeitwahl>) => { Object.assign(wahl, x); plugin.zeichne(); };
-  const karte = abschnittKarte(el, 'Zeittafel', (rechts) => auswahl(rechts, 'Testament', [['at', 'Altes Testament'], ['nt', 'Neues Testament']], wahl.teil, (v) => setze({ teil: v as Zeitwahl['teil'], buch: null })));
+  const karte = abschnittKarte(el, tr('Zeittafel'), (rechts) => auswahl(rechts, tr('Testament'), [['at', tr('Altes Testament')], ['nt', tr('Neues Testament')]], wahl.teil, (v) => setze({ teil: v as Zeitwahl['teil'], buch: null })));
   karte.addClass('lf-bibelfarben');
-  auswahl(karte.createDiv({ cls: 'lf-kopf' }), 'Zeit der Balken', [['passend', 'Handlung und Entstehung'], ['schrift', 'Nur Entstehung']], wahl.art, (v) => setze({ art: v as z.Zeitart }));
+  auswahl(karte.createDiv({ cls: 'lf-kopf' }), tr('Zeit der Balken'), [['passend', tr('Handlung und Entstehung')], ['schrift', tr('Nur Entstehung')]], wahl.art, (v) => setze({ art: v as z.Zeitart }));
 
   const rahmen = karte.createDiv({ cls: 'lf-zeitrahmen' }), tafel = rahmen.createDiv({ cls: 'lf-zeittafel' });
   tafel.style.width = `${teil.achse.at(-1)![1] + 24}px`;
@@ -28,13 +29,13 @@ export function zeittafel(el: HTMLElement, plugin: Lesefortschritt, gelesen: (bu
   const px = (n: number) => `${Math.round(n * 10) / 10}px`;
   const jahre = tafel.createDiv({ cls: 'lf-zeitjahre lf-leise', attr: { 'aria-hidden': 'true' } });
   for (const [i, j] of teil.striche.entries()) {
-    const text = `${Math.abs(j)}${!i || (j > 0 && teil.striche[i - 1]! < 0) ? (j < 0 ? ' v.\u00a0Chr.' : ' n.\u00a0Chr.') : ''}`;
+    const text = `${Math.abs(j)}${!i || (j > 0 && teil.striche[i - 1]! < 0) ? (j < 0 ? tr(' v.\u00a0Chr.') : tr(' n.\u00a0Chr.')) : ''}`;
     jahre.createSpan({ text }).style.left = px(z.stelle(teil, j));
     tafel.createDiv({ cls: 'lf-zeitstrich', attr: { 'aria-hidden': 'true' } }).style.left = px(z.stelle(teil, j));
   }
   const epochen = tafel.createDiv({ cls: 'lf-zeitepochen' });
   for (const [name, von, bis] of teil.epochen) {
-    const x = epochen.createDiv({ text: name, attr: { title: `${name}: ${z.spanneText([von, bis])}` } });
+    const x = epochen.createDiv({ text: tr(name), attr: { title: `${tr(name)}: ${z.spanneText([von, bis])}` } });
     x.style.left = px(z.stelle(teil, von));
     x.style.width = px(z.stelle(teil, bis) - z.stelle(teil, von) - 2);
   }
@@ -45,9 +46,9 @@ export function zeittafel(el: HTMLElement, plugin: Lesefortschritt, gelesen: (bu
   for (const [i, g] of b.GRUPPEN.entries()) {
     if (i < GRUPPEN_AT !== at) continue;
     const buecher = g.buecher(), erzaehlt = wahl.art === 'passend' && g.erzaehlt, texte = buecher.map((x) => `${buchName(x)}${z.buchzeit(x).vage ? ' ?' : ''}`);
-    const wovon = erzaehlt ? 'wovon sie erzählen' : wahl.art === 'passend' && g.propheten ? 'wann sie wirkten' : 'wann sie entstanden';
+    const wovon = erzaehlt ? tr('wovon sie erzählen') : wahl.art === 'passend' && g.propheten ? tr('wann sie wirkten') : tr('wann sie entstanden');
     const kopf = bahn('lf-zeitkopf').createDiv();
-    kopf.createSpan({ text: g.name });
+    kopf.createSpan({ text: tr(g.name) });
     kopf.createSpan({ cls: 'lf-leise', text: wovon });
     const { balken, zeilen } = z.ordne(buecher.map((x) => z.spanne(x, erzaehlt)), texte, teil), feld = bahn();
     feld.style.height = px(zeilen * ZEILE);
@@ -61,8 +62,8 @@ export function zeittafel(el: HTMLElement, plugin: Lesefortschritt, gelesen: (bu
       knoepfe.set(x, k);
     });
   }
-  const ereignis = (name: string, j: number) => `${name} ${Math.abs(j)}${!at && j < 0 ? ' v.\u00a0Chr.' : ''}`;
-  bahn('lf-zeitkopf').createDiv().createSpan({ text: 'Ereignisse' });
+  const ereignis = (name: string, j: number) => `${tr(name)} ${Math.abs(j)}${!at && j < 0 ? tr(' v.\u00a0Chr.') : ''}`;
+  bahn('lf-zeitkopf').createDiv().createSpan({ text: tr('Ereignisse') });
   const { balken, zeilen } = z.ordne(teil.ereignisse.map(([, j]) => [j, j]), teil.ereignisse.map(([name, j]) => ereignis(name, j)), teil, 6.5), ereignisse = bahn('lf-zeitereignisse');
   ereignisse.style.height = px(zeilen * 22);
   teil.ereignisse.forEach(([name, j], i) => {
@@ -73,20 +74,20 @@ export function zeittafel(el: HTMLElement, plugin: Lesefortschritt, gelesen: (bu
 
   function beschreibung(x: number): string {
     const y = z.buchzeit(x), alle = b.kapitelVon(x).length;
-    const zeit = `${y.inhalt ? `erzählt: ${z.spanneText(y.inhalt)}, geschrieben` : b.GRUPPEN.some((g) => g.propheten && g.buecher().includes(x)) ? 'gewirkt und geschrieben' : 'geschrieben'}: ${z.spanneText(y.schrift)}`;
-    return [`${buchName(x)}, ${zeit}${y.vage ? ' (unsicher).' : ''}`,
-      y.wer ? `Nach der Überlieferung von ${y.wer}.` : 'Der Verfasser ist nicht bekannt.', y.dazu ? `${y.dazu[0]!.toUpperCase()}${y.dazu.slice(1)}.` : '', `${gelesen(x)} von ${alle} ${alle === 1 ? 'Kapitel' : 'Kapiteln'} gelesen.`].filter(Boolean).join(' ');
+    const zeit = `${y.inhalt ? tr`erzählt: ${z.spanneText(y.inhalt)}, geschrieben` : b.GRUPPEN.some((g) => g.propheten && g.buecher().includes(x)) ? tr('gewirkt und geschrieben') : tr('geschrieben')}: ${z.spanneText(y.schrift)}`;
+    return [`${buchName(x)}, ${zeit}${y.vage ? tr(' (unsicher).') : englisch() ? '.' : ''}`,
+      y.wer ? tr`Nach der Überlieferung von ${tr(y.wer)}.` : tr('Der Verfasser ist nicht bekannt.'), y.dazu ? `${tr(y.dazu).replace(/^./, (x) => x.toUpperCase())}.` : '', alle === 1 ? tr`${gelesen(x)} von 1 Kapitel gelesen.` : tr`${gelesen(x)} von ${alle} Kapiteln gelesen.`].filter(Boolean).join(' ');
   }
   function waehle(buch: number | null) {
     wahl.buch = buch;
     for (const [x, k] of knoepfe) k.setAttribute('aria-pressed', String(x === buch));
-    zeile.setText(buch === null ? 'Wische durch die Zeit und tippe auf ein Buch.' : beschreibung(buch));
+    zeile.setText(buch === null ? tr('Wische durch die Zeit und tippe auf ein Buch.') : beschreibung(buch));
     unten.empty();
-    if (buch !== null) knopf(unten, 'In der Bibelkarte zeigen', () => oeffne(buch));
+    if (buch !== null) knopf(unten, tr('In der Bibelkarte zeigen'), () => oeffne(buch));
   }
   waehle(wahl.buch !== null && knoepfe.has(wahl.buch) ? wahl.buch : null);
   const legende = karte.createDiv({ cls: 'lf-bibellegende lf-leise' });
-  for (const [stufe, text] of [[0, 'nicht gelesen'], [1, 'teilweise'], [3, 'ganz gelesen']] as const) { const x = legende.createSpan(); x.createSpan({ cls: `lf-feld lf-zeit-${stufe}` }); x.createSpan({ text }); }
-  karte.createDiv({ cls: 'lf-leise', text: `Traditionelle Datierung nach MacArthur Study Bible und ESV Global Study Bible, viele Jahre sind ungefähr. „?“ heißt: auch nach der Überlieferung unsicher.${at ? ' Vor dem Auszug ist die Zeit gestaucht.' : ''}` });
+  for (const [stufe, text] of [[0, tr('nicht gelesen')], [1, tr('teilweise')], [3, tr('ganz gelesen')]] as const) { const x = legende.createSpan(); x.createSpan({ cls: `lf-feld lf-zeit-${stufe}` }); x.createSpan({ text }); }
+  karte.createDiv({ cls: 'lf-leise', text: tr`Traditionelle Datierung nach MacArthur Study Bible und ESV Global Study Bible, viele Jahre sind ungefähr. „?“ heißt: auch nach der Überlieferung unsicher.${at ? tr(' Vor dem Auszug ist die Zeit gestaucht.') : ''}` });
   rahmen.scrollLeft = wahl.links[wahl.teil];
 }

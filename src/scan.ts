@@ -1,4 +1,6 @@
 // Fotos eines Inhaltsverzeichnisses abschreiben lassen. Ergebnis ist Text im Format von liesInhalt().
+import { tr } from './sprache.ts';
+
 // Das SDK macht den Großteil der Plugin-Datei aus, darum wird es erst beim ersten Scan ausgeführt.
 let sdk: typeof import('@anthropic-ai/sdk').default | null = null;
 
@@ -35,19 +37,19 @@ export function groesse(breite: number, hoehe: number): { breite: number; hoehe:
 /** Sagt in Alltagssprache, was schiefging. */
 export function fehlertext(e: unknown): string {
   if (!sdk) return e instanceof Error ? e.message : String(e);
-  if (e instanceof sdk.AuthenticationError) return 'Der API-Schlüssel wird nicht angenommen. Bitte in den Einstellungen prüfen.';
-  if (e instanceof sdk.PermissionDeniedError) return 'Dieser API-Schlüssel darf das Modell nicht benutzen.';
-  if (e instanceof sdk.RateLimitError) return 'Zu viele Anfragen. Versuch es in einer Minute noch einmal.';
-  if (e instanceof sdk.APIConnectionError) return 'Keine Verbindung zu Claude. Besteht eine Internetverbindung?';
-  if (e instanceof sdk.InternalServerError || (e instanceof sdk.APIError && e.type === 'overloaded_error')) return 'Claude ist gerade überlastet oder gestört. Versuch es später noch einmal.';
-  if (e instanceof sdk.BadRequestError && /credit balance/i.test(e.message)) return 'Das API-Guthaben ist aufgebraucht. Aufladen geht unter platform.claude.com.';
+  if (e instanceof sdk.AuthenticationError) return tr('Der API-Schlüssel wird nicht angenommen. Bitte in den Einstellungen prüfen.');
+  if (e instanceof sdk.PermissionDeniedError) return tr('Dieser API-Schlüssel darf das Modell nicht benutzen.');
+  if (e instanceof sdk.RateLimitError) return tr('Zu viele Anfragen. Versuch es in einer Minute noch einmal.');
+  if (e instanceof sdk.APIConnectionError) return tr('Keine Verbindung zu Claude. Besteht eine Internetverbindung?');
+  if (e instanceof sdk.InternalServerError || (e instanceof sdk.APIError && e.type === 'overloaded_error')) return tr('Claude ist gerade überlastet oder gestört. Versuch es später noch einmal.');
+  if (e instanceof sdk.BadRequestError && /credit balance/i.test(e.message)) return tr('Das API-Guthaben ist aufgebraucht. Aufladen geht unter platform.claude.com.');
   if (e instanceof sdk.APIError || e instanceof sdk.AnthropicError) {
     console.warn('Lesefortschritt: Claude', e);
     const status = e instanceof sdk.APIError ? e.status : undefined;
-    if (status === 404) return 'Das Modell gibt es für diesen Schlüssel nicht. Vielleicht hilft eine neuere Version des Plugins.';
-    if (status === 413) return 'Die Fotos sind zusammen zu groß. Nimm weniger auf einmal.';
-    if (status) return `Claude hat die Anfrage nicht angenommen (Fehler ${status}). Es wurde nichts eingetragen.`;
-    return 'Die Antwort von Claude ist abgebrochen. Versuch es noch einmal.';
+    if (status === 404) return tr('Das Modell gibt es für diesen Schlüssel nicht. Vielleicht hilft eine neuere Version des Plugins.');
+    if (status === 413) return tr('Die Fotos sind zusammen zu groß. Nimm weniger auf einmal.');
+    if (status) return tr`Claude hat die Anfrage nicht angenommen (Fehler ${status}). Es wurde nichts eingetragen.`;
+    return tr('Die Antwort von Claude ist abgebrochen. Versuch es noch einmal.');
   }
   return e instanceof Error ? e.message : String(e);
 }
@@ -71,15 +73,15 @@ async function frage(schluessel: string, bilder: string[], text: string, abbruch
   }, { signal: abbruch });
   lauf.on('text', (_, x) => bisher(x));
   const antwort = await lauf.finalMessage();
-  if (antwort.stop_reason === 'refusal') throw new Error('Claude hat diese Fotos abgelehnt. Versuch es mit anderen Aufnahmen.');
-  if (antwort.stop_reason === 'max_tokens') throw new Error('Das ist zu lang für einen Durchgang. Nimm weniger Fotos auf einmal.');
+  if (antwort.stop_reason === 'refusal') throw new Error(tr('Claude hat diese Fotos abgelehnt. Versuch es mit anderen Aufnahmen.'));
+  if (antwort.stop_reason === 'max_tokens') throw new Error(tr('Das ist zu lang für einen Durchgang. Nimm weniger Fotos auf einmal.'));
   return antwort.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
 }
 
 /** `fortschritt` bekommt die Zahl der bisher gelesenen Zeilen. */
 export async function scanne(schluessel: string, bilder: string[], tiefe: Tiefe, abbruch: AbortSignal, fortschritt: (zeilen: number) => void): Promise<string> {
   const text = await frage(schluessel, bilder, auftrag(tiefe), abbruch, (x) => fortschritt(x.split('\n').length));
-  if (!text || text.includes(NICHTS)) throw new Error('Auf den Fotos war kein Inhaltsverzeichnis zu erkennen.');
+  if (!text || text.includes(NICHTS)) throw new Error(tr('Auf den Fotos war kein Inhaltsverzeichnis zu erkennen.'));
   return text;
 }
 
@@ -100,7 +102,7 @@ Antworte nur mit dem Text, ohne Einleitung, Anführungszeichen und Erklärung.`;
 
 export async function schreibAb(schluessel: string, bilder: string[], abbruch: AbortSignal): Promise<string> {
   const text = await frage(schluessel, bilder, ABSCHRIFT, abbruch, () => {});
-  if (!text || /^KEIN TEXT\.?$/.test(text)) throw new Error('Auf dem Foto war kein Text zu erkennen.');
+  if (!text || /^KEIN TEXT\.?$/.test(text)) throw new Error(tr('Auf dem Foto war kein Text zu erkennen.'));
   return text;
 }
 
@@ -125,6 +127,6 @@ Antworte nur mit der Liste, ohne Einleitung und Erklärung.`;
 
 export async function liesStriche(schluessel: string, bilder: string[], abbruch: AbortSignal): Promise<string> {
   const text = await frage(schluessel, bilder, STRICHAUFTRAG, abbruch, () => {});
-  if (!text || text.includes(KEINE_LISTE)) throw new Error('Auf den Fotos war keine Strichliste zu erkennen.');
+  if (!text || text.includes(KEINE_LISTE)) throw new Error(tr('Auf den Fotos war keine Strichliste zu erkennen.'));
   return text;
 }

@@ -21,6 +21,7 @@ import { NeuesBuch } from './buchdialoge.ts';
 import { Einstellungen } from './einstellungen.ts';
 import { hole } from './buchdienst.ts';
 import { Eintrag, LiestDuNoch } from './lesezeitdialog.ts';
+import { setzeSprache, tr, type Sprache } from './sprache.ts';
 
 const GERAETESTAND = 'lesefortschritt-geraet';
 type Sondernotiz = 'leseplan' | 'bibellesen';
@@ -28,7 +29,7 @@ const SONDERNOTIZEN: Record<Sondernotiz, string> = { leseplan: 'Leseplan', bibel
 const lesespeicher = () => jeDatei((t) => { const buch = k.parseBuch(t); return { buch, werte: k.werte(buch) }; });
 
 export default class Lesefortschritt extends Plugin {
-  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwuerfe: {}, entwurf: null, tiefe: 'alles', thema: '', stand: '', lehrstueck: '', zitat: true, fundstelle: 'voll', literatur: false, verschieden: [], heimat: '', bibel: true, spaet: false, bibelkarte: 'oft', pruefungen: [], ziele: [] };
+  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwuerfe: {}, entwurf: null, tiefe: 'alles', thema: '', stand: '', lehrstueck: '', zitat: true, fundstelle: 'voll', literatur: false, verschieden: [], heimat: '', sprache: 'de', bibel: true, spaet: false, bibelkarte: 'oft', pruefungen: [], ziele: [] };
   private speicher = new Speicher();
   /** Zuletzt gelesener oder geschriebener Inhalt von data.json */
   private geschrieben = '';
@@ -79,27 +80,18 @@ export default class Lesefortschritt extends Plugin {
   /** Stichworte aller Lesenotizen, häufigste zuerst */
   stichworte: string[] = [];
 
+  private symbolleiste: HTMLElement | null = null;
+
   async onload() {
     await this.ladeDaten(this.app.loadLocalStorage(GERAETESTAND));
     // Auf einem neuen Gerät kommt data.json oft erst nach dem Start an. Bis zur ersten Eingabe also nichts anlegen, was sie überschreiben könnte.
     if (this.geschrieben !== 'null') await this.sichere().catch(meldung);
     this.registerView(ANSICHT, (blatt) => new Ansicht(blatt, this));
-    this.addRibbonIcon('book-open-check', 'Lesefortschritt öffnen', () => void this.oeffne().catch(meldung));
-    this.addCommand({ id: 'oeffnen', name: 'Übersicht öffnen', callback: () => void this.oeffne().catch(meldung) });
-    this.addCommand({ id: 'neues-buch', name: 'Neues Buch anlegen', callback: () => new NeuesBuch(this.app, this).open() });
-    this.addCommand({ id: 'notiz', name: 'Lesenotiz schreiben', callback: () => void this.schreibeNotiz().catch(meldung) });
-    this.addCommand({ id: 'weiterlesen', name: 'Weiterlesen im zuletzt gelesenen Buch', callback: () => void this.weiterlesen().catch(meldung) });
-    this.addCommand({ id: 'bibel', name: 'Bibellesen öffnen', checkCallback: (pruefen) => {
-      if (this.daten.bibel && !pruefen) void this.oeffneBibel().catch(meldung);
-      return this.daten.bibel;
-    } });
+    this.symbolleiste = this.addRibbonIcon('book-open-check', tr('Lesefortschritt öffnen'), () => void this.oeffne().catch(meldung));
+    this.befehle();
     // Für Kurzbefehle am iPhone. Ein Link kann von überall kommen, darum startet oder öffnet er nur.
     this.registerObsidianProtocolHandler('lesefortschritt', (p) => void this.vomLink(p['aktion'] ?? '').catch(meldung));
     this.addSettingTab(new Einstellungen(this.app, this));
-    this.addCommand({ id: 'pause', name: 'Lesezeit pausieren oder fortsetzen', checkCallback: (pruefen) => {
-      if (this.daten.uhr && !pruefen) void this.pause().catch(meldung);
-      return !!this.daten.uhr;
-    } });
     // Nachfrage beim Öffnen, beim Zurückkehren in die App und während sie offen ist.
     this.app.workspace.onLayoutReady(() => { this.frageNach(); void this.uebernimmPlan().catch(meldung); });
     this.registerDomEvent(document, 'visibilitychange', () => { if (!document.hidden) this.frageNach(); });
@@ -116,15 +108,40 @@ export default class Lesefortschritt extends Plugin {
     }));
   }
 
+  private befehle() {
+    this.addCommand({ id: 'oeffnen', name: tr('Übersicht öffnen'), callback: () => void this.oeffne().catch(meldung) });
+    this.addCommand({ id: 'neues-buch', name: tr('Neues Buch anlegen'), callback: () => new NeuesBuch(this.app, this).open() });
+    this.addCommand({ id: 'notiz', name: tr('Lesenotiz schreiben'), callback: () => void this.schreibeNotiz().catch(meldung) });
+    this.addCommand({ id: 'weiterlesen', name: tr('Weiterlesen im zuletzt gelesenen Buch'), callback: () => void this.weiterlesen().catch(meldung) });
+    this.addCommand({ id: 'bibel', name: tr('Bibellesen öffnen'), checkCallback: (pruefen) => {
+      if (this.daten.bibel && !pruefen) void this.oeffneBibel().catch(meldung);
+      return this.daten.bibel;
+    } });
+    this.addCommand({ id: 'pause', name: tr('Lesezeit pausieren oder fortsetzen'), checkCallback: (pruefen) => {
+      if (this.daten.uhr && !pruefen) void this.pause().catch(meldung);
+      return !!this.daten.uhr;
+    } });
+  }
+
   private async ladeDaten(geraet: object | null) {
     const datei = await this.loadData(), vorher = this.daten.heimat;
     this.geschrieben = JSON.stringify(datei);
     this.daten = this.speicher.lade(this.daten, datei, geraet);
     const { heimat } = this.daten;
+    setzeSprache(this.daten.sprache);
     setzeHeimat(this.daten.heimat ||= geraetezone());
     this.setzeSpaet();
     // Was zuletzt gelesen wurde, hängt an der Heimatzone.
     if (heimat !== vorher) this.gelesen = lesespeicher();
+  }
+
+  /** Betrifft nur, was das Plugin anzeigt. An den Notizen ändert sich nichts. */
+  stelleSpracheUm(sprache: Sprache) {
+    setzeSprache(sprache);
+    this.befehle(); // ersetzt die gleichnamigen
+    this.symbolleiste?.setAttribute('aria-label', tr('Lesefortschritt öffnen'));
+    this.filter.bibel = ''; // „Joh 3“ heißt jetzt „John 3“
+    this.merke({ sprache });
   }
 
   /** Der Umfang der Bibel entscheidet, was „Gen–Offb“ heißt. */
@@ -213,7 +230,7 @@ export default class Lesefortschritt extends Plugin {
   async bibelGelesen(kapitel: b.Kapitel[]) {
     const l: b.Lesung = { datum: k.lokal(new Date()).datum, stellen: b.alsStellen(kapitel), minuten: 0 };
     await this.aendereBibel((t, erste) => (erste ? b.trageLesungEin(t, l, true) : t), true);
-    this.zuruecknehmbar(`Heute gelesen: ${b.kapitelFest(kapitel)}`, () => this.aendereBibel((t, erste) => (erste ? kapitel.reduce((x, y) => b.nimmHeraus(x, l.datum, y), t) : t), false));
+    this.zuruecknehmbar(tr`Heute gelesen: ${b.kapitelFest(kapitel)}`, () => this.aendereBibel((t, erste) => (erste ? kapitel.reduce((x, y) => b.nimmHeraus(x, l.datum, y), t) : t), false));
   }
 
   /** Zählt an der Strichliste. Steht eine Stelle nur in einer Sync-Kopie, wird sie dort geändert. */
@@ -224,7 +241,7 @@ export default class Lesefortschritt extends Plugin {
 
   async loescheStrich(s: b.Strich) {
     await this.aendereStriche([{ stellen: s.stellen, neu: () => 0 }]);
-    this.zuruecknehmbar(`Aus der Strichliste gelöscht: ${b.stellenText(s.stellen)}`, () => this.aendereStriche([{ stellen: s.stellen, neu: (x) => x + s.mal }]));
+    this.zuruecknehmbar(tr`Aus der Strichliste gelöscht: ${b.stellenAnzeige(s.stellen)}`, () => this.aendereStriche([{ stellen: s.stellen, neu: (x) => x + s.mal }]));
   }
 
   async starteBibel(kapitel: b.Kapitel[]) { await this.starteUhr({ pfad: BIBEL, abschnitt: b.stellenText(b.alsStellen(kapitel)), seite: null }); }
@@ -260,8 +277,8 @@ export default class Lesefortschritt extends Plugin {
     }
     await this.sichere();
     this.zeichne();
-    const andere = g.notiz && weg.notiz && g.notiz.path !== weg.notiz.path ? ` Die Lesenotizen der anderen stehen weiter in „${weg.notiz.path}“.` : '';
-    return `${dazu === 1 ? '1 Lesezeit' : `${dazu} Lesezeiten`} übernommen. „${weg.datei.path}“ zählt nicht mehr mit.${andere}`;
+    const andere = g.notiz && weg.notiz && g.notiz.path !== weg.notiz.path ? tr` Die Lesenotizen der anderen stehen weiter in „${weg.notiz.path}“.` : '';
+    return tr`${dazu === 1 ? tr('1 Lesezeit') : tr`${dazu} Lesezeiten`} übernommen. „${weg.datei.path}“ zählt nicht mehr mit.${andere}`;
   }
 
   /** Pfad im Ordner, der bei Bedarf angelegt wird; leer heißt Hauptebene des Vaults. */
@@ -269,7 +286,7 @@ export default class Lesefortschritt extends Plugin {
     const o = ordner.trim() ? normalizePath(ordner) : '';
     if (!o || o === '/') return name;
     if (!this.app.vault.getAbstractFileByPath(o)) {
-      await this.app.vault.createFolder(o).catch((e) => { throw new Error(`Der Ordner „${o}“ lässt sich nicht anlegen. Gibt es ihn schon in anderer Schreibweise? (${text(e?.message)})`); });
+      await this.app.vault.createFolder(o).catch((e) => { throw new Error(tr`Der Ordner „${o}“ lässt sich nicht anlegen. Gibt es ihn schon in anderer Schreibweise? (${text(e?.message)})`); });
     }
     return `${o}/${name}`;
   }
@@ -394,7 +411,7 @@ export default class Lesefortschritt extends Plugin {
   /** Neuer Durchgang. Datum, Bewertung und Fazit des alten wandern ins Protokoll. */
   async beginneNeu(g: Geladen) {
     const { datei } = g;
-    if (this.daten.uhr?.pfad === datei.path) throw new Error('In diesem Buch läuft gerade eine Lesezeit. Bitte zuerst beenden.');
+    if (this.daten.uhr?.pfad === datei.path) throw new Error(tr('In diesem Buch läuft gerade eine Lesezeit. Bitte zuerst beenden.'));
     const vorher = await this.app.vault.read(datei);
     await this.aendere(datei, (t) => k.neueRunde(t, k.lokal(new Date()).datum, g));
     await this.app.fileManager.processFrontMatter(datei, (f) => k.raeumeErgebnis(f, g));
@@ -402,7 +419,7 @@ export default class Lesefortschritt extends Plugin {
     this.reiter = 'kapitel';
     this.zeichne();
     // Nur solange sich sonst nichts geändert hat.
-    this.zuruecknehmbar(`${g.titel}: ${g.frueher.length + 2}. Durchgang begonnen`, () => this.app.vault.process(datei, (t) => (t === nachher ? vorher : t)).then((t) => { if (t !== vorher) new Notice('Die Notiz wurde inzwischen geändert und bleibt, wie sie ist.'); }));
+    this.zuruecknehmbar(tr`${g.titel}: ${g.frueher.length + 2}. Durchgang begonnen`, () => this.app.vault.process(datei, (t) => (t === nachher ? vorher : t)).then((t) => { if (t !== vorher) new Notice(tr('Die Notiz wurde inzwischen geändert und bleibt, wie sie ist.')); }));
   }
 
   /** Vom Kreis vor dem Kapitel: Ein falscher Tipp lässt sich zurücknehmen. */
@@ -427,7 +444,7 @@ export default class Lesefortschritt extends Plugin {
     this.ruecknahme = new Notice(createFragment((f) => {
       const box = this.rueckbox = f.createDiv({ cls: 'lf-ruecknahme' });
       box.createSpan({ text: was });
-      knopf(box, 'Rückgängig', () => void zurueck().catch(meldung));
+      knopf(box, tr('Rückgängig'), () => void zurueck().catch(meldung));
     }), 7000);
   }
 
@@ -481,11 +498,11 @@ export default class Lesefortschritt extends Plugin {
     const buecher = await this.ladeBuecher();
     const g = buecher.find((b) => b.datei.path === pfad)
       ?? buecher.filter((b) => buecher.length === 1 || b.buch.sitzungen.length).sort((a, b) => k.zuletzt(b.buch) - k.zuletzt(a.buch))[0];
-    if (!g) { new Notice('Bitte zuerst das Buch öffnen, zu dem die Notiz gehört.'); return; }
+    if (!g) { new Notice(tr('Bitte zuerst das Buch öffnen, zu dem die Notiz gehört.')); return; }
     const dialog = new NotizSchreiben(this, g);
     dialog.open();
     // Das Buch wurde nicht gewählt, sondern angenommen: Dann muss man es sehen.
-    if (g.datei.path !== pfad) dialog.titleEl.setText(`Lesenotiz zu „${g.titel}“`);
+    if (g.datei.path !== pfad) dialog.titleEl.setText(tr`Lesenotiz zu „${g.titel}“`);
   }
 
   /** Lädt das erste brauchbare Titelbild in den Vault, damit es auch ohne Netz da ist. */
@@ -505,7 +522,7 @@ export default class Lesefortschritt extends Plugin {
   async starte(datei: TFile, abschnitt: string, seite: number | null) { await this.starteUhr({ pfad: datei.path, abschnitt, seite }); }
 
   private async starteUhr(was: Pick<Uhr, 'pfad' | 'abschnitt' | 'seite'>) {
-    if (this.daten.uhr) { new Notice('Es läuft schon eine Lesezeit. Bitte zuerst beenden.'); return; }
+    if (this.daten.uhr) { new Notice(tr('Es läuft schon eine Lesezeit. Bitte zuerst beenden.')); return; }
     // Nur der Startzeitpunkt wird gespeichert: iOS darf Obsidian inzwischen schließen.
     this.daten.uhr = { ...was, start: Date.now(), versatz: geraeteversatz(new Date()) };
     this.lesen = true;
@@ -519,7 +536,7 @@ export default class Lesefortschritt extends Plugin {
       const g = k.aktuelles(await this.ladeBuecher());
       const w = g && k.weiterlesen(g.buch);
       if (g && w) await this.starte(g.datei, w.abschnitt.id, w.seite);
-      else new Notice('Kein Buch zum Weiterlesen gefunden.');
+      else new Notice(tr('Kein Buch zum Weiterlesen gefunden.'));
     }
     this.lesen = true;
     await this.oeffne();
@@ -573,7 +590,7 @@ export default class Lesefortschritt extends Plugin {
     const g = (await this.ladeBuecher()).find((b) => b.datei.path === uhr.pfad);
     if (g) new Eintrag(this.app, this, g, uhr.abschnitt, uhr, uhr.seite ?? null).open();
     else {
-      new Notice(this.unlesbar.includes(uhr.pfad) ? 'Die Buchnotiz lässt sich gerade nicht lesen. Die Lesezeit läuft weiter, versuch es gleich noch einmal.' : 'Die Buchnotiz wurde nicht gefunden. Wähle neben der Uhr das richtige Buch.');
+      new Notice(this.unlesbar.includes(uhr.pfad) ? tr('Die Buchnotiz lässt sich gerade nicht lesen. Die Lesezeit läuft weiter, versuch es gleich noch einmal.') : tr('Die Buchnotiz wurde nicht gefunden. Wähle neben der Uhr das richtige Buch.'));
       await this.oeffne();
     }
   }

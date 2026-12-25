@@ -1,14 +1,15 @@
 // Kleine Helfer für die Oberfläche.
 import { Notice, Setting, setIcon } from 'obsidian';
 import { dauer, liesThemen } from './kern.ts';
+import { englisch, gebiet, tr } from './sprache.ts';
 
 /** Eine Liste in den Eigenschaften wird zu „Eva Muster; Max Beispiel“. */
 export const text = (v: unknown): string => (Array.isArray(v) ? v.map(text).filter(Boolean).join('; ') : typeof v === 'string' || typeof v === 'number' ? String(v) : '');
 export const linkziel = (v: unknown) => text(v).replace(/^!?\[\[|(\|.*)?\]\]$/g, '');
 export const meldung = (e: unknown) => new Notice(e instanceof Error ? e.message : String(e), 8000);
-export const kopiere = (text: string, hinweis = 'Kopiert.') => void navigator.clipboard.writeText(text).then(() => new Notice(hinweis)).catch(meldung);
-export const prozent = (n: number) => `${Math.round(n * 100)}\u00a0%`;
-export const komma = (n: number) => n.toLocaleString('de-AT', { maximumFractionDigits: 1 });
+export const kopiere = (text: string, hinweis = tr('Kopiert.')) => void navigator.clipboard.writeText(text).then(() => new Notice(hinweis)).catch(meldung);
+export const prozent = (n: number) => `${Math.round(n * 100)}${englisch() ? '' : '\u00a0'}%`;
+export const komma = (n: number) => n.toLocaleString(gebiet(), { maximumFractionDigits: 1 });
 
 export function abschnittKarte(el: HTMLElement, titel: string, rechts?: (el: HTMLElement) => void) {
   const karte = el.createDiv({ cls: 'lf-karte' });
@@ -177,7 +178,7 @@ export function begriffe(el: HTMLElement, name: string, hinweis: string, vorschl
 }
 
 /** Löschen braucht zwei Tipps, dafür keinen eigenen Dialog. */
-export function loeschknopf(el: HTMLElement, text: string, tut: () => void, frage = 'Wirklich löschen?') {
+export function loeschknopf(el: HTMLElement, text: string, tut: () => void, frage = tr('Wirklich löschen?')) {
   let sicher = false;
   const b = knopf(el, text, () => {
     if (sicher) return tut();

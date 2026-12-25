@@ -28,6 +28,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 ## Gut zu wissen
 
 - **Andere Notizen bleiben unberührt.** Ein Buch ist jede Notiz mit der Eigenschaft `lesebuch: true`, egal in welchem Ordner. Neue kommen nach `Bücher` und `Lesenotizen`, beides ist einstellbar, und verschieben darf man sie auch. Dabei unter „Dateien und Links“ das automatische Aktualisieren interner Links eingeschaltet lassen.
+- **Englisch:** Der Schalter ganz oben in den Einstellungen stellt das Plugin auf Englisch um. Bibelstellen erscheinen dann wie „John 3:16“ und lassen sich auch so eingeben. In deinen Notizen bleibt alles, wie es ist, du kannst also jederzeit zurück.
 - **Auf Reisen:** Jede Lesezeit behält Tag und Uhrzeit des Orts, an dem du gelesen hast. Zeitzonenwechsel bringen weder die Reihenfolge noch die Lesetage in Folge durcheinander. Als daheim gilt die Zeitzone beim ersten Start, sie lässt sich in den Einstellungen ändern.
 - **Mehrere Geräte:** Bücher, Notizen und Einstellungen wandern mit deinem Vault. Die laufende Uhr und angefangene Entwürfe bleiben auf dem Gerät, auf dem du sie begonnen hast. Beende das Lesen also dort.
 - **Doppelte Bücher:** Liegt eines vermutlich zweimal im Vault, etwa durch eine Sync-Kopie, fragt das Plugin nach. „Diese behalten“ holt fehlende Lesezeiten aus der anderen Notiz. Gelöscht wird nichts.

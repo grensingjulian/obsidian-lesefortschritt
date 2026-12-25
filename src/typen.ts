@@ -8,6 +8,7 @@ import type { Fundstelle } from './zitate.ts';
 import type { Quelle } from './quelle.ts';
 import type { Planung } from './leseplan.ts';
 import type { Karte } from './bibellesen.ts';
+import type { Sprache } from './sprache.ts';
 
 export const ANSICHT = 'lesefortschritt';
 /** Bereich „Bibel“, und in der Uhr statt eines Buchpfads. Kein gültiger Pfad einer Notiz. */
@@ -23,6 +24,8 @@ export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'mi
   verschieden: [string, string][];
   /** Zeitzone, in der Lesezeiten ohne Vermerk stehen, etwa „Europe/Vienna“ */
   heimat: string;
+  /** Sprache der Oberfläche */
+  sprache: Sprache;
   /** Bereich „Bibel“ zeigen, Spätschriften mitzählen, Färbung der Bibelkarte */
   bibel: boolean; spaet: boolean; bibelkarte: Karte;
   /** Nur noch zum Übernehmen aus Versionen vor 0.11, sonst leer. Steht jetzt in der Notiz „Leseplan“. */

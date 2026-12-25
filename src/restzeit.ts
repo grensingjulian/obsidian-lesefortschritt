@@ -1,6 +1,7 @@
 // Wie lange ein Buch noch dauert, reine Logik.
 import { minutenJeTag, seitenzahl, summe, letzteTage, type Buch, type Sitzung, type Wert } from './kern.ts';
 import { plusTage, tageBis } from './lernen.ts';
+import { gebiet, tr } from './sprache.ts';
 
 /** `fertig` ist '', wenn sich kein Tag schätzen lässt. */
 export interface Rest { minuten: number; fertig: string }
@@ -27,7 +28,7 @@ export function restzeit(buch: Buch, werte: Wert[], heute: string): Rest | null 
 }
 
 export function restText(r: Rest): string {
-  const zeit = r.minuten < 90 ? `${Math.max(5, Math.round(r.minuten / 5) * 5)} Minuten` : `${Math.round(r.minuten / 60)} Stunden`;
-  const tag = r.fertig && new Date(`${r.fertig}T12:00:00Z`).toLocaleDateString('de-AT', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  return `Noch etwa ${zeit}${tag ? `, bei deinem Tempo fertig um den ${tag}` : ''}`;
+  const zeit = r.minuten < 90 ? tr`${Math.max(5, Math.round(r.minuten / 5) * 5)} Minuten` : tr`${Math.round(r.minuten / 60)} Stunden`;
+  const tag = r.fertig && new Date(`${r.fertig}T12:00:00Z`).toLocaleDateString(gebiet(), { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return tr`Noch etwa ${zeit}${tag ? tr`, bei deinem Tempo fertig um den ${tag}` : ''}`;
 }

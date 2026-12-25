@@ -4,6 +4,7 @@
 // Welche Bücher nach der Handlung und welche nach der Entstehung stehen, folgt der Zeittafel der Elberfelder Studienbibel.
 // Viele Jahre sind ungefähr. Jahre vor Christus sind negativ.
 import { buchZu } from './bibel.ts';
+import { tr } from './sprache.ts';
 
 export type Spanne = [von: number, bis: number];
 export interface Buchzeit {
@@ -61,8 +62,8 @@ export type Zeitart = 'passend' | 'schrift';
 /** Erzählende Bücher nach dem, wovon sie erzählen. Bei Propheten, Weisheit und Briefen sagt die Entstehung mehr. */
 export const spanne = (buch: number, erzaehlt: boolean): Spanne => { const z = buchzeit(buch); return (erzaehlt && z.inhalt) || z.schrift; };
 
-const jahr = (j: number) => (j < 0 ? `${-j} v.\u00a0Chr.` : `${j} n.\u00a0Chr.`);
-export const spanneText = ([a, b]: Spanne) => (a === b ? `um ${jahr(a)}` : a < 0 && b < 0 ? `${-a}–${jahr(b)}` : a > 0 ? `${a}–${jahr(b)}` : `${jahr(a)} – ${jahr(b)}`);
+const jahr = (j: number) => (j < 0 ? tr`${-j} v.\u00a0Chr.` : tr`${j} n.\u00a0Chr.`);
+export const spanneText = ([a, b]: Spanne) => (a === b ? tr`um ${jahr(a)}` : a < 0 && b < 0 ? `${-a}–${jahr(b)}` : a > 0 ? `${a}–${jahr(b)}` : `${jahr(a)} – ${jahr(b)}`);
 
 export interface Zeitteil {
   name: string;

@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { beispiel, bibelbeispiel } from './beispiel.ts';
 import { parseBuch } from '../src/kern.ts';
+import { EN } from '../src/englisch.ts';
 const { chromium } = createRequire(import.meta.url)('playwright');
 interface Stand { texte: Record<string, string>; speicher: Record<string, string>; bilder: string[] }
 const text = beispiel('2026-12-24');
@@ -1466,6 +1467,85 @@ const BIBELJAHR: Stand = { ...ANFANG, texte: {
   'Beispiel-Dogmatik.md': text.replace('lesebuch: true', 'lesebuch: true\nlesenotizen: "[[Notizen Dogmatik]]"'), 'Lesenotizen/Bibellesen.md': bibelbeispiel('2026-12-24'),
   'Notizen Dogmatik.md': `---\nbuch: "[[Beispiel-Dogmatik]]"\n---\n${['Röm 3,28', 'Röm 3,21', 'Joh 1,14'].map((x, i) => `## S. ${300 + i} · Gedanke\n\nText zu ${x}\n\n*2026-12-0${1 + i}* · ${x}\n`).join('\n')}` } };
 
+/** Umschalten auf Englisch: überall englische Texte, die Notizen bleiben, wie sie sind. */
+const DEUTSCH = Object.entries(EN).filter(([de, en]) => de !== en && de.replace(/\{\d+\}|[^\p{L}]/gu, '').length > 2)
+  .map(([de]) => new RegExp(`^${de.replace(/¦.*/, '').trim().replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\d+\}/g, '[^]*')}$`));
+async function englisch({ s }: Seite, thema: string) {
+  const notizen = () => s.evaluate(() => JSON.stringify((window as any).texte)), vorher = await notizen();
+  const einstellungen = () => s.evaluate(() => { const e = (window as any).einstellungen; document.body.append(e.containerEl); e.display(); });
+  const schalter = () => s.locator('.setting-item').first().locator('.checkbox-container').click();
+  /** Bis auf Namen aus den Notizen: kein sichtbarer Text, keine Beschriftung und kein Platzhalter entspricht einem deutschen Text des Plugins. */
+  const pruefe = async (wo: string) => {
+    const { texte, breite } = await s.evaluate(() => {
+      for (const d of document.querySelectorAll('details')) d.open = true;
+      const texte: string[] = [], weg = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      for (let n: Node | null = weg.currentNode; n; n = weg.nextNode()) {
+        if (n instanceof Text) { if (!n.parentElement?.closest('style, script, textarea')) texte.push(n.data); }
+        else if (n instanceof Element) texte.push(...['aria-label', 'placeholder', 'title'].map((a) => (n as Element).getAttribute(a) ?? ''));
+      }
+      return { texte: [...new Set(texte.map((t) => t.trim()).filter(Boolean))], breite: document.documentElement.scrollWidth };
+    });
+    assert.ok(texte.length > 10, wo);
+    assert.deepEqual(texte.filter((t: string) => !['Theologie', 'Bibel in einem Jahr'].includes(t) && DEUTSCH.some((m) => m.test(t))), [], wo);
+    assert.equal(breite, 390, wo);
+  };
+  await einstellungen();
+  await schalter();
+  await s.getByText('Shows the plugin in English.').waitFor();
+  await pruefe('Einstellungen');
+  await s.evaluate(() => (window as any).einstellungen.containerEl.remove());
+  const reiter = (name: string) => s.locator('.lf-reiter').getByText(name, { exact: true }).click();
+  const dialog = async (name: string, taste = s.locator('.view-content').getByText(name, { exact: true }).first()) => {
+    await taste.click();
+    await s.locator('.modal').waitFor();
+    await pruefe(name);
+    await s.keyboard.press('Escape');
+    await s.locator('.modal').waitFor({ state: 'detached' });
+  };
+  await s.getByText('Continue reading', { exact: true }).waitFor();
+  await pruefe('Books');
+  await dialog('Add new book', s.getByLabel('Add new book'));
+  await reiter('Plan');
+  await s.getByText('Deadlines', { exact: true }).waitFor();
+  await pruefe('Plan');
+  await dialog('New deadline');
+  await reiter('Statistics');
+  await s.getByText('Total reading time', { exact: true }).waitFor();
+  await pruefe('Statistics');
+  await reiter('Notes');
+  await s.getByLabel('Search notes').waitFor();
+  await pruefe('Notes');
+  await reiter('Bible');
+  await s.getByText('Whole Bible', { exact: true }).waitFor();
+  await pruefe('Bible');
+  await s.screenshot({ path: `vorschau/englisch-${thema}.png` });
+  await s.getByLabel('Testament', { exact: true }).selectOption('nt');
+  await s.getByLabel(/^Hebrews, written: 60–70\sAD \(uncertain\)\. The author is unknown/).click();
+  await pruefe('Timeline');
+  await dialog('Another plan');
+  await dialog('Enter or paste');
+  assert.equal(await notizen(), vorher, 'die Notizen bleiben');
+  // Englische Eingabe, deutsche Notiz
+  await s.getByText('Add reading', { exact: true }).click();
+  await s.getByLabel('What', { exact: true }).fill('John 3:16; Rom 1');
+  await s.getByText('Save', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await s.evaluate(() => (window as any).texte['Lesenotizen/Bibellesen.md']), /2026-12-24 \| Joh 3,16; Röm 1/);
+  await reiter('Books');
+  await s.locator('.lf-buch-name').getByText('Beispiel-Dogmatik', { exact: true }).click();
+  await s.getByText('Add past session', { exact: true }).first().waitFor();
+  await pruefe('Buch');
+  await dialog('Add past session');
+  for (const name of ['Notes', 'History', 'Book']) { await s.locator('.lf-reiter').getByText(name).click(); await pruefe(`Buch, ${name}`); }
+  await dialog('Edit');
+  await s.locator('.lf-reiter').getByText('Chapters').click();
+  // Und zurück
+  await einstellungen();
+  await schalter();
+  await s.getByText('Zeigt das Plugin auf Englisch.').waitFor();
+  await s.getByText('Lesezeit nachtragen', { exact: true }).first().waitFor();
+}
+
 if (NEU) {
   for (const [name, pruefe] of abschnitte) { await pruefe('light'); console.log(name); }
   writeFileSync(STAENDE, `${JSON.stringify(staende, null, 1)}\n`);
@@ -1473,7 +1553,12 @@ if (NEU) {
   const viele: Stand = { ...staende.notizen!, texte: { ...staende.notizen!.texte, 'Lesenotizen/Leseplan.md': '---\nleseplan: true\n---\n## Termine\n\n- 2026-12-31 | #termin/Dogmatik_II\n\n## Leseziele\n\n- Theologie | 3000 min | Woche\n- Alle Bücher | 45 min | Tag\n' } };
   viele.speicher = { d: JSON.stringify({ ...JSON.parse(viele.speicher.d!), buch: '', uhr: null, verschieden: [['Bücher/Einführung Theologie.md', 'Bücher/Ethik neu.md']] }) };
   for (let i = 1; i <= 33; i++) viele.texte[`Band ${i}.md`] = `---\nlesebuch: true\nautor: "Muster, Eva"\nseiten: 300\nthemen: ["${['Theologie', 'Exegese', 'Philosophie', 'Roman'][i % 4]}"]\n---\n- [ ] Erstes Kapitel (ab S. 1)\n- [ ] Zweites (ab S. ${150 + i})\n\n## Leseprotokoll\n\n- 2026-${String(1 + i % 12).padStart(2, '0')}-${String(1 + i % 23).padStart(2, '0')} 19:30 | ${20 + i} min | S. 1–${9 + i} | Erstes Kapitel\n`;
-  abschnitte.push(allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('bibel', bibel), allein('bibeljahr', bibeljahr, BIBELJAHR), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
+  abschnitte.push(['englisch', async (thema) => {
+    const h = await seite(thema, BIBELJAHR);
+    await englisch(h, thema);
+    assert.deepEqual(h.fehler, []);
+    await h.s.close();
+  }], allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('bibel', bibel), allein('bibeljahr', bibeljahr, BIBELJAHR), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
   const offen = abschnitte.flatMap(([name, pruefe]) => ['light', 'dark'].map((thema) => async () => {
     const beginn = Date.now();
     try { await pruefe(thema); } catch (e) { process.exitCode = 1; console.error(`${name} ${thema}: FEHLER\n`, e); return; }

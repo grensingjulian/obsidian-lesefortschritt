@@ -1,0 +1,113 @@
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { setzeSprache, tr } from '../src/sprache.ts';
+import { EN } from '../src/englisch.ts';
+import * as bibel from '../src/bibel.ts';
+import * as b from '../src/bibellesen.ts';
+import * as k from '../src/kern.ts';
+import * as n from '../src/notizen.ts';
+import * as q from '../src/quelle.ts';
+import * as z from '../src/bibelzeit.ts';
+import { liesStrichliste, strichName } from '../src/strichliste.ts';
+import { beispiel } from '../vorschau/beispiel.ts';
+
+afterEach(() => setzeSprache('de'));
+const platzhalter = (s: string) => [...s.matchAll(/\{\d+\}/g)].map((x) => x[0]).sort();
+
+/** Alle deutschen Texte in tr('…') und tr`…`, wie sie im Wörterbuch stehen müssen */
+function texte(code: string): string[] {
+  const r: string[] = [];
+  for (const m of code.matchAll(/(?<![\w.])tr\('((?:[^'\\]|\\.)*)'\)/g)) r.push(JSON.parse(`"${m[1]!.replace(/\\'/g, "'").replace(/"/g, '\\"')}"`));
+  for (const m of code.matchAll(/(?<![\w.])tr`/g)) {
+    let i = m.index + m[0].length, text = '', nr = 0;
+    while (code[i] !== '`') {
+      if (code[i] === '\\') { text += JSON.parse(`"${code[i + 1] === 'u' ? code.slice(i, i + 6) : code.slice(i, i + 2)}"`); i += code[i + 1] === 'u' ? 6 : 2; continue; }
+      if (code[i] !== '$' || code[i + 1] !== '{') { text += code[i++]; continue; }
+      // Eingesetzte Werte überspringen, auch mit Text darin
+      for (const offen = ['}']; offen.length;) {
+        i = offen.length === 1 && code[i] === '$' ? i + 2 : i;
+        const c = code[i++]!, ende = offen.at(-1)!;
+        if (c === '\\') i++;
+        else if (c === ende) offen.pop();
+        else if (ende === '`') { if (c === '$' && code[i] === '{') { i++; offen.push('}'); } }
+        else if (ende === '}') { if (c === '{') offen.push('}'); else if (c === "'" || c === '`') offen.push(c); }
+      }
+      text += `{${nr++}}`;
+    }
+    r.push(text);
+  }
+  return r;
+}
+
+test('Jeder Text hat eine englische Fassung mit denselben Platzhaltern', () => {
+  const alle = readdirSync('src').filter((x) => x.endsWith('.ts') && x !== 'sprache.ts').flatMap((x) => texte(readFileSync(`src/${x}`, 'utf8')));
+  assert.ok(alle.length > 800, String(alle.length));
+  assert.deepEqual([...new Set(alle)].filter((x) => /\p{L}{2}/u.test(x.replace(/\{\d+\}/g, '')) && !(x in EN)), []);
+  for (const [de, en] of Object.entries(EN)) {
+    assert.deepEqual(platzhalter(en), platzhalter(de), de);
+    assert.deepEqual([/^\s/.test(en), /\s$/.test(en)], [/^\s/.test(de), /\s$/.test(de)], de);
+    assert.doesNotMatch(en, /[äöüßÄÖÜ„]/, de);
+  }
+});
+
+/** Die Texte einer Konstante aus einer Datei, die sich ohne Obsidian nicht laden lässt */
+function feste(datei: string, name: string): string[] {
+  const m = new RegExp(`const ${name}\\b[^=]*= (.*?);(?:\\n| //)`, 's').exec(readFileSync(`src/${datei}.ts`, 'utf8'));
+  const r = [...m![1]!.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((x) => x[1]!.replace(/\\n/g, '\n'));
+  assert.ok(r.length, name);
+  return r;
+}
+
+test('Auch Texte aus festen Listen sind übersetzt', () => {
+  const zeiten = [z.AT, z.AT_LANG, z.NT].flatMap((t) => [...t.epochen.map((x) => x[0]), ...t.ereignisse.map((x) => x[0])]);
+  const buecher = Array.from({ length: bibel.BUCHZAHL }, (_, i) => z.buchzeit(i)).flatMap((x) => [x.wer, x.dazu]);
+  const listen = [...zeiten, ...buecher, ...b.GRUPPEN.map((g) => g.name), ...b.KARTEN.map((x) => x[1]), ...Object.values(b.LEGENDE).flat(), ...b.VORLAGEN.map((v) => v.name),
+    ...q.WERKARTEN.map((x) => x[1]), ...q.VERLAGSFELDER.map((x) => x[1]), ...k.STAENDE, ...n.ARTEN, ...Object.values(n.MEHRZAHL), ...feste('buchfelder', 'VORSCHLAEGE'), ...feste('buchfelder', 'AUTOR'),
+    ...feste('ansichten', 'LEHRSTUECKE'), ...feste('ansichten', 'WOCHENTAGE'), ...feste('ansichten', 'MONATE'), ...feste('bibelansicht', 'MONATE'), ...feste('notizdialog', 'HINWEISE')];
+  assert.deepEqual(listen.filter((x) => x && /\p{L}/u.test(x) && !(x in EN)), []);
+});
+
+test('Umschalten und Rückfall auf Deutsch', () => {
+  assert.equal(tr('Kapitel¦eins'), 'Kapitel');
+  assert.equal(tr`${3} Notizen`, '3 Notizen');
+  setzeSprache('en');
+  assert.equal(tr('Kapitel¦eins'), 'Chapter');
+  assert.equal(tr`${3} Notizen`, '3 notes');
+  assert.equal(tr('Gibt es nicht¦x'), 'Gibt es nicht');
+  assert.equal(tr`Gibt es ${1} nicht`, 'Gibt es 1 nicht');
+});
+
+test('Englische Bibelstellen lesen', () => {
+  const finde = (t: string) => bibel.bibelstellen(t).map((x) => [bibel.buchKurz(x.buch), x.von, x.bis]);
+  assert.deepEqual(finde('John 3:16; Rom 3:21-31, 1 Cor 13 and 2 Kings 5:1'), [['Joh', 3016, 3016], ['Röm', 3021, 3031], ['1 Kor', 13000, 13999], ['2 Kön', 5001, 5001]]);
+  assert.deepEqual(finde('Song of Songs 2:1, Jas 1:5, 1 John 4:8, Exod 3'), [['Hld', 2001, 2001], ['Jak', 1005, 1005], ['1 Joh', 4008, 4008], ['Ex', 3000, 3999]]);
+  assert.deepEqual(finde('In Rom 3 Tage, Mark 2 apples, John 2 times, Job 3 people, Song 3'), []);
+});
+
+test('Englisch anzeigen, deutsch speichern', () => {
+  const stellen = ['Röm 3,21; 1 Kor 13; Joh 1,1–18', 'Mk; Röm 1–8 + Ps', 'Gen–Mal + Mt–Offb'];
+  assert.deepEqual(stellen.map(bibel.zeigeStellen), stellen);
+  assert.equal(bibel.zumSpeichern('John 3:16'), 'John 3:16');
+  setzeSprache('en');
+  assert.deepEqual(stellen.map(bibel.zeigeStellen), ['Rom 3:21; 1 Cor 13; John 1:1–18', 'Mark; Rom 1–8 + Ps', 'Gen–Mal + Matt–Rev']);
+  assert.deepEqual(stellen.map((x) => bibel.zumSpeichern(bibel.zeigeStellen(x))), stellen);
+  assert.equal(b.stellenText(b.liesStellen('John 3:16; Rom').stellen), 'Joh 3,16; Röm');
+  for (let i = 0; i < bibel.BUCHZAHL; i++) assert.deepEqual([bibel.buchZu(bibel.buchKuerzel(i)), bibel.buchZu(bibel.buchName(i)), bibel.buchZu(bibel.buchKurz(i))], [i, i, i]);
+  assert.deepEqual(liesStrichliste('Rom: 5\nPs 23 ||||\nJohn 3:16 12x\nNT: 2').striche.map((s) => [strichName(s), s.mal]), [['Rom', 5], ['Ps 23', 4], ['John 3:16', 12], ['New Testament', 2]]);
+});
+
+test('Die Notizen sind in beiden Sprachen gleich', () => {
+  const text = beispiel('2026-12-24'), stellen = b.liesStellen('Joh 3,16; Röm 1–3').stellen;
+  const schreibe = () => {
+    const buch = k.parseBuch(text), abschnitt = buch.abschnitte[0]!.titel;
+    const sitzung = { datum: '2026-12-24', zeit: '20:00', minuten: 25, seiten: { von: 9, bis: 12 }, abschnitt };
+    return [k.trageEin(text, sitzung), k.neueRunde(text, '2026-12-24', { fertig: '2026-12-23', bewertung: 4, fazit: 'Gut' }), JSON.stringify(buch),
+      b.trageLesungEin(b.BIBELDATEI, { datum: '2026-12-24', minuten: 0, stellen }), b.setzeStriche(b.BIBELDATEI, [{ stellen, neu: (x) => x + 3 }], () => true),
+      b.setzeBibelplan(b.BIBELDATEI, [], { name: 'Plan', von: '2026-12-24', bis: '2027-01-24', text: 'Gen–Mal + Mt–Offb', neuAb: '' }),
+      ...n.ARTEN.flatMap((art) => [null, 9].map((seite) => n.fuegeNotizEin('', { seite, art, kapitel: abschnitt, text: 'Text', datum: '2026-12-24', quelle: '', bibel: 'Röm 3,28' })))];
+  };
+  const deutsch = schreibe();
+  setzeSprache('en');
+  assert.deepEqual(schreibe(), deutsch);
+});

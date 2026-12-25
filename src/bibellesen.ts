@@ -1,5 +1,5 @@
 // Bibellesen und Bibelleseplan: Stellen lesen, Protokoll, Verteilung auf Tage. Reine Logik ohne Obsidian.
-import { bibelstellen, buchKurz, BUCHZAHL, buchZu, kapitelzahl, NAMEN, type Bibelstelle } from './bibel.ts';
+import { bibelstellen, buchKurz, BUCHZAHL, buchZu, kapitelzahl, NAMEN, zeigeStellen, type Bibelstelle } from './bibel.ts';
 import { VERSE } from './bibelverse.ts';
 import { haengeAn, istDatum, letzteTage, PROTOKOLL } from './kern.ts';
 import { ersetze } from './leseplan.ts';
@@ -35,7 +35,7 @@ export const setzeSpaet = (an: boolean) => { spaet = an; };
 const umfang = (buch: number) => (buch === nr('Dan') && !spaet ? 12 : kapitelzahl(buch));
 const dabei = (buch: number) => spaet || !SPAET.has(buch);
 /** `erzaehlt`: Hier zählt für die Zeittafel, wovon die Bücher erzählen. */
-export const GRUPPEN: { name: string; erzaehlt: boolean; propheten: boolean; buecher: () => number[] }[] = ([['Mose', 'Gen', 'Dtn'], ['Geschichtsbücher', 'Jos', '2 Makk'], ['Weisheit und Psalmen', 'Ijob', 'Sir'], ['Propheten', 'Jes', 'Mal'],
+export const GRUPPEN: { name: string; erzaehlt: boolean; propheten: boolean; buecher: () => number[] }[] = ([['Mose¦Bücher', 'Gen', 'Dtn'], ['Geschichtsbücher', 'Jos', '2 Makk'], ['Weisheit und Psalmen', 'Ijob', 'Sir'], ['Propheten', 'Jes', 'Mal'],
   ['Evangelien und Apostelgeschichte', 'Mt', 'Apg'], ['Paulusbriefe', 'Röm', 'Phlm'], ['Weitere Briefe und Offenbarung', 'Hebr', 'Offb']] as const)
   .map(([name, von, bis]) => ({ name, erzaehlt: ['Gen', 'Jos', 'Mt'].includes(von), propheten: von === 'Jes', buecher: () => Array.from({ length: nr(bis) - nr(von) + 1 }, (_, i) => nr(von) + i).filter(dabei) }));
 export const kapitelVon = (buch: number): Kapitel[] => Array.from({ length: umfang(buch) }, (_, i) => buch * 1000 + i + 1);
@@ -55,7 +55,7 @@ const istGanz = (s: Bibelstelle) => s.von === 1000 && s.bis === kapitelzahl(s.bu
 /** Liest auch ganze Bücher und Bereiche über Bücher hinweg: „Gen–Dtn; Ps 1; 5; Röm 3,21–31“. `unklar` ist, was keine Stelle war. */
 export function liesStellen(text: string): { stellen: Bibelstelle[]; unklar: string[] } {
   const stellen: Bibelstelle[] = [], unklar: string[] = [];
-  for (const roh of text.replace(/\u00a0/g, ' ').split(/[;\n]|\s+(?:und|u\.)\s+/i)) {
+  for (const roh of text.replace(/\u00a0/g, ' ').split(/[;\n]|\s+(?:und|u\.|and)\s+/i)) {
     let s = roh.trim().replace(/[.,]+$/, '');
     if (!s) continue;
     if (OHNE_BUCH.test(s) && stellen.length) s = `${buchKurz(stellen.at(-1)!.buch)} ${s}`;
@@ -112,9 +112,11 @@ export function stellenText(stellen: Bibelstelle[]): string {
   }
   return r.join('; ');
 }
+/** Dasselbe für die Anzeige, auf Englisch „Rom 3:21–31“. `liesStellen` versteht auch das. */
+export const stellenAnzeige = (stellen: Bibelstelle[]) => zeigeStellen(stellenText(stellen));
 export const alsStellen = (kapitel: Kapitel[]) => kapitel.map((x) => ganze(Math.floor(x / 1000), x % 1000, x % 1000));
 /** Nur für die Anzeige, „Röm 3“ bricht nicht um. */
-export const kapitelFest = (kapitel: Kapitel[]) => stellenText(alsStellen(kapitel)).split('; ').map((x) => x.replace(/ /g, '\u00a0')).join('; ');
+export const kapitelFest = (kapitel: Kapitel[]) => stellenAnzeige(alsStellen(kapitel)).split('; ').map((x) => x.replace(/ /g, '\u00a0')).join('; ');
 
 /** Kapitel einer Stelle mit dem ersten und letzten gelesenen Vers */
 function teile(s: Bibelstelle): { kapitel: Kapitel; von: number; bis: number }[] {

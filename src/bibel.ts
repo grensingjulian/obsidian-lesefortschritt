@@ -1,4 +1,5 @@
 // Bibelstellen in Texten finden und vergleichen, reine Logik.
+import { englisch } from './sprache.ts';
 
 /** Abkürzung zum Anzeigen, dann weitere Schreibweisen. Reihenfolge wie in der Bibel. */
 const BUECHER: [string, ...string[]][] = [
@@ -17,6 +18,18 @@ const BUECHER: [string, ...string[]][] = [
   ['Hebr', 'Hebräer', 'Hebräerbrief', 'Heb'], ['Jak', 'Jakobus', 'Jakobusbrief'], ['1 Petr', '1 Petrus', '1 Petrusbrief'], ['2 Petr', '2 Petrus', '2 Petrusbrief'], ['1 Joh', '1 Johannes', '1 Johannesbrief'], ['2 Joh', '2 Johannes', '2 Johannesbrief'], ['3 Joh', '3 Johannes', '3 Johannesbrief'],
   ['Jud', 'Judas', 'Judasbrief'], ['Offb', 'Offenbarung', 'Apk', 'Johannesoffenbarung'],
 ];
+/** Englische Abkürzung, Name und weitere Schreibweisen, gleiche Reihenfolge */
+const ENGLISCH: [string, string, ...string[]][] = [
+  ['Gen', 'Genesis'], ['Exod', 'Exodus'], ['Lev', 'Leviticus'], ['Num', 'Numbers'], ['Deut', 'Deuteronomy'], ['Josh', 'Joshua'], ['Judg', 'Judges'], ['Ruth', 'Ruth'],
+  ['1 Sam', '1 Samuel'], ['2 Sam', '2 Samuel'], ['1 Kgs', '1 Kings'], ['2 Kgs', '2 Kings'], ['1 Chr', '1 Chronicles', '1 Chron'], ['2 Chr', '2 Chronicles', '2 Chron'], ['Ezra', 'Ezra'], ['Neh', 'Nehemiah'],
+  ['Tob', 'Tobit'], ['Jdt', 'Judith'], ['Esth', 'Esther'], ['1 Macc', '1 Maccabees'], ['2 Macc', '2 Maccabees'], ['Job', 'Job'], ['Ps', 'Psalms'], ['Prov', 'Proverbs'], ['Eccl', 'Ecclesiastes', 'Eccles'],
+  ['Song', 'Song of Songs', 'Song of Solomon'], ['Wis', 'Wisdom'], ['Sir', 'Sirach'], ['Isa', 'Isaiah'], ['Jer', 'Jeremiah'], ['Lam', 'Lamentations'], ['Bar', 'Baruch'], ['Ezek', 'Ezekiel'], ['Dan', 'Daniel'],
+  ['Hos', 'Hosea'], ['Joel', 'Joel'], ['Amos', 'Amos'], ['Obad', 'Obadiah'], ['Jonah', 'Jonah'], ['Mic', 'Micah'], ['Nah', 'Nahum'], ['Hab', 'Habakkuk'], ['Zeph', 'Zephaniah'], ['Hag', 'Haggai'], ['Zech', 'Zechariah'], ['Mal', 'Malachi'],
+  ['Matt', 'Matthew'], ['Mark', 'Mark'], ['Luke', 'Luke'], ['John', 'John', 'Jn'], ['Acts', 'Acts'], ['Rom', 'Romans'], ['1 Cor', '1 Corinthians'], ['2 Cor', '2 Corinthians'], ['Gal', 'Galatians'], ['Eph', 'Ephesians'],
+  ['Phil', 'Philippians'], ['Col', 'Colossians'], ['1 Thess', '1 Thessalonians'], ['2 Thess', '2 Thessalonians'], ['1 Tim', '1 Timothy'], ['2 Tim', '2 Timothy'], ['Titus', 'Titus'], ['Phlm', 'Philemon'], ['Heb', 'Hebrews'],
+  ['Jas', 'James'], ['1 Pet', '1 Peter'], ['2 Pet', '2 Peter'], ['1 John', '1 John', '1 Jn'], ['2 John', '2 John', '2 Jn'], ['3 John', '3 John', '3 Jn'], ['Jude', 'Jude'], ['Rev', 'Revelation'],
+];
+BUECHER.forEach((x, i) => { x.push(...ENGLISCH[i]!.filter((name) => !x.includes(name))); });
 /** Zahl der Kapitel je Buch, gleiche Reihenfolge: „Am 24,12.“ und „Mi 18,30 Uhr“ sind keine Bibelstellen. */
 const KAPITEL = [50, 40, 27, 36, 34, 24, 21, 4, 31, 24, 22, 25, 29, 36, 10, 13, 14, 16, 10, 16, 15, 42, 150, 31, 12, 8, 19, 51, 66, 52, 5, 6, 48, 14,
   14, 4, 9, 1, 4, 7, 3, 3, 3, 2, 14, 3, 28, 16, 24, 21, 28, 16, 16, 13, 6, 6, 4, 4, 5, 3, 6, 4, 3, 1, 13, 5, 5, 3, 5, 1, 1, 1, 22];
@@ -24,19 +37,20 @@ const klein = (s: string) => s.toLowerCase().replace(/[.\s]/g, '');
 const NACH = new Map(BUECHER.flatMap((x, i) => x.map((name) => [klein(name), i] as const)));
 // Diese Abkürzungen sind auch Wörter, Namen oder Abkürzungen. Im Fließtext gelten sie nur mit Vers: „Am 3,5“, nicht „Am 3. Mai“.
 const MEHRDEUTIG = new Set(['Am', 'Hab', 'Mi', 'Est', 'Bar', 'Mal', 'Jona', 'Jon', 'Job', 'Hi', 'Ex', 'Phil', 'Daniel', 'Markus', 'Lukas', 'Johannes', 'Judith', 'Judit', 'Tobias', 'Ruth', 'Rut', 'Micha', 'Titus', 'Joel', 'Esther', 'Ester',
-  'Richter', 'Prediger', 'Weisheit', 'Sprüche', 'Judas', 'Jakobus', 'Römer', 'Matthäus', 'Josua', 'Jeremia', 'Act', 'Num', 'Dan', 'Tit', 'Nah', 'Tob', 'Jos', 'Ri', 'Spr', 'Jud', 'Kol', 'Hag'].map(klein));
+  'Richter', 'Prediger', 'Weisheit', 'Sprüche', 'Judas', 'Jakobus', 'Römer', 'Matthäus', 'Josua', 'Jeremia', 'Act', 'Num', 'Dan', 'Tit', 'Nah', 'Tob', 'Jos', 'Ri', 'Spr', 'Jud', 'Kol', 'Hag',
+  'Numbers', 'Joshua', 'Josh', 'Judges', 'Song', 'Wisdom', 'Isaiah', 'Jeremiah', 'Micah', 'Jonah', 'Amos', 'Matt', 'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Rom', 'Romans', 'Col', 'James', 'Jude', 'Rev', 'Lam', 'Wis'].map(klein));
 
 export const NAMEN = BUECHER.flat().sort((a, b) => b.length - a.length)
   .map((n) => n.replace(/^(\d) /, '$1\\.?\\s?').replace(/^(\d)\. /, '$1\\.\\s?')).join('|');
 // Von den mehrdeutigen sind diese als ganzes Kapitel üblich: „vgl. Phil 2“. Nicht mit Punkt („Kol. 2“ ist auch eine Spalte) und nicht vor einem Hauptwort.
-const AUCH_KAPITEL = new Set(['Ex', 'Phil', 'Kol', 'Dan', 'Num', 'Jos', 'Spr', 'Ri', 'Tob', 'Hag', 'Römer', 'Matthäus'].map(klein));
-const HAUPTWORT = /^\s+(?:\p{Lu}|mal\b)|^\s?[%€$]|^\s?(?:kg|km|cm|mm|m|g|l)(?!\p{L})/u;
+const AUCH_KAPITEL = new Set(['Ex', 'Phil', 'Kol', 'Dan', 'Num', 'Jos', 'Spr', 'Ri', 'Tob', 'Hag', 'Römer', 'Matthäus', 'Numbers', 'Josh', 'Joshua', 'Judges', 'Isaiah', 'Jeremiah', 'Jonah', 'Amos', 'Matt', 'Matthew', 'Luke', 'John', 'Acts', 'Rom', 'Romans', 'Col', 'James', 'Rev', 'Lam'].map(klein));
+const HAUPTWORT = /^\s+(?:\p{Lu}|(?:mal|times?|days?|weeks?|months?|years?|hours?|minutes?|pages?|books?|people)\b)|^\s?[%€$]|^\s?(?:kg|km|cm|mm|m|g|l)(?!\p{L})/u;
 // Auch ohne „Bibelstelle“ gewöhnliche Wörter: „Am 3, 5 und 7 Uhr“ zählt nicht, „Am 3,5“ schon, „Am 3,5 Prozent“ wieder nicht.
-const WOERTER = new Set(['Am', 'Mi', 'Mal', 'Hab', 'Bar', 'Job', 'Hi', 'Nah', 'Act'].map(klein));
-const MENGE = /^\s?(?:[%€$°]|(?:Prozent|Uhr|Euro|Dollar|Kilo\p{L}*|Grad|Meter|Liter|Tagen?|Stunden?|Minuten?|Jahren?|Punkten?|Mio|Millionen|Mrd|Milliarden|kg|km|cm|mm|m|g|l)(?!\p{L}))/u;
+const WOERTER = new Set(['Am', 'Mi', 'Mal', 'Hab', 'Bar', 'Job', 'Hi', 'Nah', 'Act', 'Mark', 'Song', 'Acts'].map(klein));
+const MENGE = /^\s?(?:[%€$°]|(?:Prozent|percent|Uhr|Euro|Dollar|Kilo\p{L}*|Grad|Meter|Liter|Tagen?|Stunden?|Minuten?|Jahren?|Punkten?|Mio|Millionen|Mrd|Milliarden|kg|km|cm|mm|m|g|l)(?!\p{L}))/u;
 
 // Nach Komma und Leerzeichen kann auch die nächste Stelle beginnen: „Röm 3, 1 Kor 13“.
-const VERS = '(?:[,:](?:\\s(?=\\d{1,3}(?!\\d|\\.?\\s?(?:Sam|Kön|Chr|Makk|Kor|Thess|Tim|Petr|Joh|Mose))))?(\\d{1,3}))?';
+const VERS = '(?:[,:](?:\\s(?=\\d{1,3}(?!\\d|\\.?\\s?(?:Sam|Kön|Chr|Makk|Kor|Thess|Tim|Petr|Joh|Mose|Kings|Kgs|Macc|Cor|Pet))))?(\\d{1,3}))?';
 const BIS = `(?:[a-e]?\\s?[–—-]\\s?(\\d{1,3})${VERS})?`;
 const STELLE = `(${NAMEN})\\.?\\s?(\\d{1,3})${VERS}${BIS}(?!\\d|(?!(?:ff?|parr?|[a-e]{2})(?!\\p{L}))\\p{L}{2})`;
 const GENAU = new RegExp(`(^|[^\\p{L}\\p{N}])${STELLE}`, 'gu'), LOCKER = new RegExp(GENAU.source, 'giu');
@@ -97,10 +111,18 @@ export const beruehrt = (a: Bibelstelle, b: Bibelstelle) => a.buch === b.buch &&
 export const BUCHZAHL = BUECHER.length;
 /** Nummer des Buchs zu einer Abkürzung oder einem Namen */
 export const buchZu = (name: string) => NACH.get(klein(name));
-/** „Röm“ */
+/** „Röm“, wie es in den Notizen steht */
 export const buchKurz = (buch: number) => BUECHER[buch]![0];
+/** „Röm“ oder „Rom“, nur für die Anzeige */
+export const buchKuerzel = (buch: number) => (englisch() ? ENGLISCH[buch]![0] : buchKurz(buch));
 /** „Römer“, „1. Samuel“: Namen wie in der Elberfelder. Bei manchen ist schon die Abkürzung der Name. */
-export const buchName = (buch: number) => (['Rut', 'Esra', 'Joel', 'Jona'].includes(buchKurz(buch)) ? buchKurz(buch) : buchKurz(buch) === 'Ps' ? 'Psalmen' : BUECHER[buch]![1]!.replace(/^(\d) /, '$1. '));
+export const buchName = (buch: number) => (englisch() ? ENGLISCH[buch]![1] : ['Rut', 'Esra', 'Joel', 'Jona'].includes(buchKurz(buch)) ? buchKurz(buch) : buchKurz(buch) === 'Ps' ? 'Psalmen' : BUECHER[buch]![1]!.replace(/^(\d) /, '$1. '));
+const NAME = new RegExp(`(^|[^\\p{L}\\p{N}])(${NAMEN})(?!\\p{L})`, 'giu');
+const mitNamen = (text: string, name: (buch: number) => string) => text.replace(NAME, (_, davor: string, x: string) => `${davor}${name(buchZu(x)!)}`);
+/** Auf Englisch „Rom 3:21; 1 Cor 13“ statt „Röm 3,21; 1 Kor 13“, nur für die Anzeige. Für reine Stellenangaben, nicht für Fließtext. */
+export const zeigeStellen = (text: string) => (englisch() ? mitNamen(text, buchKuerzel).replace(/(\d),(?=\d)/g, '$1:') : text);
+/** Das Gegenstück: In den Notizen stehen immer die deutschen Abkürzungen. */
+export const zumSpeichern = (text: string) => (englisch() ? mitNamen(text, buchKurz).replace(/(\d)\s?:\s?(?=\d)/g, '$1,') : text);
 export const kapitelzahl = (buch: number) => KAPITEL[buch]!;
 
 /** Wie viele Notizen ein Kapitel nennen. Schlüssel ist Buch × 1000 + Kapitel. */
@@ -113,8 +135,8 @@ export function jeKapitel(notizen: Bibelstelle[][]): Map<number, number> {
   }
   return je;
 }
-/** „Röm 3“ */
-export const kapitelText = (x: number) => `${buchKurz(Math.floor(x / 1000))} ${x % 1000}`;
+/** „Röm 3“, für die Anzeige */
+export const kapitelText = (x: number) => `${buchKuerzel(Math.floor(x / 1000))} ${x % 1000}`;
 /** Alle vorkommenden Kapitel in biblischer Reihenfolge, z. B. „Röm 3“ mit Anzahl der Notizen. */
 export const bibelkapitel = (notizen: Bibelstelle[][]): { name: string; anzahl: number }[] =>
   [...jeKapitel(notizen)].sort((a, b) => a[0] - b[0]).map(([x, anzahl]) => ({ name: kapitelText(x), anzahl }));
