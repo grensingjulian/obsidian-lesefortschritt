@@ -1,6 +1,7 @@
 // Die Vorschau in Abschnitten mit je eigener Seite, damit sie nebeneinander laufen können. Die ersten vier bauen aufeinander auf:
 // Jeder beginnt mit dem Vault, den der vorige hinterlässt. Der steht in staende.json, und der vorige prüft, dass er noch stimmt.
 // Hat sich daran absichtlich etwas geändert: node vorschau/pruefen.ts neu
+import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
@@ -1120,6 +1121,8 @@ if (NEU) {
     try { await pruefe(thema); } catch (e) { process.exitCode = 1; console.error(`${name} ${thema}: FEHLER\n`, e); return; }
     console.log(`${name} ${thema} ok (${((Date.now() - beginn) / 1000).toFixed(1)} s)`);
   }));
+  // Eigener Browser, zählt aber wie eine Seite: höchstens vier gleichzeitig.
+  offen.unshift(() => new Promise<void>((fertig) => { spawn(process.execPath, ['vorschau/stoerungen.ts'], { stdio: 'inherit' }).on('close', (code) => { if (code) process.exitCode = 1; fertig(); }); }));
   await Promise.all(Array.from({ length: 4 }, async () => { for (let x = offen.shift(); x; x = offen.shift()) await x(); }));
 }
 await browser.close();

@@ -42,7 +42,7 @@
 
 .lf-held { display: flex; gap: 14px; padding: 14px; margin-bottom: 10px; border-radius: 18px; background: var(--background-secondary); }
 .lf-held .lf-bild { flex: none; align-self: flex-start; width: 92px; font-size: var(--font-ui-smaller); }
-@container (max-width: 330px) { .lf-held .lf-bild { width: 68px; } }
+@container (max-width: 330px) { .lf-held .lf-bild { width: 72px; } .lf-held .lf-bild-ersatz { padding: 4px; font-size: 11px; } }
 .lf-held-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .lf-held-titel { font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: break-word; hyphens: auto; }
 .lf-held .lf-held-titel span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
@@ -95,6 +95,7 @@
 .lf-kachel, .lf-karte { border: 1px solid var(--background-modifier-border); border-radius: 14px; padding: 10px 14px; }
 .lf-karte { margin-bottom: 10px; }
 .lf-wert { font-size: 20px; font-weight: 600; }
+@container (max-width: 330px) { .lf-wert { font-size: 18px; } }
 .lf-karte-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .lf-karte-kopf h3 { margin: 0; font-size: 16px; }
 .lf-klappkarte { padding-block: 0; }
@@ -261,6 +262,7 @@ textarea.lf-gliederung, button:has(+ textarea.lf-gliederung), .modal-content > .
 .lf-tag img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .lf-tag-buchstabe { position: absolute; inset: 0; display: flex; align-items: end; padding: 0 0 3px 7px; line-height: 1.1; background: var(--lf-z4); color: #fff; font-size: 18px; font-weight: 600; }
 .theme-dark .lf-tag-buchstabe { background: var(--lf-z1); }
+@container (max-width: 330px) { .lf-tag-buchstabe { font-size: 13px; padding: 0 0 1px 5px; } }
 .lf-tag-zahl, .lf-tag-mehr, .lf-tag-fertig { position: absolute; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 5px; font-size: 11px; line-height: 17px; text-align: center; box-sizing: border-box; }
 .lf-tag-zahl { top: 2px; left: 2px; }
 button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: #fff; }

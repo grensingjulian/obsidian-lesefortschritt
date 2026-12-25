@@ -16,10 +16,11 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 
 ## Bedienen
 
-- **Start:** oben das zuletzt gelesene Buch mit „Weiterlesen“, darunter Lesetage in Folge, nächster Termin, Leseziele und vier Bereiche: Bücher, Planen, Notizen, Statistik. Im Dezember und Jänner steht dort auch der Jahresrückblick. Ab acht Büchern gibt es ein Suchfeld. Thema, Lesestatus und Reihenfolge stehen hinter „Filter“, „Neues Buch“ ist die letzte Kachel.
+- **Start:** ganz oben die vier Bereiche Bücher, Planen, Notizen und Statistik, darunter das zuletzt gelesene Buch mit „Weiterlesen“, dann Lesetage in Folge, nächster Termin und Leseziele, dann die Bücher. Das Plus neben „Meine Bücher“ legt ein neues an. Ab acht Büchern gibt es ein Suchfeld. Thema, Lesestatus und Reihenfolge stehen hinter „Filter“.
 - **Buch:** Kapitel, Notizen, Verlauf (große Intensitätskarte, Diagramme, Leseprotokoll) und Buch (Bearbeiten, Lesestatus, Weitergeben). Der Kreis vor einem Kapitel ändert den Status, ein Tipp auf den Titel zeigt Einzelheiten und „Lesezeit nachtragen“.
 - **Kalender (Statistik):** Jeder Lesetag zeigt das Titelbild des meistgelesenen Buchs, „+2“ heißt zwei weitere, ein Haken: Buch fertig. Antippen klappt den Tag auf. Wer über Mitternacht liest, hat an beiden Tagen gelesen.
-- **Lesen:** Solange die Uhr läuft, gibt es einen eigenen Bildschirm. „Übersicht“ führt hinaus, die Zeile mit der Uhr wieder zurück. Bei „Fertig“ genügt die letzte Seite.
+- **Lesen:** Solange die Uhr läuft, gibt es einen eigenen Bildschirm. Der Pfeil links oben führt hinaus, die Zeile mit der Uhr wieder zurück. Bei „Beenden“ genügt die letzte Seite. Aus Versehen gestartet: „Verwerfen“.
+- **Entwürfe:** Wer „Neues Buch“, „Kapitel ergänzen“ oder eine Lesenotiz vor dem Speichern schließt, findet das Getippte beim nächsten Öffnen wieder. „Bearbeiten“ fragt nach, bevor Änderungen verloren gehen.
 - **Vom Home-Bildschirm (iPhone):** In den Einstellungen des Plugins den Link kopieren und in der App „Kurzbefehle“ mit der Aktion „URL öffnen“ verwenden: `obsidian://lesefortschritt?vault=NAME&aktion=weiterlesen`. `aktion=notiz` öffnet eine neue Lesenotiz, ohne `aktion` öffnet sich die Übersicht. Ein Link startet oder öffnet nur, er ändert nichts Vorhandenes.
 - **Tägliche Erinnerung (iPhone):** Das Plugin läuft bei geschlossener App nicht und kann darum nicht erinnern, „Kurzbefehle“ schon: Automation → neue Automation → Tageszeit → „Sofort ausführen“ → Aktion „Mitteilung anzeigen“, zum Beispiel „Zeit zum Lesen“.
 
@@ -108,4 +109,4 @@ In der Lesenotiz schreibt „Zitat aus Foto“ eine Buchseite ab, oder nur die m
 
 Für eine neue Version die Nummer in `manifest.json` erhöhen und auf `main` pushen, das Release entsteht von selbst.
 
-`vorschau/` testet die Oberfläche im Browser gegen eine Nachbildung der Obsidian-Schnittstelle. Dafür muss Playwright vorhanden sein: `npm run vorschau`.
+`vorschau/` testet die Oberfläche im Browser gegen eine Nachbildung der Obsidian-Schnittstelle. Dafür muss Playwright vorhanden sein: `npm run vorschau`. Die Abschnitte laufen gleichzeitig und beginnen mit den Notizen aus `vorschau/staende.json`. Ändert sich absichtlich, was das Plugin schreibt: `node vorschau/pruefen.ts neu`.
