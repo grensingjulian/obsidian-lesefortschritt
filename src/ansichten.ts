@@ -20,9 +20,33 @@ export function standKarte(el: HTMLElement, plugin: Lesefortschritt, g: Geladen)
     auswahl(rechts, 'Lesestatus', [['', g.standVonHand ? 'Automatisch' : `Automatisch: ${g.stand}`], ...k.STAENDE.map((x): [string, string] => [x, x])],
       g.standVonHand ? g.stand : '', (v) => void plugin.setzeStand(g.datei, v as '' | k.Stand).catch(meldung)));
   if (g.fertig) karte.createDiv({ text: `Fertig am ${datumLang(g.fertig)}` });
-  if (g.bewertung) karte.createDiv({ cls: 'lf-sterne', text: '★'.repeat(g.bewertung) + '☆'.repeat(5 - g.bewertung), attr: { role: 'img', 'aria-label': `${g.bewertung} von 5 Sternen` } });
+  if (g.bewertung) sterne(karte, g.bewertung);
   if (g.fazit) karte.createDiv({ cls: 'lf-fazit', text: g.fazit });
-  knopf(karte, g.bewertung || g.fazit ? 'Bewertung ändern' : 'Bewerten', () => new Bewerten(plugin, g).open());
+  const reihe = karte.createDiv({ cls: 'lf-kopf' });
+  knopf(reihe, g.bewertung || g.fazit ? 'Bewertung ändern' : 'Bewerten', () => new Bewerten(plugin, g).open());
+  // Ist alles gelesen, steht der Knopf schon oben auf der Buchseite.
+  if ((g.stand === 'Fertig' || g.stand === 'Abgebrochen') && k.weiterlesen(g.buch)) knopf(reihe, 'Noch einmal lesen', () => new NochmalLesen(plugin, g).open());
+  g.frueher.forEach((x, i) => {
+    const box = karte.createDiv({ cls: 'lf-durchgang' });
+    box.createDiv({ text: `${i + 1}. Durchgang: ${x.fertig ? `fertig am ${datumLang(x.fertig)}` : 'nicht fertig gelesen'}` });
+    if (x.bewertung) sterne(box, x.bewertung);
+    if (x.fazit) box.createDiv({ cls: 'lf-fazit', text: x.fazit });
+  });
+}
+const sterne = (el: HTMLElement, n: number) => el.createDiv({ cls: 'lf-sterne', text: '★'.repeat(n) + '☆'.repeat(5 - n), attr: { role: 'img', 'aria-label': `${n} von 5 Sternen` } });
+
+export class NochmalLesen extends Modal {
+  private plugin: Lesefortschritt;
+  private g: Geladen;
+  constructor(plugin: Lesefortschritt, g: Geladen) { super(plugin.app); this.plugin = plugin; this.g = g; }
+  override onOpen() {
+    const { contentEl: el, g } = this;
+    this.titleEl.setText('Noch einmal lesen');
+    el.createEl('p', { text: `„${g.titel}“ beginnt von vorne, der Fortschritt steht wieder bei 0 %.` });
+    el.createEl('p', { cls: 'lf-leise', text: 'Lesezeiten, Fertig-Datum, Bewertung und Fazit von bisher bleiben in der Buchnotiz und zählen in der Statistik weiter mit. Kapitel mit „nochmal lesen“ bleiben auch unter „Heute wiederholen“.' });
+    new Setting(el).addButton((b) => b.setButtonText('Von vorne beginnen').setCta().onClick(() => { this.close(); void this.plugin.beginneNeu(g).catch(meldung); }));
+  }
+  override onClose() { this.contentEl.empty(); }
 }
 
 class Bewerten extends Modal {
@@ -35,13 +59,13 @@ class Bewerten extends Modal {
     this.titleEl.setText('Buch bewerten');
     let { bewertung, fertig } = g;
     const reihe = el.createDiv({ cls: 'lf-sternwahl', attr: { role: 'group', 'aria-label': 'Sterne' } });
-    const sterne = [1, 2, 3, 4, 5].map((n) => {
+    const wahl = [1, 2, 3, 4, 5].map((n) => {
       const b = reihe.createEl('button', { attr: { 'aria-label': `${n} ${n === 1 ? 'Stern' : 'Sterne'}` } });
       // Noch einmal auf denselben Stern nimmt die Bewertung zurück.
       b.addEventListener('click', () => { bewertung = bewertung === n ? 0 : n; zeige(); });
       return b;
     });
-    const zeige = () => sterne.forEach((b, i) => { b.setText(i < bewertung ? '★' : '☆'); b.setAttribute('aria-pressed', String(i < bewertung)); });
+    const zeige = () => wahl.forEach((b, i) => { b.setText(i < bewertung ? '★' : '☆'); b.setAttribute('aria-pressed', String(i < bewertung)); });
     zeige();
     if (g.stand === 'Fertig') {
       new Setting(el).setName('Fertig am').addText((t) => { t.inputEl.type = 'date'; t.setValue(fertig).onChange((v) => { fertig = v; }); });
@@ -73,7 +97,7 @@ function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k
   const zeile = el.createDiv({ cls: 'lf-zeile' });
   const mitte = zeile.createEl('button', { cls: 'lf-mitte lf-kapitel' });
   mitte.createDiv({ text: a.titel });
-  mitte.createDiv({ cls: 'lf-leise', text: [g.datei.basename, unten].filter(Boolean).join(' · ') });
+  mitte.createDiv({ cls: 'lf-leise', text: [g.titel, unten].filter(Boolean).join(' · ') });
   mitte.addEventListener('click', () => plugin.merke({ buch: g.datei.path }));
   const seite = k.weiterIn(g.buch, a);
   symbol(zeile, 'plus', `Lesezeit für ${a.titel} nachtragen`, () => plugin.nachtragen(g, a.id, seite));
@@ -210,33 +234,39 @@ class Zuordnen extends Modal {
     const stand = el.createDiv({ cls: 'lf-leise', attr: { role: 'status' } });
     const zaehle = () => {
       const seiten = buecher.flatMap((g) => g.buch.abschnitte.filter((a) => a.seiten && !a.seiten.einheit && gewaehlt.has(schluessel(g, a)))).reduce((n, a) => n + k.seitenzahl(a.seiten), 0);
+      for (const { alle, zeilen } of gruppen) alle.setText(zeilen.some((x) => !x.zeile.hidden && !gewaehlt.has(x.id)) ? 'Alle' : 'Keines');
       stand.setText(`${gewaehlt.size} Kapitel gewählt${seiten ? `, ${seiten} Seiten` : ''}`);
     };
+    // Einmal aufbauen und beim Tippen nur ein- und ausblenden, sonst ruckelt es bei vielen Büchern.
+    const gruppen = buecher.map((g) => {
+      const box = liste.createDiv();
+      const kopf = box.createDiv({ cls: 'lf-teil' });
+      kopf.createSpan({ text: g.titel });
+      const alle = knopf(kopf, '', () => {
+        const da = gruppe.zeilen.filter((x) => !x.zeile.hidden), an = da.some((x) => !gewaehlt.has(x.id));
+        for (const x of da) { x.haken.checked = an; if (an) gewaehlt.add(x.id); else gewaehlt.delete(x.id); }
+        zaehle();
+      });
+      const zeilen = g.buch.abschnitte.map((a) => {
+        const id = schluessel(g, a);
+        const zeile = box.createEl('label', { cls: 'lf-wahl' });
+        const haken = zeile.createEl('input', { attr: { type: 'checkbox' } });
+        haken.checked = gewaehlt.has(id);
+        haken.addEventListener('change', () => { if (haken.checked) gewaehlt.add(id); else gewaehlt.delete(id); zaehle(); });
+        zeile.createSpan({ text: `${a.titel}${a.seiten ? ` (${k.seitenText(a.seiten)})` : ''}` });
+        return { id, zeile, haken, text: [g.titel, a.teil, a.titel, ...a.marken.map(l.markenName)].join(' ').toLowerCase() };
+      });
+      const gruppe = { box, alle, zeilen };
+      return gruppe;
+    });
+    const leer = liste.createDiv({ cls: 'lf-leise', text: 'Kein Kapitel gefunden.' });
     const zeige = () => {
-      liste.empty();
       const worte = suche.value.toLowerCase().split(/\s+/).filter(Boolean);
-      for (const g of buecher) {
-        const treffer = g.buch.abschnitte.filter((a) => {
-          const text = [g.datei.basename, a.teil, a.titel, ...a.marken.map(l.markenName)].join(' ').toLowerCase();
-          return worte.every((w) => text.includes(w));
-        });
-        if (!treffer.length) continue;
-        const kopf = liste.createDiv({ cls: 'lf-teil' });
-        kopf.createSpan({ text: g.datei.basename });
-        const alle = treffer.every((a) => gewaehlt.has(schluessel(g, a)));
-        knopf(kopf, alle ? 'Keines' : 'Alle', () => {
-          for (const a of treffer) if (alle) gewaehlt.delete(schluessel(g, a)); else gewaehlt.add(schluessel(g, a));
-          zeige();
-        });
-        for (const a of treffer) {
-          const zeile = liste.createEl('label', { cls: 'lf-wahl' });
-          const haken = zeile.createEl('input', { attr: { type: 'checkbox' } });
-          haken.checked = gewaehlt.has(schluessel(g, a));
-          haken.addEventListener('change', () => { if (haken.checked) gewaehlt.add(schluessel(g, a)); else gewaehlt.delete(schluessel(g, a)); zaehle(); });
-          zeile.createSpan({ text: `${a.titel}${a.seiten ? ` (${k.seitenText(a.seiten)})` : ''}` });
-        }
+      for (const { box, zeilen } of gruppen) {
+        for (const x of zeilen) x.zeile.hidden = !worte.every((w) => x.text.includes(w));
+        box.hidden = zeilen.every((x) => x.zeile.hidden);
       }
-      if (!liste.childElementCount) liste.createDiv({ cls: 'lf-leise', text: 'Kein Kapitel gefunden.' });
+      leer.hidden = gruppen.some((x) => !x.box.hidden);
       zaehle();
     };
     zeige();
@@ -292,7 +322,7 @@ export function notizzeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen,
 
 const SCHRITT = 30;
 export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
-  const mitName = buecher.map((g) => ({ g, name: g.datei.basename, notizen: g.notizen }));
+  const mitName = buecher.map((g) => ({ g, name: g.titel, notizen: g.notizen }));
   const alle = mitName.flatMap((b) => b.notizen);
   const { filter } = plugin;
   const neu = (teil: Partial<n.Filter>) => { Object.assign(filter, teil); anzahl = SCHRITT; zeige(); };
@@ -322,8 +352,9 @@ export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
       const z = notizzeile(liste, plugin, b.g, e);
       z.createDiv({ cls: 'lf-leise', text: [b.name, e.seite ? k.ort(e.seite, b.g.buch.einheit) : '', e.offen ? 'offene Frage' : e.art].filter(Boolean).join(' · ') });
       if (e.voll) z.createDiv({ cls: 'lf-notiz-text lf-notiz-lang', text: e.voll });
+      if (e.eigenes) z.createDiv({ cls: 'lf-notiz-text lf-notiz-lang lf-leise', text: e.eigenes });
       zeigeBilder(z, plugin, b.g.notiz!, e.bilder);
-      const unten = [e.kapitel, ...e.bibel.filter((x) => !`${e.kapitel}\n${e.voll}`.includes(x.text)).map((x) => x.text), ...e.stichworte.map((x) => `#${x}`)].filter(Boolean).join(' · ');
+      const unten = [e.kapitel, ...e.bibel.filter((x) => !`${e.kapitel}\n${e.voll}\n${e.eigenes ?? ''}`.includes(x.text)).map((x) => x.text), ...e.stichworte.map((x) => `#${x}`)].filter(Boolean).join(' · ');
       if (unten) z.createDiv({ cls: 'lf-leise', text: unten });
       z.addEventListener('click', () => void plugin.app.workspace.getLeaf('tab').openFile(b.g.notiz!, { eState: { line: e.zeile } }).catch(meldung));
     }
@@ -352,7 +383,7 @@ export function startzeilen(el: HTMLElement, plugin: Lesefortschritt, buecher: G
     text.createDiv({ cls: 'lf-leise', text: unten });
     z.addEventListener('click', () => gehe(wohin));
   };
-  const folge = r.reihe(k.minutenJeTag(buecher.flatMap((g) => g.buch.sitzungen)).keys(), heute);
+  const folge = r.lesereihe(buecher.flatMap((g) => g.buch.sitzungen));
   if (folge.jetzt > 1) hinweis('flame', `${tageText(folge.jetzt)} in Folge`, folge.heute ? 'heute gelesen' : 'heute noch offen', 'kalender');
   const naechster = plugin.planung.termine.filter((x) => x.datum >= heute).sort((x, y) => x.datum.localeCompare(y.datum))
     .map((x) => ({ ...x, p: l.plan(buecher, x.marke, x.datum, heute) })).find(({ p }) => p.kapitel.length);
@@ -384,7 +415,7 @@ export function zielKarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Gel
   karte.id = 'lf-ziele';
   if (!ziele.length) karte.createDiv({ cls: 'lf-leise', text: 'Zum Beispiel 30 Minuten am Tag oder 5 Stunden Theologie in der Woche.' });
   for (const ziel of ziele) {
-    const s = r.zielstand(ziel, buecher, heute);
+    const s = r.zielstand(ziel, buecher, heute, r.freieTage(buecher.flatMap((b) => b.buch.sitzungen)));
     const tag = ziel.je === 'tag';
     const box = karte.createDiv({ cls: 'lf-ziel' });
     const kopf = box.createDiv({ cls: 'lf-teil' });
@@ -455,7 +486,7 @@ export function kalender(el: HTMLElement, plugin: Lesefortschritt, buecher: Gela
   karte.id = 'lf-kalender';
   const blatt = r.monatsblatt(buecher, monat);
   const gelesen = [...blatt.values()].map((x) => x.reduce((n, y) => n + y.minuten, 0)).filter(Boolean);
-  const folge = r.reihe(k.minutenJeTag(alle.flatMap((g) => g.buch.sitzungen)).keys(), heute);
+  const folge = r.lesereihe(alle.flatMap((g) => g.buch.sitzungen));
   karte.createDiv({ cls: 'lf-leise', text: `${thema ? `Nur ${thema}: ` : ''}${gelesen.length ? `${gelesen.length === 1 ? '1 Lesetag' : `${gelesen.length} Lesetage`}, ${k.dauer(gelesen.reduce((a, b) => a + b, 0))}` : 'keine Lesezeit in diesem Monat'}`.replace(/^k/, 'K') });
   if (folge.laengste > 1) karte.createDiv({ cls: 'lf-leise', text: `${folge.jetzt > 1 ? `Gerade ${tageText(folge.jetzt)} in Folge gelesen, längste Reihe` : 'Längste Reihe'} ${tageText(folge.laengste)}${thema ? ' (alle Bücher)' : ''}` });
 
@@ -475,9 +506,9 @@ export function kalender(el: HTMLElement, plugin: Lesefortschritt, buecher: Gela
     unten.createDiv({ cls: 'lf-teil', text: `${WOCHENTAGE[spalte]}, ${k.datumKurz(tag)}` });
     for (const { b, minuten, sitzungen } of blatt.get(tag)!) {
       const z = unten.createEl('button', { cls: 'lf-notiz' });
-      z.createDiv({ text: b.datei.basename });
+      z.createDiv({ text: b.titel });
       const seiten = [...new Set(sitzungen.flatMap((s) => (s.seiten ? k.seitenText(s.seiten) : [])))].join(', ');
-      z.createDiv({ cls: 'lf-leise', text: [minuten ? k.dauer(minuten) : '', seiten, b.fertig === tag ? 'fertig gelesen' : ''].filter(Boolean).join(' · ') });
+      z.createDiv({ cls: 'lf-leise', text: [minuten ? k.dauer(minuten) : '', seiten, b.fertige.includes(tag) ? 'fertig gelesen' : ''].filter(Boolean).join(' · ') });
       z.addEventListener('click', () => plugin.merke({ buch: b.datei.path }));
     }
     felder[Math.min(tage, t + 6 - spalte) - 1]!.after(unten);
@@ -489,12 +520,12 @@ export function kalender(el: HTMLElement, plugin: Lesefortschritt, buecher: Gela
     felder.push(feld);
     if (t === 1) feld.style.gridColumnStart = String(erster + 1);
     if (liste) {
-      const { b } = liste[0]!, beendet = liste.filter((x) => x.b.fertig === tag);
+      const { b } = liste[0]!, beendet = liste.filter((x) => x.b.fertige.includes(tag));
       if (b.bild) feld.createEl('img', { attr: { src: b.bild, alt: '', loading: 'lazy' } });
-      else feld.createSpan({ cls: 'lf-tag-buchstabe', text: b.datei.basename.replace(/^(der|die|das|ein|eine) /i, '').slice(0, 1).toUpperCase() });
+      else feld.createSpan({ cls: 'lf-tag-buchstabe', text: b.titel.replace(/^(der|die|das|ein|eine) /i, '').slice(0, 1).toUpperCase() });
       if (beendet.length) setIcon(feld.createSpan({ cls: 'lf-tag-fertig' }), 'check');
       if (liste.length > 1) feld.createSpan({ cls: 'lf-tag-mehr', text: `+${liste.length - 1}` });
-      feld.setAttribute('aria-label', `${k.datumKurz(tag)}: ${liste.map((x) => [x.b.datei.basename, x.minuten ? k.dauer(x.minuten) : '', x.b.fertig === tag ? 'fertig gelesen' : ''].filter(Boolean).join(', ')).join('; ')}`);
+      feld.setAttribute('aria-label', `${k.datumKurz(tag)}: ${liste.map((x) => [x.b.titel, x.minuten ? k.dauer(x.minuten) : '', x.b.fertige.includes(tag) ? 'fertig gelesen' : ''].filter(Boolean).join(', ')).join('; ')}`);
       feld.setAttribute('aria-expanded', 'false');
       feld.setAttribute('data-tooltip-delay', '100000');
       feld.addEventListener('click', () => zeige(plugin.kalendertag === tag ? '' : tag, true));
@@ -502,7 +533,7 @@ export function kalender(el: HTMLElement, plugin: Lesefortschritt, buecher: Gela
     feld.createSpan({ cls: 'lf-tag-zahl', text: String(t) });
   }
   zeige(blatt.has(plugin.kalendertag) ? plugin.kalendertag : '', false);
-  if (blatt.size) karte.createDiv({ cls: 'lf-leise', text: `Tippe auf einen Tag für die Einzelheiten.${buecher.some((b) => b.fertig.startsWith(`${monat}-`)) ? ' Ein Haken heißt: Buch fertig gelesen.' : ''}` });
+  if (blatt.size) karte.createDiv({ cls: 'lf-leise', text: `Tippe auf einen Tag für die Einzelheiten.${buecher.some((b) => b.fertige.some((x) => x.startsWith(`${monat}-`))) ? ' Ein Haken heißt: Buch fertig gelesen.' : ''}` });
 }
 
 // ---------- Jahresrückblick ----------
@@ -528,15 +559,17 @@ export function jahresAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher:
   const zu = (g: Geladen) => () => plugin.merke({ buch: g.datei.path });
   if (x.fertig.length) {
     const karte = abschnittKarte(el, `Fertig gelesen (${x.fertig.length})`);
-    for (const g of x.fertig) {
+    for (const { b: g, am } of x.fertig) {
+      // Bewertung und Fazit gehören zu dem Durchgang, der an diesem Tag endete.
+      const { bewertung, fazit } = g.frueher.find((y) => y.fertig === am) ?? g;
       const z = karte.createEl('button', { cls: 'lf-notiz' });
-      z.createDiv({ text: g.datei.basename });
-      z.createDiv({ cls: 'lf-leise', text: [k.datumKurz(g.fertig), g.autor, '★'.repeat(g.bewertung)].filter(Boolean).join(' · ') });
-      if (g.fazit) z.createDiv({ cls: 'lf-fazit', text: g.fazit });
+      z.createDiv({ text: g.titel });
+      z.createDiv({ cls: 'lf-leise', text: [k.datumKurz(am), g.autor, '★'.repeat(bewertung)].filter(Boolean).join(' · ') });
+      if (fazit) z.createDiv({ cls: 'lf-fazit', text: fazit });
       z.addEventListener('click', zu(g));
     }
   }
-  if (x.buecher.length) rang(abschnittKarte(el, 'Meistgelesene Bücher'), x.buecher.slice(0, 5).map((y) => ({ name: y.b.datei.basename, minuten: y.minuten, tut: zu(y.b) })));
+  if (x.buecher.length) rang(abschnittKarte(el, 'Meistgelesene Bücher'), x.buecher.slice(0, 5).map((y) => ({ name: y.b.titel, minuten: y.minuten, tut: zu(y.b) })));
   if (x.themen.length) rang(abschnittKarte(el, 'Themen'), x.themen);
-  if (x.kapitel.length) rang(abschnittKarte(el, 'Intensivste Kapitel'), x.kapitel.map((y) => ({ name: `${y.titel} (${y.b.datei.basename})`, minuten: y.minuten, tut: zu(y.b) })));
+  if (x.kapitel.length) rang(abschnittKarte(el, 'Intensivste Kapitel'), x.kapitel.map((y) => ({ name: `${y.titel} (${y.b.titel})`, minuten: y.minuten, tut: zu(y.b) })));
 }

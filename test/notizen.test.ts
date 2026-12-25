@@ -30,7 +30,7 @@ test('Buch nur mit Titel lässt sich lesen und ist nach der ersten Lesezeit nich
     const b = k.parseBuch(t);
     assert.equal(k.weiterlesen(b)?.seite, 26);
     assert.equal(b.abschnitte[0]!.status, '/');
-    assert.equal(k.lesestand('', '', b.sitzungen, k.fortschritt(k.werte(b))).stand, 'Lese ich');
+    assert.equal(k.lesestand('', '', b, k.fortschritt(k.werte(b))).stand, 'Lese ich');
   }
 });
 
@@ -56,4 +56,17 @@ test('Lesenotizen nach Seite geordnet', () => {
   assert.ok(t.includes('> Zeile 1\n> Zeile 2\n\n(Härle, Dogmatik, S. 357)'));
   assert.equal(t.split('\n')[p[2]!.zeile], '## S. 357 · Zitat · Kap');
   assert.equal(n.parseNotizen(t.replace('- [ ] Warum', '- [x] Warum'))[0]!.offen, false);
+});
+
+test('Entwurf je Buch, auch aus früheren Versionen', () => {
+  const d: n.Entwuerfe = { entwuerfe: {}, entwurf: { pfad: 'A.md', text: 'alt' } };
+  assert.deepEqual([n.entwurfVon(d, 'A.md'), n.entwurfVon(d, 'B.md')], [{ text: 'alt' }, null]);
+  const e = (text: string): n.Entwurf => ({ text, art: 'Zitat', seite: '55', bibel: '', stichworte: ['Gnade'] });
+  n.merkeEntwurf(d, 'B.md', e('b'));
+  assert.equal(n.entwurfVon(d, 'A.md')!.text, 'alt');
+  n.merkeEntwurf(d, 'A.md', e('neu'));
+  assert.deepEqual([n.entwurfVon(d, 'A.md'), n.entwurfVon(d, 'B.md')!.text, d.entwurf], [e('neu'), 'b', null]);
+  n.merkeEntwurf(d, 'A.md', e(' '));
+  n.merkeEntwurf(d, 'B.md', null);
+  assert.deepEqual(d.entwuerfe, {});
 });

@@ -131,12 +131,6 @@ test('Verkürzte und verdrehte Seiten im Protokoll', () => {
   assert.deepEqual([s('245–50'), s('20–10'), s('9–12')], [{ von: 245, bis: 250 }, { von: 10, bis: 20 }, { von: 9, bis: 12 }]);
 });
 
-test('Nachlesen macht ein fertiges Buch nicht noch einmal fertig', () => {
-  const f = (t: string) => { const b = k.parseBuch(t); return k.lesestand('', '', b.sitzungen, k.fortschritt(k.werte(b)), k.vollendet(b)).fertig; };
-  const t = k.bucheSitzung(BUCH, am('2025-11-30', 60, 1, 300, 'A'), null);
-  assert.deepEqual([f(t), f(k.bucheSitzung(t, am('2026-03-01', 10, 120, 125, 'B'), null))], ['2025-11-30', '2025-11-30']);
-});
-
 test('Leseziel gilt auch bei anderer Großschreibung', () => {
   const b = [{ themen: ['theologie'], buch: k.parseBuch(k.trageEin(BUCH, am('2026-12-24', 60, 1, 50, 'A'))) }], z: r.Ziel = { thema: 'Theologie', minuten: 30, je: 'tag' };
   assert.equal(r.zielstand(z, b, '2026-12-24').ist, 60);

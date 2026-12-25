@@ -1,16 +1,17 @@
 {
   "name": "lesefortschritt",
-  "version": "0.1.0",
+  "version": "0.15.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && esbuild src/main.ts --bundle --minify --external:obsidian --format=cjs --target=es2020 --outfile=main.js",
+    "build": "tsc --noEmit && esbuild src/main.ts --bundle --minify --external:obsidian --format=cjs --target=es2020,ios15 --outfile=main.js",
     "test": "node --test test/*.test.ts",
-    "vorschau": "esbuild vorschau/start.js --bundle --alias:obsidian=./vorschau/obsidian-attrappe.js --outfile=vorschau/bundle.js && node vorschau/pruefen.ts"
+    "vorschau": "esbuild vorschau/start.js --bundle --alias:obsidian=./vorschau/obsidian-attrappe.js --outfile=vorschau/bundle.js && node vorschau/alle.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
+    "lucide": "^1.96.0",
     "obsidian": "^1.16.0",
     "typescript": "^7.1.2"
   },

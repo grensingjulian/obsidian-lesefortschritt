@@ -50,3 +50,29 @@ test('Stichworte und Bibelstellen an Notizen', () => {
   assert.deepEqual(suche({ suche: '#gnade' }), [3, 12]);
   assert.equal(n.parseNotizen('## Nr. 12 · These\n\nx\n\n*2026-12-24*')[0]!.seite, 12);
 });
+
+test('Weitere Verse und Kapitel, f und ff', () => {
+  const [a, b] = [bibelstellen('Mt 5,3–12; 6,9'), bibelstellen('1 Kor 13,1.4.7')];
+  assert.deepEqual(a.map((x) => [x.von, x.bis, x.text]), [[5003, 5012, 'Mt 5,3–12; 6,9'], [6009, 6009, '']]);
+  assert.deepEqual(b.map((x) => x.von), [13001, 13004, 13007]);
+  assert.deepEqual(finde('Röm 3,21f., Röm 3,21ff'), [['Röm 3,21f', 3021, 3022], ['Röm 3,21ff', 3021, 3999]]);
+  assert.deepEqual(finde('Ex 3,14; 20,2f; Mt 1,1').map((x) => x[1]), [3014, 20002, 1001]);
+  // Danach kommt keine Stelle mehr
+  assert.deepEqual(finde('Röm 3,5.12.2026 und Röm 3,5; 20,1 und Röm 3,5; 2,5 kg').map((x) => x[1]), [3005, 3005, 3005]);
+});
+
+test('Es zählen nur Kapitel, die es gibt', () => {
+  assert.deepEqual(finde('um Mi 18,30 Uhr, Am 24,12. war es, Am 12,5 % Zins, Ps 151, Röm 17, Mal 3,5 Kilo, Am 3, 5 und 7'), []);
+  assert.deepEqual(finde('Phil 2 und Ex 20, Kol 1. Römer 8, Dan 7').map((x) => x[1]), [2000, 20000, 1000, 8000, 7000]);
+  assert.deepEqual(finde('Ex. 3, Kol. 2, Phil 2 Äpfel, Markus 2 alte Freunde, Römer 8 Legionen'), []);
+  assert.deepEqual(finde('1. Korintherbrief 13; 1. Petrusbrief 2,9').map((x) => x[1]), [13000, 2009]);
+  // Bücher mit nur einem Kapitel nennen gleich den Vers
+  assert.deepEqual(finde('Phlm 8–20').map((x) => x.slice(1)), [[1008, 1020]]);
+  assert.equal(bibelstellen('Jud 5', true)[0]!.von, 1005);
+});
+
+test('Suche nach Folgestellen', () => {
+  const p = n.parseNotizen(n.fuegeNotizEin('', { seite: 1, art: 'Gedanke', kapitel: '', text: 'siehe Mt 5,3–12; 6,9 und Röm 3,21ff', datum: '2026-12-24', quelle: '' }));
+  const treffer = (suche: string) => n.findeNotizen([{ name: 'B', notizen: p }], { suche, art: '', stichwort: '', bibel: '' }).length;
+  assert.deepEqual(['Mt 6,9', 'Röm 3,24', 'Mt 5,3; 6,9', 'Mt 7', 'Röm 3,20'].map(treffer), [1, 1, 1, 0, 0]);
+});

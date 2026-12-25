@@ -1,8 +1,9 @@
 // Erkennt Buchnotizen, die vermutlich dasselbe Buch meinen, reine Logik.
 import { bucheSitzung, parseBuch, seitenText, type Buch, type Sitzung } from './kern.ts';
 import { isbn13 } from './isbn.ts';
+import { wann } from './zeit.ts';
 
-const schluessel = (s: Sitzung) => [s.datum, s.zeit, s.minuten, seitenText(s.seiten), s.abschnitt].join('|');
+const schluessel = (s: Sitzung) => [wann(s), s.minuten, seitenText(s.seiten), s.abschnitt].join('|');
 export const gleicheIsbn = (a: string, b: string) => !!a && !!b && (isbn13(a) ?? a) === (isbn13(b) ?? b);
 
 /** Paare mit gleicher ISBN, gleicher Kapitelliste oder mindestens zwei gemeinsamen Lesezeiten. */
@@ -26,7 +27,7 @@ export function zwillinge<B extends { isbn: string; buch: Buch }>(buecher: B[]):
 export function fehlende(ziel: Buch, quelle: Buch): Sitzung[] {
   const da = new Set(ziel.sitzungen.map(schluessel)), dort = new Set(quelle.sitzungen.map(schluessel));
   // Gleicher Beginn und gleiches Kapitel, aber andere Dauer oder Seiten: Das ist dieselbe Lesezeit, in einer Notiz korrigiert.
-  const beginn = (s: Sitzung) => [s.datum, s.zeit, s.abschnitt].join('|');
+  const beginn = (s: Sitzung) => [wann(s), s.abschnitt].join('|');
   const korrigiert = new Set(ziel.sitzungen.filter((s) => !dort.has(schluessel(s))).map(beginn));
   return quelle.sitzungen.filter((s) => !da.has(schluessel(s)) && !korrigiert.has(beginn(s)));
 }

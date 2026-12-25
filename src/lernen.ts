@@ -1,5 +1,5 @@
 // Wiederholen, Termine und Sammlungen. Zugeordnet wird über Schlagwörter in der Kapitelzeile, reine Logik ohne Obsidian.
-import { abdeckung, istGelesen, seitenzahl, verteile, zaehleSeiten, zeitpunkt, type Abschnitt, type Buch, type Einheit, type Seiten } from './kern.ts';
+import { abdeckung, abgehakt, gelesen, seitenzahl, verteile, zaehleSeiten, zeitpunkt, type Abschnitt, type Buch, type Einheit, type Seiten } from './kern.ts';
 
 export type Art = 'sammlung' | 'termin';
 /** Das erste Schlagwort vergibt das Plugin, die übrigen stammen aus früheren Versionen und gelten weiter. */
@@ -41,7 +41,8 @@ export function wiederholungen<B extends { buch: Buch }>(buecher: B[], heute: st
     const verteilt = b.buch.sitzungen.map((s) => ({ s, auf: verteile(b.buch, s) }));
     for (const abschnitt of offen) {
       const eigene = verteilt.filter((x) => x.auf.has(abschnitt.id));
-      const zuletzt = eigene.reduce((m, { s }) => (s.datum > m ? s.datum : m), '');
+      // Nach einem Flug nach Westen kann die letzte Lesezeit von morgen sein.
+      const letzte = eigene.reduce((m, { s }) => (s.datum > m ? s.datum : m), ''), zuletzt = letzte > heute ? heute : letzte;
       const seiten = eigene.reduce((n, x) => n + x.auf.get(abschnitt.id)!.seiten, 0);
       const mal = !eigene.length ? 0 : Math.max(1, abschnitt.seiten ? Math.round(seiten / seitenzahl(abschnitt.seiten)) : eigene.length);
       r.push({ b, abschnitt, mal, zuletzt, faellig: zuletzt ? plusTage(zuletzt, ABSTAENDE[Math.min(mal, ABSTAENDE.length) - 1]!) : heute });
@@ -73,29 +74,29 @@ export function plan<B extends { buch: Buch }>(buecher: B[], marke: string, datu
   const arten = new Set(kapitel.flatMap((x) => (x.abschnitt.seiten ? [x.abschnitt.seiten.einheit ?? ''] : [])));
   const einheit = (arten.size === 1 ? [...arten][0]! : '') as Einheit;
   const zaehlt = (s: Seiten | null): s is Seiten => !!s && (s.einheit ?? '') === einheit;
-  let seiten = 0, offen = 0, morgens = 0, ohneSeiten = 0, zeit = 0, gelesen = 0;
+  let seiten = 0, offen = 0, morgens = 0, ohneSeiten = 0, zeit = 0, summe = 0;
   let naechstes: Plan<B>['naechstes'] = null;
   for (const b of new Set(kapitel.map((x) => x.b))) {
-    const { sitzungen } = b.buch, eigene = kapitel.flatMap((x) => (x.b === b ? [x.abschnitt] : [])), mit = eigene.filter((a) => zaehlt(a.seiten));
-    const jetzt = zaehleSeiten(mit, sitzungen);
+    const { buch } = b, eigene = kapitel.flatMap((x) => (x.b === b ? [x.abschnitt] : [])), mit = eigene.filter((a) => zaehlt(a.seiten));
+    const jetzt = zaehleSeiten(buch, mit);
     // Heute vollständig gelesene Kapitel stehen schon auf „gelesen“, zählen aber zum heutigen Ziel.
-    const frueh = zaehleSeiten(mit, sitzungen.filter((s) => s.datum < heute), (a) => istGelesen(a) && abdeckung(a, sitzungen) < 1);
+    const frueh = zaehleSeiten(buch, mit, buch.jetzt.filter((s) => s.datum < heute), (a) => abgehakt(buch, a) && abdeckung(a, buch.jetzt) < 1);
     for (const abschnitt of eigene) {
       const x = jetzt.get(abschnitt);
-      if (x ? x.gelesen < x.seiten : !istGelesen(abschnitt) && abdeckung(abschnitt, sitzungen) < 1) naechstes ??= { b, abschnitt };
-      else continue;
+      if (x ? x.gelesen === x.seiten : gelesen(buch, abschnitt) === 1) continue;
+      naechstes ??= { b, abschnitt };
       if (!x) ohneSeiten++;
     }
     for (const x of jetzt.values()) { seiten += x.seiten; offen += x.seiten - x.gelesen; }
     for (const x of frueh.values()) morgens += x.seiten - x.gelesen;
   }
   for (const b of new Set(kapitel.map((x) => x.b))) for (const s of b.buch.sitzungen) {
-    if (zaehlt(s.seiten)) { zeit += s.minuten; gelesen += seitenzahl(s.seiten); }
+    if (zaehlt(s.seiten)) { zeit += s.minuten; summe += seitenzahl(s.seiten); }
   }
   const tage = Math.max(0, tageBis(heute, datum));
   const heuteZiel = tage ? Math.ceil(Math.round(morgens) / tage) : 0;
   return {
     kapitel, tage, seiten, einheit, offen: Math.round(offen), heuteZiel, heute: Math.round(morgens - offen), ohneSeiten, naechstes,
-    minuten: gelesen && heuteZiel ? Math.round((heuteZiel * zeit) / gelesen) : null,
+    minuten: summe && heuteZiel ? Math.round((heuteZiel * zeit) / summe) : null,
   };
 }

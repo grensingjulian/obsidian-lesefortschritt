@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anki, karten, zusammenfassung, type Buchnotizen } from '../src/ausgabe.ts';
+import { anki, karten, lesezeiten, ohneErklaerung, zusammenfassung, type Buchnotizen } from '../src/ausgabe.ts';
+import { parseBuch } from '../src/kern.ts';
 import * as n from '../src/notizen.ts';
-import { bibtex, personen, zitation, type Quelle } from '../src/quelle.ts';
+import { bibtex, buchtitel, dateiname, nachname, nachSuche, personen, titelfeld, zitation, type Quelle } from '../src/quelle.ts';
 import { liesAbschrift } from '../src/scan.ts';
 
 const q = (x: Partial<Quelle>): Quelle => ({ titel: 'Logik der Forschung', autor: 'Popper, Karl R.', isbn: '', auflage: '11. Aufl.', ort: 'Tübingen', verlag: 'Mohr Siebeck', jahr: '2005', ...x });
@@ -59,4 +60,61 @@ test('Seitenzahl einer Abschrift', () => {
   assert.deepEqual(liesAbschrift('Text.\nSeite 123\n'), { text: 'Text.', seite: '123' });
   assert.deepEqual(liesAbschrift('Text.\n\nSeite xii'), { text: 'Text.', seite: 'XII' });
   assert.deepEqual(liesAbschrift('Siehe Seite 12'), { text: 'Siehe Seite 12', seite: '' });
+});
+
+test('Titel mit allen Satzzeichen, aber nie ein veralteter', () => {
+  assert.equal(titelfeld('Was ist der Mensch?'), 'Was ist der Mensch?');
+  assert.equal(titelfeld(' Dogmatik  I '), '');
+  assert.equal(buchtitel('Was ist der Mensch', 'Was ist der Mensch?'), 'Was ist der Mensch?');
+  // Außerhalb umbenannt oder von Sync kopiert: Es gilt der Dateiname
+  assert.equal(buchtitel('Anthropologie', 'Was ist der Mensch?'), 'Anthropologie');
+  assert.equal(buchtitel('Was ist der Mensch (1)', 'Was ist der Mensch?'), 'Was ist der Mensch (1)');
+  const lang = `Die Auferstehung Jesu: ${'sehr '.repeat(40)}lang`;
+  assert.equal(buchtitel(dateiname(lang), titelfeld(lang)), lang);
+});
+
+test('Zweite ISBN-Suche lässt nichts vom vorigen Buch stehen', () => {
+  assert.equal(nachSuche('3. Auflage', '', '3. Auflage', ''), '');
+  assert.equal(nachSuche('3. Auflage', '', '3. Auflage', '1. Auflage'), '1. Auflage');
+  assert.equal(nachSuche('selbst getippt', '', '3. Auflage', ''), 'selbst getippt');
+  assert.equal(nachSuche('selbst getippt', '', '', ''), 'selbst getippt');
+  assert.equal(nachSuche('alt', 'neu', '', ''), 'neu');
+});
+
+test('Untertitel in Quellenangabe und BibTeX', () => {
+  assert.equal(zitation(q({ untertitel: 'Ein Lehrbuch', auflage: '', ort: '', verlag: '' })), 'Popper, Karl R.: Logik der Forschung. Ein Lehrbuch, 2005');
+  assert.equal(zitation(q({ autor: '', titel: 'Was ist der Mensch?', untertitel: 'Ein Versuch', auflage: '', ort: '', verlag: '', jahr: '' })), 'Was ist der Mensch? Ein Versuch');
+  assert.match(bibtex([q({ untertitel: 'Ein Lehrbuch' })]), /title = \{Logik der Forschung: Ein Lehrbuch\}/);
+});
+
+test('Namen, wie sie wirklich eingetragen werden', () => {
+  const p = (a: string) => personen(a).map(nachname).join('/');
+  assert.deepEqual(['Eva Muster (Hg.)', 'Muster, Eva; Beispiel, Max (Hrsg.)', 'Eberhard Jüngel und Karl Rahner', 'Barth, Karl & Brunner, Emil', 'Karl Barth / Emil Brunner', 'García Márquez, Gabriel José', 'Pannenberg, Wolfhart, Moltmann, Jürgen', 'Karl Barth u. a.', 'Martin Luther King Jr.'].map(p),
+    ['Muster', 'Muster/Beispiel', 'Jüngel/Rahner', 'Barth/Brunner', 'Barth/Brunner', 'García Márquez', 'Pannenberg/Moltmann', 'Barth', 'King']);
+  // Kein Nachname
+  for (const a of ['Benedikt XVI.', 'Johannes Paul II.', 'Evangelische Kirche in Deutschland', 'Rat für Kirche und Diakonie']) assert.equal(p(a), a);
+  const t = bibtex([q({ autor: 'Haustein, Jörg; Maltese, Giovanni (Hg.)' }), q({ autor: 'Benedikt XVI.' })]);
+  assert.match(t, /editor = \{Haustein, Jörg and Maltese, Giovanni\}/);
+  assert.match(t, /author = \{\{Benedikt XVI\.\}\}/);
+});
+
+test('BibTeX-Schlüssel sind eindeutig', () => {
+  const t = bibtex(['Bartha, K', 'Barth, K', ...Array.from({ length: 60 }, () => 'Barth, L')].map((autor) => q({ autor, jahr: '' })));
+  const schluessel = [...t.matchAll(/@book\{(.*),/g)].map((m) => m[1]);
+  assert.equal(new Set(schluessel).size, 62);
+});
+
+test('Karten ohne Markdown, auch mit gewöhnlichem Bindestrich', () => {
+  let t = n.neueNotizdatei('B', 'B');
+  for (const text of ['Gnade - die [[Zuwendung|Zuwendung]] **Gottes**', 'Nur-Begriff', '#Heil\nx']) t = n.fuegeNotizEin(t, { art: 'Definition', seite: 5, text, kapitel: '', datum: '2026-12-24', quelle: '' });
+  const b = [{ ...buch, notizen: n.parseNotizen(t) }];
+  assert.deepEqual(karten(b).map((x) => [x.vorne, x.hinten]), [['Gnade', 'die Zuwendung Gottes\nMein Buch, S. 5'], ['#Heil', 'x\nMein Buch, S. 5']]);
+  assert.equal(ohneErklaerung(b), 1);
+  // Zeilen mit # am Anfang überspringt Anki
+  assert.equal(anki(karten(b)).split('\n').filter((z) => z.startsWith('#')).length, 3);
+});
+
+test('CSV: Kapitel werden in Excel nicht zur Formel', () => {
+  const t = lesezeiten([{ titel: 'T', autor: '@x', themen: [], buch: parseBuch('- [ ] =1+1 (ab S. 1)\n## Leseprotokoll\n- 2026-12-01 10:00 | 5 min | S. 1–3 | =1+1') }]);
+  assert.match(t, /\r\n2026-12-01;10:00;5;T;'@x;;'=1\+1;1;3;Seite\r\n$/);
 });

@@ -1,7 +1,7 @@
 // Was nur dieses Gerät angeht, liegt nicht in data.json. Sonst überschriebe jeder Tipp am zweiten Gerät die laufende Uhr des ersten.
 
 /** Uhr, Entwürfe und was gerade angezeigt wird. Ein weiteres Feld braucht nur seinen Namen in dieser Liste. */
-export const GERAET = ['uhr', 'entwurf', 'buch', 'mass', 'menge', 'verlauf', 'zeitraum', 'ordnung', 'tiefe', 'thema', 'stand', 'lehrstueck'] as const;
+export const GERAET = ['uhr', 'entwuerfe', 'entwurf', 'buch', 'mass', 'menge', 'verlauf', 'zeitraum', 'ordnung', 'tiefe', 'thema', 'stand', 'lehrstueck'] as const;
 
 type Felder = Record<string, unknown>;
 const gleich = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -34,5 +34,6 @@ export function zieheUm<T>(wert: T, alt: string, neu: string): T {
   if (wert === alt) return neu as T;
   if (Array.isArray(wert)) return wert.map((x) => zieheUm(x, alt, neu)) as T;
   if (!wert || typeof wert !== 'object') return wert;
-  return Object.fromEntries(Object.entries(wert).map(([k, v]) => [k === alt ? neu : k, zieheUm(v, alt, neu)])) as T;
+  // Lag am neuen Pfad noch etwas von früher, gilt das Mitgezogene.
+  return Object.fromEntries(Object.entries(wert).filter(([k]) => k !== neu || !(alt in wert)).map(([k, v]) => [k === alt ? neu : k, zieheUm(v, alt, neu)])) as T;
 }
