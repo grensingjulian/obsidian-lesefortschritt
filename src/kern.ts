@@ -318,6 +318,26 @@ export function bucheSitzung(text: string, s: Sitzung, wahl: Status | null): str
   return wahl ? setzeStatus(neu, s.abschnitt, wahl) : neu;
 }
 
+// ---------- Uhr ----------
+
+/** Nur Zeitpunkte in Millisekunden: So übersteht die Uhr, dass iOS die App beendet. */
+export interface Lauf {
+  start: number;
+  /** Beginn der laufenden Pause */
+  pause?: number | null;
+  /** Summe der beendeten Pausen */
+  pausiert?: number;
+  /** Gelesene Zeit, bis zu der bestätigt wurde, dass noch gelesen wird */
+  bestaetigt?: number;
+}
+const NACHFRAGE = 3 * 3600000;
+
+export const gelaufen = (u: Lauf, jetzt: number) => Math.max(0, (u.pause ?? jetzt) - u.start - (u.pausiert ?? 0));
+export const zuLang = (u: Lauf, jetzt: number) => !u.pause && gelaufen(u, jetzt) - (u.bestaetigt ?? 0) >= NACHFRAGE;
+export function pauseUmschalten<T extends Lauf>(u: T, jetzt: number): T {
+  return u.pause ? { ...u, pause: null, pausiert: (u.pausiert ?? 0) + Math.max(0, jetzt - u.pause) } : { ...u, pause: jetzt };
+}
+
 // ---------- Lesezeichen ----------
 
 const letzteSitzung = (sitzungen: Sitzung[]) => sitzungen.reduce<Sitzung | null>(

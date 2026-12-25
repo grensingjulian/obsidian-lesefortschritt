@@ -192,3 +192,19 @@ test('Monate', () => {
   assert.deepEqual(k.letzteMonate('2026-02-10', 3), ['2025-12', '2026-01', '2026-02']);
   assert.deepEqual([...k.jeMonat(new Map([['2026-01-01', 5], ['2026-01-31', 6], ['2026-02-01', 1]]))], [['2026-01', 11], ['2026-02', 1]]);
 });
+
+test('Uhr mit Pausen und Nachfrage', () => {
+  const min = 60000;
+  let u: k.Lauf = { start: 1000 * min };
+  assert.equal(k.gelaufen(u, 1010 * min), 10 * min);
+  u = k.pauseUmschalten(u, 1010 * min);
+  assert.equal(k.gelaufen(u, 5000 * min), 10 * min);
+  assert.equal(k.zuLang(u, 5000 * min), false);
+  u = k.pauseUmschalten(u, 1040 * min);
+  assert.equal(k.gelaufen(u, 1045 * min), 15 * min);
+  u = k.pauseUmschalten(k.pauseUmschalten(u, 1045 * min), 1050 * min);
+  assert.equal(k.gelaufen(u, 1050 * min), 15 * min);
+  assert.deepEqual([k.zuLang(u, 1214 * min), k.zuLang(u, 1215 * min)], [false, true]);
+  assert.equal(k.zuLang({ ...u, bestaetigt: 180 * min }, 1300 * min), false);
+  assert.equal(k.gelaufen(u, 0), 0); // verstellte Geräteuhr
+});

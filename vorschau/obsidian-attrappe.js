@@ -16,7 +16,7 @@ export class Plugin {
   constructor(app) { this.app = app; }
   async loadData() { return JSON.parse(localStorage.getItem('d') ?? 'null'); }
   async saveData(d) { localStorage.setItem('d', JSON.stringify(d)); }
-  registerView(t, f) { this.app.fabrik = f; } addRibbonIcon() {} addSettingTab(t) { window.einstellungen = t; } addCommand() {} registerEvent() {}
+  registerView(t, f) { this.app.fabrik = f; } registerDomEvent(e, n, f) { e.addEventListener(n, f); } registerInterval() {} addRibbonIcon() {} addSettingTab(t) { window.einstellungen = t; } addCommand() {} registerEvent() {}
 }
 export const normalizePath = (p) => p.replace(/\/+/g, '/').replace(/^\/|\/$/g, '');
 export class PluginSettingTab { constructor(app) { this.app = app; this.containerEl = document.createElement('div'); } }
@@ -60,5 +60,5 @@ window.app = {
     processFrontMatter: async (d, f) => { const o = kopfdaten(texte[d.path]); f(o); setze(d.path, texte[d.path].replace(/^---\n[\s\S]*?\n---/, `---\n${Object.entries(o).map(([a, b]) => `${a}: ${JSON.stringify(b)}`).join('\n')}\n---`)); },
   },
   vault: { createFolder: async (p) => { dateien[p] = { ordner: p, path: p }; }, getAbstractFileByPath: (p) => dateien[p] ?? null, getResourcePath: (d) => bilder[d.path], createBinary: async (p, b) => { bilder[p] = URL.createObjectURL(new Blob([b])); return new TFile(p); }, on: (n, f) => { if (n === 'rename') umbenannt.push(f); }, getMarkdownFiles: () => Object.values(dateien).filter((d) => d instanceof TFile), cachedRead: async (d) => texte[d.path], process: async (d, f) => setze(d.path, f(texte[d.path])), create: async (p, t) => { if (texte[p]) throw new Error('File already exists.'); setze(p, t); return dateien[p]; } },
-  workspace: { getLeavesOfType: () => blaetter, revealLeaf: async () => {}, getLeaf: () => { const l = { el: document.getElementById('app'), async setViewState() { l.view = window.app.fabrik(l); blaetter.push(l); await l.view.onOpen(); }, async openFile(d, o) { window.geoeffnet = [d.path, o]; } }; return l; } },
+  workspace: { onLayoutReady: (f) => f(), getLeavesOfType: () => blaetter, revealLeaf: async () => {}, getLeaf: () => { const l = { el: document.getElementById('app'), async setViewState() { l.view = window.app.fabrik(l); blaetter.push(l); await l.view.onOpen(); }, async openFile(d, o) { window.geoeffnet = [d.path, o]; } }; return l; } },
 };

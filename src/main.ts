@@ -6,7 +6,7 @@ import * as n from './notizen.ts';
 const ANSICHT = 'lesefortschritt';
 const ALLE = '';
 const STATISTIK = '#statistik'; // kein gültiger Pfad einer Notiz
-interface Uhr { pfad: string; abschnitt: string; start: number; seite: number | null }
+interface Uhr extends k.Lauf { pfad: string; abschnitt: string; seite: number | null }
 interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; entwurf: { pfad: string; text: string } | null }
 interface Geladen { datei: TFile; buch: k.Buch; werte: k.Wert[]; autor: string; isbn: string; bild: string | null; notiz: TFile | null; notizen: n.Eintrag[] }
 
@@ -18,6 +18,8 @@ const komma = (n: number) => n.toLocaleString('de-AT', { maximumFractionDigits: 
 
 export default class Lesefortschritt extends Plugin {
   daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwurf: null };
+  private fragt = false;
+  private frageAb = 0;
   /** Pfade der zuletzt gezeichneten Bücher und Lesenotizen */
   private eigene = new Set<string>();
 
@@ -29,6 +31,14 @@ export default class Lesefortschritt extends Plugin {
     this.addCommand({ id: 'neues-buch', name: 'Neues Buch anlegen', callback: () => new NeuesBuch(this.app, this).open() });
     this.addCommand({ id: 'notiz', name: 'Lesenotiz schreiben', callback: () => void this.schreibeNotiz().catch(meldung) });
     this.addSettingTab(new Einstellungen(this.app, this));
+    this.addCommand({ id: 'pause', name: 'Lesezeit pausieren oder fortsetzen', checkCallback: (pruefen) => {
+      if (this.daten.uhr && !pruefen) void this.pause().catch(meldung);
+      return !!this.daten.uhr;
+    } });
+    // Nachfrage beim Öffnen, beim Zurückkehren in die App und während sie offen ist.
+    this.app.workspace.onLayoutReady(() => this.frageNach());
+    this.registerDomEvent(document, 'visibilitychange', () => { if (!document.hidden) this.frageNach(); });
+    this.registerInterval(window.setInterval(() => this.frageNach(), 60000));
     const neu = debounce(() => this.zeichne(), 200, true);
     // Der übrige Vault geht das Plugin nichts an: nur auf eigene Notizen reagieren.
     this.registerEvent(this.app.metadataCache.on('changed', (d) => { if (this.betrifft(d)) neu(); }));
@@ -149,6 +159,39 @@ export default class Lesefortschritt extends Plugin {
     this.zeichne();
   }
 
+  async pause() {
+    if (!this.daten.uhr) return;
+    this.daten.uhr = k.pauseUmschalten(this.daten.uhr, Date.now());
+    await this.sichere();
+    this.zeichne();
+  }
+
+  private frageNach() {
+    const { uhr } = this.daten;
+    if (this.fragt || !uhr || document.hidden || Date.now() < this.frageAb || !k.zuLang(uhr, Date.now())) return;
+    this.fragt = true;
+    new LiestDuNoch(this.app, this, uhr, () => {
+      this.fragt = false;
+      // Ohne Antwort weggetippt: nicht sofort wieder fragen.
+      this.frageAb = Date.now() + 30 * 60000;
+    }).open();
+  }
+
+  async bestaetige() {
+    const { uhr } = this.daten;
+    if (!uhr) return;
+    uhr.bestaetigt = k.gelaufen(uhr, Date.now());
+    await this.sichere();
+  }
+
+  async beende() {
+    const { uhr } = this.daten;
+    if (!uhr) return;
+    const g = (await this.ladeBuecher()).find((b) => b.datei.path === uhr.pfad);
+    if (g) new Eintrag(this.app, this, g, uhr.abschnitt, uhr, uhr.seite ?? null).open();
+    else { new Notice('Die Buchnotiz wurde nicht gefunden.'); await this.oeffne(); }
+  }
+
   async stoppe() {
     this.daten.uhr = null;
     await this.sichere();
@@ -177,7 +220,7 @@ class Ansicht extends ItemView {
   private tick() {
     const { uhr } = this.plugin.daten;
     if (!uhr || !this.uhrText) return;
-    const s = Math.max(0, Math.floor((Date.now() - uhr.start) / 1000));
+    const s = Math.floor(k.gelaufen(uhr, Date.now()) / 1000);
     const z = (n: number) => String(n).padStart(2, '0');
     this.uhrText.setText(`${Math.floor(s / 3600)}:${z(Math.floor(s / 60) % 60)}:${z(s % 60)}`);
   }
@@ -241,11 +284,13 @@ class Ansicht extends ItemView {
     const box = el.createDiv({ cls: 'lf-uhr' });
     const text = box.createDiv({ cls: 'lf-uhr-text' });
     this.uhrText = text.createDiv({ cls: 'lf-uhr-zeit' });
-    text.createDiv({ cls: 'lf-leise', text: uhr.abschnitt });
+    text.createDiv({ cls: 'lf-leise', text: `${uhr.pause ? 'Pausiert · ' : ''}${uhr.abschnitt}` });
+    box.classList.toggle('lf-pausiert', !!uhr.pause);
     const b = buecher.find((x) => x.datei.path === uhr.pfad);
     if (b) {
       knopf(box, 'Notiz', () => new NotizSchreiben(this.app, this.plugin, b).open());
-      knopf(box, 'Beenden', () => new Eintrag(this.app, this.plugin, b, uhr.abschnitt, uhr, uhr.seite ?? null).open(), true);
+      knopf(box, uhr.pause ? 'Weiter' : 'Pause', () => void this.plugin.pause().catch(meldung));
+      knopf(box, 'Beenden', () => void this.plugin.beende().catch(meldung), true);
     } else {
       box.createDiv({ cls: 'lf-leise', text: 'Buchnotiz nicht gefunden' });
       knopf(box, 'Verwerfen', () => void this.plugin.stoppe());
@@ -696,13 +741,17 @@ class Eintrag extends Modal {
     this.titleEl.setText(uhr ? 'Lesezeit beenden' : 'Lesezeit nachtragen');
     const jetzt = k.lokal(new Date(uhr?.start ?? Date.now()));
     const a = g.buch.abschnitte.find((x) => x.id === this.abschnitt);
+    const ms = uhr ? k.gelaufen(uhr, Date.now()) : 0;
+    // Unglaubwürdig lange Zeiten nicht vorschlagen, sonst landen sie aus Versehen im Protokoll.
+    const fraglich = !!uhr && k.zuLang(uhr, Date.now());
     const w = {
       datum: jetzt.datum, zeit: jetzt.zeit, von: this.seite ? String(this.seite) : '', bis: '',
-      minuten: uhr ? String(Math.max(1, Math.round((Date.now() - uhr.start) / 60000))) : '',
+      minuten: uhr && !fraglich ? String(Math.max(1, Math.round(ms / 60000))) : '',
       wahl: null as k.Status | null,
     };
     const el = this.contentEl;
     el.createEl('p', { text: this.abschnitt });
+    if (fraglich) el.createEl('p', { cls: 'lf-hinweis', text: `Die Uhr lief ${k.dauer(ms / 60000)}. Wie lange hast du wirklich gelesen?` });
     const vorschlag = w.von;
     const ganz = (x: string) => (/^\d+$/.test(x.trim()) ? Number(x) : NaN);
     /** null = ohne Seiten, undefined = ungültig */
@@ -723,7 +772,7 @@ class Eintrag extends Modal {
       });
     feld('Datum', 'date', w.datum, (v) => { w.datum = v; });
     feld('Beginn', 'time', w.zeit, (v) => { w.zeit = v; });
-    feld('Minuten', 'number', w.minuten, (v) => { w.minuten = v; });
+    feld('Minuten', 'number', w.minuten, (v) => { w.minuten = v; }, fraglich ? 'ungefähr' : '');
     feld('Von Seite', 'number', w.von, (v) => { w.von = v; }, a?.seiten ? String(a.seiten.von) : 'optional');
     feld('Bis Seite', 'number', '', (v) => { w.bis = v; }, a?.seiten ? String(a.seiten.bis) : 'optional');
     const verteilung = el.createDiv({ cls: 'lf-verteilung' });
@@ -1040,4 +1089,21 @@ class Einstellungen extends PluginSettingTab {
     ordner('Ordner für Bücher', 'buchordner');
     ordner('Ordner für Lesenotizen', 'notizordner');
   }
+}
+
+class LiestDuNoch extends Modal {
+  private plugin: Lesefortschritt;
+  private uhr: Uhr;
+  private zu: () => void;
+  constructor(app: App, plugin: Lesefortschritt, uhr: Uhr, zu: () => void) { super(app); this.plugin = plugin; this.uhr = uhr; this.zu = zu; }
+
+  override onOpen() {
+    this.titleEl.setText('Liest du noch?');
+    this.contentEl.createEl('p', { text: `Deine Lesezeit läuft seit ${k.dauer(k.gelaufen(this.uhr, Date.now()) / 60000)}: ${this.uhr.abschnitt}` });
+    const antwort = (tut: () => Promise<void>) => () => { this.close(); void tut().catch(meldung); };
+    new Setting(this.contentEl)
+      .addButton((b) => b.setButtonText('Nein, beenden').onClick(antwort(() => this.plugin.beende())))
+      .addButton((b) => b.setButtonText('Ja, weiter').setCta().onClick(antwort(() => this.plugin.bestaetige())));
+  }
+  override onClose() { this.contentEl.empty(); this.zu(); }
 }

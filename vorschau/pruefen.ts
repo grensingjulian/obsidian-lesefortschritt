@@ -2,9 +2,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { beispiel } from './beispiel.ts';
-import { lokal, parseBuch } from '../src/kern.ts';
+import { parseBuch } from '../src/kern.ts';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const text = beispiel(lokal(new Date()).datum);
+const text = beispiel('2026-12-24');
 writeFileSync('Beispiel-Dogmatik.md', text);
 const browser = await chromium.launch();
 await Promise.all(['light', 'dark'].map(async (thema) => {
@@ -18,6 +18,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   body.theme-dark{color-scheme:dark} button{color:inherit;font:inherit;padding:6px 12px} select,input{font:inherit;padding:5px} #app{padding:12px}
   .modal{position:fixed;inset:60px 12px auto;background:var(--b);border:1px solid #888;border-radius:10px;padding:16px;z-index:9} .setting{display:flex;justify-content:space-between;margin:8px 0}
   ${readFileSync('styles.css', 'utf8')}</style><body class="theme-${thema}"><div id=app></div>` }));
+  await s.clock.install({ time: new Date(2026, 11, 24, 21, 0) }); // unabhängig von der echten Uhrzeit
   await s.goto('http://test/');
   await s.addScriptTag({ path: 'vorschau/bundle.js' });
   await s.evaluate(async (t: string) => { const w = window as any; w.setze('Beispiel-Dogmatik.md', t); await w.starte(); }, text);
@@ -181,7 +182,35 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   const neu = await s.evaluate(() => (window as any).texte['Bücher/Ethik neu.md']);
   assert.match(neu, /autor: "Muster, Eva"[\s\S]*titelbild[\s\S]*## Erster Teil[\s\S]*- \[\/\] Von Gott \(ab S\. 33\)\n- \[ \] Kapitel 3 \(ab S\. 90\)[\s\S]*20 min \| – \| Erster Teil › Von Gott/);
   assert.doesNotMatch(neu, /Trinität/);
-  await s.locator('.lf-uhr').getByText('Beenden').click();
+  // Pause steht still und übersteht einen Neustart; Nachfrage nach drei Stunden
+  const uhrzeit = () => s.locator('.lf-uhr-zeit').innerText();
+  const neustart = (min: number) => s.evaluate(async (m: number) => { const d = JSON.parse(localStorage.getItem('d')!); d.uhr.start -= m * 60000; localStorage.setItem('d', JSON.stringify(d)); await (window as any).plugin.onExternalSettingsChange(); }, min);
+  const zurueck = () => s.evaluate(() => { (window as any).plugin.frageAb = 0; document.dispatchEvent(new Event('visibilitychange')); });
+  await s.getByText('Pause', { exact: true }).click();
+  await s.getByText('Pausiert ·').waitFor();
+  await neustart(10);
+  await s.waitForFunction(() => document.querySelector('.lf-uhr-zeit')?.textContent?.startsWith('0:10'));
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/pause.png' });
+  const steht = await uhrzeit();
+  await s.waitForTimeout(1300);
+  assert.equal(await uhrzeit(), steht);
+  await neustart(300);
+  await zurueck();
+  assert.equal(await s.locator('.modal').count(), 0, 'in der Pause keine Nachfrage');
+  await s.getByText('Weiter', { exact: true }).click();
+  await zurueck();
+  await s.getByText('Liest du noch?').waitFor();
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/nachfrage.png' });
+  await zurueck();
+  assert.equal(await s.locator('.modal').count(), 1);
+  await s.getByText('Ja, weiter').click();
+  await zurueck();
+  assert.equal(await s.locator('.modal').count(), 0);
+  await neustart(200);
+  await zurueck();
+  await s.getByText('Nein, beenden').click();
+  await s.getByText('Die Uhr lief 8 h 30 min').waitFor();
+  assert.equal(await s.getByLabel('Minuten', { exact: true }).inputValue(), '');
   await s.getByText('Verwerfen').click();
   // Statistik über alle Bücher
   await s.getByLabel('Buch', { exact: true }).selectOption('#statistik');
