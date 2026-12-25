@@ -1,4 +1,5 @@
 // Reine Logik ohne Obsidian: Buchnotiz lesen, ändern, auswerten.
+import type { Verlagsangaben } from './quelle.ts';
 
 export type Status = ' ' | '/' | 'x' | '>';
 export const STATUS: Record<Status, string> = {
@@ -287,9 +288,11 @@ export function neueRunde(text: string, heute: string, bisher: { fertig: string;
   return neu.endsWith('\n') ? neu : `${neu}\n`;
 }
 
-export interface Buchdaten { autor?: string; isbn?: string; seiten?: number | null; titelbild?: string; themen?: string[]; format?: Format; auflage?: string; ort?: string; verlag?: string; jahr?: string }
+export interface Buchdaten extends Partial<Verlagsangaben> { titel?: string; autor?: string; isbn?: string; seiten?: number | null; titelbild?: string; themen?: string[]; format?: Format; doi?: string; werkart?: string }
 
-export function neueNotiz(gliederung: string, daten: Buchdaten = {}): string {
+/** `spanne`: Seiten eines Aufsatzes in der Zeitschrift oder im Sammelband. */
+export function neueNotiz(gliederung: string, angaben: Buchdaten = {}, spanne: Seiten | null = null): string {
+  const daten = spanne ? { ...angaben, seiten: spanne.bis > 0 ? spanne.bis : null } : angaben;
   const { format, seiten } = daten;
   const einheit = einheitVon(format ?? 'Buch');
   // JSON-Zeichenketten sind gültiges YAML; so stören Doppelpunkte und Anführungszeichen nicht.
@@ -298,13 +301,14 @@ export function neueNotiz(gliederung: string, daten: Buchdaten = {}): string {
   const zeilen = ['---', 'lesebuch: true', ...felder, '---', ''];
   const inhalt = liesInhalt(gliederung, einheit);
   if (inhalt.zeilen.length) zeilen.push(...inhalt.zeilen.map((z) => alsZeile(z, einheit)));
+  else if (daten.werkart) zeilen.push(`- [ ] ${GANZER}${spanne ? ` (${seitenText(spanne)})` : ''}`);
   else if (seiten || einheit === '%') zeilen.push(`- [ ] ${GANZES} (ab ${ort(1, einheit)})`);
   return `${zeilen.join('\n').replace(/\n{3,}/g, '\n\n')}\n\n## ${PROTOKOLL}\n`;
 }
 
 // ---------- Inhaltsverzeichnis ----------
 
-const GANZES = 'Ganzes Buch';
+const GANZES = 'Ganzes Buch', GANZER = 'Ganzer Aufsatz';
 interface Inhaltszeile { teil: boolean; titel: string; von: number | null; bis: number | null }
 export interface Inhalt { zeilen: Inhaltszeile[]; ende: number | null; hinweise: string[] }
 
@@ -369,12 +373,21 @@ export function liesInhalt(text: string, einheit: Einheit = ''): Inhalt {
 const stelleText = (von: number | null, bis: number | null, e: Einheit) => (!von ? '' : bis !== null && bis >= von ? ` (${spanne(von, bis, e)})` : ` (ab ${ort(von, e)})`);
 const alsZeile = (z: Inhaltszeile, einheit: Einheit) => (z.teil ? `\n## ${z.titel}\n` : `- [ ] ${z.titel}${stelleText(z.von, z.bis, einheit)}`);
 
+/** Neue Seiten für einen Aufsatz ohne eigene Kapitel. */
+export function setzeSpanne(text: string, spanne: Seiten | null): string {
+  const [a, ...mehr] = parseBuch(text).abschnitte;
+  if (!a || mehr.length || ![GANZES, GANZER].includes(a.titel) || seitenText(a.seiten) === seitenText(spanne)) return text;
+  const zeilen = text.split('\n');
+  zeilen[a.zeile] = zeilen[a.zeile]!.replace(AUFGABE, (_, v, st, n) => `${v}${st}${n}${a.titel}${spanne ? ` (${seitenText(spanne)})` : ''}${a.marken.map((m) => ` #${m}`).join('')}`);
+  return zeilen.join('\n');
+}
+
 /** Ergänzt Kapitel in einer bestehenden Notiz an der richtigen Stelle. Vorhandenes bleibt unberührt. */
 export const ergaenzeKapitel = (text: string, eingabe: string) => ergaenzeZeilen(text, liesInhalt(eingabe, parseBuch(text).einheit).zeilen);
 
 function ergaenzeZeilen(text: string, neu: Inhaltszeile[]): string {
   const buch = parseBuch(text);
-  const nurGanzes = buch.abschnitte.length === 1 && buch.abschnitte[0]!.titel === GANZES;
+  const nurGanzes = buch.abschnitte.length === 1 && [GANZES, GANZER].includes(buch.abschnitte[0]!.titel);
   let zeilen = text.split('\n');
   if (!buch.abschnitte.length || nurGanzes) {
     const block = neu.map((z) => alsZeile(z, buch.einheit));

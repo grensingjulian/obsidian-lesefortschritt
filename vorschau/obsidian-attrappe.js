@@ -29,15 +29,16 @@ export class Modal {
   close() { this.onClose(); this.m.remove(); }
 }
 export class Setting {
-  constructor(el) { this.el = this.controlEl = el.createDiv({ cls: 'setting' }); }
+  constructor(el) { this.el = this.settingEl = this.controlEl = el.createDiv({ cls: 'setting' }); }
   setName(n) { this.n = n; (this.nameEl ??= this.el.createSpan()).textContent = n; this.el.querySelector('input,select')?.setAttribute('aria-label', n); return this; }
   setDesc() { return this; }
   addText(f) { const i = this.el.createEl('input', { attr: { 'aria-label': this.n } }); const t = { inputEl: i, setPlaceholder(p) { i.placeholder = p; return t; }, setValue(v) { i.value = v; return t; }, onChange(g) { i.addEventListener('input', () => g(i.value)); return t; } }; f(t); return this; }
   addDropdown(f) { const s = this.el.createEl('select', { attr: { 'aria-label': this.n } }); const t = { addOptions(o) { for (const [v, x] of Object.entries(o)) s.createEl('option', { value: v, text: x }); return t; }, setValue(v) { s.value = v; return t; }, onChange(g) { s.addEventListener('change', () => g(s.value)); return t; } }; f(t); return this; }
   addButton(f) { const e = this.el.createEl('button'); const b = { buttonEl: e, setButtonText(t) { e.textContent = t; return b; }, setCta() { e.className = 'mod-cta'; return b; }, onClick(g) { e.addEventListener('click', g); return b; } }; f(b); return this; }
 }
-export const requestUrl = async ({ url }) => {
+export const requestUrl = async ({ url, headers }) => {
   (window.anfragen ??= []).push(url);
+  if (headers) (window.kopfzeilen ??= {})[url] = headers;
   const a = Object.entries(window.antworten ?? {}).find(([teil]) => url.includes(teil))?.[1];
   if (!a) return { status: 404, text: '', json: null, arrayBuffer: new ArrayBuffer(0) };
   if (a === 'aus') throw new Error('offline');

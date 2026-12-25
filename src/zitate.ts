@@ -1,6 +1,6 @@
 // Zitate mit Fundstelle für Hausarbeit, Predigt oder Aufsatz, reine Logik.
 import { ort, type Einheit } from './kern.ts';
-import { nachname, personen, zitation, type Quelle } from './quelle.ts';
+import { mitSeite, nachname, personen, zitation, type Quelle } from './quelle.ts';
 
 export type Fundstelle = 'voll' | 'kurz';
 export interface Zitatstelle { text: string; seite: number | null; einheit: Einheit; quelle: Quelle }
@@ -9,8 +9,8 @@ export interface Zitatstelle { text: string; seite: number | null; einheit: Einh
 export function fundstelle(z: Zitatstelle, form: Fundstelle): string {
   const namen = personen(z.quelle.autor).map(nachname);
   const wer = namen.length > 3 ? `${namen[0]} u. a.` : namen.join('/');
-  const buch = form === 'voll' ? zitation(z.quelle) : [wer, z.quelle.titel].filter(Boolean).join(', ');
-  return [buch, z.seite ? ort(z.seite, z.einheit) : ''].filter(Boolean).join(', ');
+  const seite = z.seite ? ort(z.seite, z.einheit) : '';
+  return form === 'voll' ? mitSeite(z.quelle, seite) : [wer, z.quelle.titel, seite].filter(Boolean).join(', ');
 }
 
 /** Ein Absatz ohne Markdown. Anführungszeichen im Zitat werden zu halben, weil außen ganze stehen. */

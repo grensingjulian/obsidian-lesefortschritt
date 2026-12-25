@@ -18,7 +18,7 @@ export interface Eintrag {
   /** Eingebettete Bilder, so wie sie in der Notiz verlinkt sind */
   bilder: string[];
 }
-export interface NeuerEintrag { seite: number | null; art: Art; kapitel: string; text: string; datum: string; quelle: string; einheit?: Einheit; stichworte?: string[]; bibel?: string; bilder?: string[] }
+export interface NeuerEintrag { seite: number | null; art: Art; kapitel: string; text: string; datum: string; /** Fertige Fundstelle mit Seite */ quelle: string; einheit?: Einheit; stichworte?: string[]; bibel?: string; bilder?: string[] }
 
 const KOPF = /^## (?:S\. (\d+|[IVXLCD]+)|(\d+) %|Nr\. (\d+)|Ohne Seite) · (Gedanke|Zitat|Frage|These|Definition)(?: · (.*))?$/;
 /** Letzte Zeile eines Eintrags: *2026-12-24* · Röm 3,28 #Gnade */
@@ -95,7 +95,7 @@ export function neueNotizdatei(buchLink: string, name: string): string {
 export function fuegeNotizEin(text: string, n: NeuerEintrag): string {
   // Überschriften im Text würden die Einträge zerteilen.
   const zeilen = n.text.trim().split(/\r?\n/).map((z) => z.replace(/^(#{1,6}\s)/, '\\$1'));
-  const inhalt = !n.text.trim() ? [] : n.art === 'Zitat' ? [...zeilen.map((z) => `> ${z}`.trimEnd()), '', `(${n.quelle}${n.seite ? `, ${ort(n.seite, n.einheit)}` : ''})`]
+  const inhalt = !n.text.trim() ? [] : n.art === 'Zitat' ? [...zeilen.map((z) => `> ${z}`.trimEnd()), '', `(${n.quelle})`]
     : n.art === 'Frage' ? zeilen.map((z, i) => (i ? `  ${z}`.trimEnd() : `- [ ] ${z}`))
     : n.art === 'Definition' ? [zeilen.length > 1 ? `**${zeilen[0]}**` : zeilen[0]!.replace(/^(.+?)(?=:\s)/, '**$1**'), ...zeilen.slice(1)] : zeilen;
   if (n.bilder?.length) inhalt.push(...(inhalt.length ? [''] : []), ...n.bilder.map((b) => `![[${b}]]`));

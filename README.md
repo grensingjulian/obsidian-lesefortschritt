@@ -54,6 +54,14 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 Eigene Aufgaben zählen nicht als Kapitel, wenn sie nach dem Leseprotokoll oder unter einer Überschrift wie „Aufgaben“ oder „To-do“ stehen, eine Frist (📅) haben oder mit `#aufgabe` markiert sind. Zeilen mit Seitenangabe sind immer Kapitel, außer mit `#aufgabe`.
 Kapitel am besten über „Bearbeiten“ umbenennen, dann bleibt das Leseprotokoll stimmig. Wer es in der Notiz tut, ändert den Namen auch dort.
 
+## Aufsätze und Sammelbände
+
+„Neues Buch“ → „Art“: Aufsatz in einer Zeitschrift oder Beitrag in einem Sammelband. Mit den Seiten (etwa 123–145) legt das Plugin ein einziges Kapitel „Ganzer Aufsatz“ an, Abschnitte sind freiwillig. Quellenangabe, Zitate („S. 123–145, hier S. 130“) und BibTeX (`@article`, `@incollection`) richten sich danach.
+
+In den Eigenschaften: `werkart` (Aufsatz oder Beitrag), `zeitschrift`, `jahrgang`, `heft`, `sammelband`, `herausgeber`, `seitenspanne`, `doi`. Enthält ein Titel Zeichen, die im Dateinamen nicht erlaubt sind (: oder ?), steht er vollständig unter `titel`.
+
+**DOI-Suche:** Fragt nur nach Tippen auf „Suchen“ zuerst Crossref, dann doi.org. Übertragen wird die DOI, sonst nichts aus dem Vault. Kein Konto nötig.
+
 ## ISBN-Suche
 
 Fragt nur nach Tippen auf „Suchen“ die Deutsche Nationalbibliothek und Open Library, Titelbilder kommen beim Anlegen von dort. Übertragen wird die ISBN, sonst nichts aus dem Vault. Kein Konto nötig.

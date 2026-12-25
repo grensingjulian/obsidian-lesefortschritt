@@ -2,7 +2,7 @@
 
 import type { Verlagsangaben } from './quelle.ts';
 
-export interface BuchInfo extends Verlagsangaben { titel: string; autor: string; seiten: number | null; cover: string[] }
+export interface BuchInfo extends Pick<Verlagsangaben, 'auflage' | 'ort' | 'verlag' | 'jahr'> { titel: string; autor: string; seiten: number | null; cover: string[] }
 
 const pruefziffer = (zwoelf: string) =>
   String((10 - ([...zwoelf].reduce((n, z, i) => n + Number(z) * (i % 2 ? 3 : 1), 0) % 10)) % 10);
@@ -20,10 +20,12 @@ export const adressen = (isbn: string) => ({
   dnb: `https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=num%3D${isbn}&recordSchema=MARC21-xml&maximumRecords=5`,
   openLibrary: `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&jscmd=data&format=json`,
 });
+/** Titelbilder, bei deutschsprachigen Verlagen zuerst von der DNB */
+export const cover = (isbn: string) => (isbn.startsWith('9783') ? [dnbCover(isbn), olCover(isbn)] : [olCover(isbn), dnbCover(isbn)]);
 const dnbCover = (isbn: string) => `https://portal.dnb.de/opac/mvb/cover?isbn=${isbn}`;
 const olCover = (isbn: string) => `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
 
-const klar = (s: string) => s
+export const klar = (s: string) => s
   .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
   .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
@@ -81,7 +83,7 @@ export function vereine(isbn: string, dnb: Partial<BuchInfo> | null, ol: Partial
   return {
     auflage: q?.auflage || '', ort: q?.ort || '', verlag: q?.verlag || '', jahr: q?.jahr || '',
     titel, autor: a?.autor || b?.autor || '', seiten: a?.seiten ?? b?.seiten ?? null,
-    cover: deutsch ? [dnbCover(isbn), olCover(isbn)] : [olCover(isbn), dnbCover(isbn)],
+    cover: cover(isbn),
   };
 }
 

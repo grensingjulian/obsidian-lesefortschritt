@@ -33,7 +33,7 @@ test('Kapitel nachträglich ergänzen', () => {
 });
 
 test('Lesenotizen nach Seite geordnet', () => {
-  const e = (seite: number | null, art: n.Art, text: string): n.NeuerEintrag => ({ seite, art, text, kapitel: 'Kap', datum: '2026-12-24', quelle: 'Härle, Dogmatik' });
+  const e = (seite: number | null, art: n.Art, text: string): n.NeuerEintrag => ({ seite, art, text, kapitel: 'Kap', datum: '2026-12-24', quelle: `Härle, Dogmatik${seite ? `, S. ${seite}` : ''}` });
   let t = n.neueNotizdatei('Bücher/Dogmatik', 'Dogmatik');
   for (const x of [e(357, 'Zitat', 'Zeile 1\nZeile 2'), e(null, 'Gedanke', 'frei'), e(12, 'Frage', 'Warum?\n## Überschrift'), e(400, 'These', '# keine Überschrift'), e(12, 'Gedanke', 'zweite')]) t = n.fuegeNotizEin(t, x);
   const p = n.parseNotizen(t);

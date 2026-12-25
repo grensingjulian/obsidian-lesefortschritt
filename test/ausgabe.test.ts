@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { anki, karten, zusammenfassung, type Buchnotizen } from '../src/ausgabe.ts';
 import * as n from '../src/notizen.ts';
-import { bibtex, personen, zitation, type Quelle } from '../src/quelle.ts';
+import { bibtex, OHNE_ANGABEN, personen, zitation, type Quelle } from '../src/quelle.ts';
 import { liesAbschrift } from '../src/scan.ts';
 
-const q = (x: Partial<Quelle>): Quelle => ({ titel: 'Logik der Forschung', autor: 'Popper, Karl R.', isbn: '', auflage: '11. Aufl.', ort: 'Tübingen', verlag: 'Mohr Siebeck', jahr: '2005', ...x });
+const q = (x: Partial<Quelle>): Quelle => ({ titel: 'Logik der Forschung', autor: 'Popper, Karl R.', ...OHNE_ANGABEN, isbn: '', doi: '', werkart: '', auflage: '11. Aufl.', ort: 'Tübingen', verlag: 'Mohr Siebeck', jahr: '2005', ...x });
 
 test('Quellenangabe, auch mit Lücken', () => {
   assert.equal(zitation(q({})), 'Popper, Karl R.: Logik der Forschung, 11. Aufl., Tübingen: Mohr Siebeck 2005');

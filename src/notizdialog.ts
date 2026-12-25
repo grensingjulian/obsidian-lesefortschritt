@@ -6,7 +6,7 @@ import * as k from './kern.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './main.ts';
 import * as n from './notizen.ts';
-import { zitation } from './quelle.ts';
+import { mitSeite } from './quelle.ts';
 import * as scan from './scan.ts';
 
 const HINWEISE: Record<n.Art, string> = {
@@ -112,7 +112,7 @@ export class NotizSchreiben extends Modal {
       if (Number.isNaN(stelle) || (einheit && stelle && stelle < 0)) return void new Notice('Die Seite passt nicht.');
       laeuft = true;
       try {
-        await plugin.speichereNotiz(g.datei, { seite: stelle, art, kapitel: kapitel(), text, einheit, stichworte, bibel, datum: k.lokal(new Date()).datum, quelle: zitation(g.quelle) }, bilder);
+        await plugin.speichereNotiz(g.datei, { seite: stelle, art, kapitel: kapitel(), text, einheit, stichworte, bibel, datum: k.lokal(new Date()).datum, quelle: mitSeite(g.quelle, stelle ? k.ort(stelle, einheit) : '') }, bilder);
         plugin.daten.entwurf = null;
         await plugin.sichere();
         if (!weiter) return this.close();

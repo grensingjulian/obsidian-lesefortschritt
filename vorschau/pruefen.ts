@@ -44,6 +44,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
     await s.locator('.lf-kapitel', { hasText: kapitel }).click();
     await s.getByText('Lesezeit nachtragen', { exact: true }).locator('visible=true').click();
   };
+  const suchen = () => s.getByText('Suchen', { exact: true }).locator('visible=true').first().click();
   const mehr = () => s.locator('summary', { hasText: 'Mehr angeben' }).click();
   await s.locator('.lf-reiter').waitFor();
   await s.waitForTimeout(400); // Der übernommene Leseplan löst noch ein Neuzeichnen aus
@@ -167,11 +168,11 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Falsche ISBN, Buchdienste offline, dann Treffer mit Titelbild
   await oeffneNeues();
   await s.getByLabel('ISBN').fill('978-3-16-148410-1');
-  await s.getByText('Suchen').click();
+  await suchen();
   await hinweis('stimmt nicht');
   await s.getByLabel('ISBN').fill('978-3-16-148410-0');
   await s.evaluate(() => { (window as any).antworten = { 'services.dnb': 'aus', 'openlibrary.org': 'aus' }; });
-  await s.getByText('Suchen').click();
+  await suchen();
   await hinweis('nicht erreichbar');
   await s.evaluate(() => {
     const c = document.createElement('canvas'); c.width = 300; c.height = 450;
@@ -180,7 +181,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
     (window as any).antworten = { 'services.dnb': `<record type="Bibliographic">${f('100', 'a', 'Muster, Eva')}${f('245', 'a', 'Einführung: Theologie')}${f('250', 'a', '2. Aufl.')}<datafield tag="264"><subfield code="a">Tübingen</subfield><subfield code="b">Mohr Siebeck</subfield><subfield code="c">2021</subfield></datafield>${f('300', 'a', 'XII, 320 S.')}</record>`,
       'covers.openlibrary': { bild: c.toDataURL('image/png').split(',')[1] } };
   });
-  await s.getByText('Suchen').click();
+  await suchen();
   await s.waitForFunction(() => (document.querySelector('[aria-label=Seiten]') as HTMLInputElement)?.value === '320');
   await s.getByText('Anlegen').click();
   await s.getByText('Ab S. 1 lesen').waitFor();
@@ -192,7 +193,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.equal(await s.evaluate(() => (document.querySelector('.lf') as any).firstChild.merker), 1);
   // Langes Inhaltsverzeichnis: alles kommt an, der Knopf bleibt in Reichweite
   await oeffneNeues();
-  await s.getByLabel('Titel').fill('Langes Buch');
+  await s.getByLabel('Titel', { exact: true }).fill('Langes Buch');
   await s.getByLabel('Kapitel', { exact: true }).fill(Array.from({ length: 42 }, (_, i) => `${i + 1}. On The Universal Benevolence of God Toward Fallen Men, as The First Principle of Salvation ${i * 40 + 1}`).join('\n'));
   await s.getByText('42 Kapitel erkannt').waitFor();
   assert.ok((await s.locator('.lf-vorschau').boundingBox())!.height < 60);
@@ -209,7 +210,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Scannen: ohne Schlüssel zum Kopieren, mit Schlüssel direkt; Fehler lassen das Feld unberührt
   const zu = () => s.evaluate(() => [...document.querySelectorAll('.modal')].at(-1)!.remove());
   await oeffneNeues();
-  await s.getByLabel('Titel').fill('Gescannt');
+  await s.getByLabel('Titel', { exact: true }).fill('Gescannt');
   await s.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as any).kopiert = t; } } }));
   await s.getByText('Inhaltsverzeichnis scannen').click();
   if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-ohne.png' });
@@ -301,10 +302,10 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await zu();
   // Gleicher Titel wird nicht überschrieben
   await oeffneNeues();
-  await s.getByLabel('Titel').fill('Einführung: Theologie');
+  await s.getByLabel('Titel', { exact: true }).fill('Einführung: Theologie');
   await s.getByText('Anlegen').click();
   await hinweis('Es gibt schon eine Notiz');
-  await s.getByLabel('Titel').fill('Ethik: Band 1');
+  await s.getByLabel('Titel', { exact: true }).fill('Ethik: Band 1');
   await s.getByLabel('Kapitel', { exact: true }).fill('# Teil 1\nEinleitung ..... 9\nGotteslehre 33');
   await s.getByText('Gotteslehre: ab S. 33, Ende unklar').waitFor();
   await s.getByLabel('Seiten', { exact: true }).fill('120');
@@ -339,7 +340,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByLabel('Kapiteltitel').nth(3).fill('Kapitel 3');
   await s.getByLabel('Anfangsseite').nth(3).fill('90');
   await s.getByLabel('ISBN').fill('3-16-148410-X');
-  await s.getByText('Suchen').click();
+  await suchen();
   await hinweis('Gefunden');
   if (thema === 'light') await s.screenshot({ path: 'vorschau/bearbeiten.png' });
   await s.getByText('Speichern', { exact: true }).click();
@@ -410,7 +411,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await zuBereich('Statistik');
   await s.getByText('Themen im Verlauf').waitFor();
   const rang = (karte: string) => s.locator('.lf-karte', { hasText: karte }).locator('.lf-rang').allInnerTexts();
-  assert.deepEqual((await rang('Lesezeit je Thema')).map((x: string) => x.replace(/\s+/g, ' ').trim()), ['Theologie 17 h 25 min', 'Biografie 2 h', 'Ethik 20 min']);
+  assert.deepEqual((await rang('Lesezeit je Thema')).map((x: string) => x.replace(/\s+/g, '')), ['Theologie17h25min', 'Biografie2h', 'Ethik20min']);
   await s.getByLabel('Biografie, 10/2026: 1 h 30 min').click();
   await s.locator('.lf-ablesung', { hasText: 'Biografie, 10/2026' }).waitFor();
   assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -475,7 +476,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.match(await ethik(), /- \[ \] Von Gott/);
   // E-Book in Prozent
   await oeffneNeues();
-  await s.getByLabel('Titel').fill('Digital');
+  await s.getByLabel('Titel', { exact: true }).fill('Digital');
   await s.getByLabel('Format').selectOption('E-Book');
   assert.equal(await s.getByLabel('Seiten', { exact: true }).isVisible(), false);
   await s.getByLabel('Kapitel', { exact: true }).fill('Anfang 1\nMitte 40%\nNachwort');
@@ -608,7 +609,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await reiter('Buch');
   await s.getByText('Bearbeiten', { exact: true }).click();
   await s.locator('summary', { hasText: 'Quellenangabe' }).click();
-  await s.getByLabel('Verlag').fill('Mohr Siebeck');
+  await s.getByLabel('Verlag', { exact: true }).fill('Mohr Siebeck');
   if (thema === 'light') await s.screenshot({ path: 'vorschau/quelle.png' });
   await s.getByText('Speichern', { exact: true }).click();
   await s.waitForFunction(() => (window as any).texte['Beispiel-Dogmatik.md'].includes('verlag: "Mohr Siebeck"'));
@@ -654,7 +655,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Dokument mit Randnummern und Buch mit römischen Seiten
   const neuesBuch = async (titel: string, format: string, seiten: string, kapitel: string) => {
     await oeffneNeues();
-    await s.getByLabel('Titel').fill(titel);
+    await s.getByLabel('Titel', { exact: true }).fill(titel);
     await s.getByLabel('Format').selectOption(format);
     await s.getByLabel(format === 'Buch' ? 'Seiten' : 'Letzte Nummer', { exact: true }).fill(seiten);
     await s.getByLabel('Kapitel', { exact: true }).fill(kapitel);
@@ -805,10 +806,10 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Vorhandene ISBN beim Anlegen
   await oeffneNeues();
   await s.getByLabel('ISBN').fill('978-3-16-148410-0');
-  await s.getByText('Suchen', { exact: true }).click();
-  await s.getByText('Dieses Buch gibt es schon: „Einführung Theologie“.').waitFor();
+  await suchen();
+  await s.getByText('Das gibt es schon: „Einführung Theologie“.').waitFor();
   if (thema === 'light') await s.screenshot({ path: 'vorschau/isbn-doppelt.png' });
-  await s.getByLabel('Titel').fill('Zweites Exemplar');
+  await s.getByLabel('Titel', { exact: true }).fill('Zweites Exemplar');
   await s.getByText('Trotzdem anlegen').click();
   await s.locator('.modal').waitFor({ state: 'detached' });
   await s.getByText('Ab S. 1 lesen').waitFor();
@@ -851,6 +852,38 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await reiter('Buch');
   await s.getByText('1. Durchgang: fertig am 24.12.2026').waitFor();
   await s.screenshot({ path: `vorschau/durchgang-${thema}.png` });
+  // Aufsatz über die DOI: Crossref kennt sie nicht, doi.org schon
+  await s.evaluate(() => { (window as any).antworten = { 'doi.org/10.1628/': { type: 'article-journal', title: 'Gnade: Was ist das?', author: [{ family: 'Muster', given: 'Eva' }], 'container-title': 'Zeitschrift für Theologie', volume: '102', issue: '3', page: '123-145', issued: { 'date-parts': [[2005]] } } }; });
+  await oeffneNeues();
+  await s.getByLabel('Art', { exact: true }).selectOption('Aufsatz');
+  assert.deepEqual([await s.getByLabel('ISBN').isVisible(), await s.getByLabel('Format').isVisible(), await s.getByLabel('Kapitel', { exact: true }).isVisible(), await s.getByLabel('Zeitschrift').isVisible()], [false, false, false, true]);
+  await s.getByLabel('DOI').fill('https://doi.org/10.1628/zthk-2005-0012');
+  await suchen();
+  await hinweis('Gefunden: Gnade: Was ist das?');
+  assert.match(await s.evaluate(() => JSON.stringify((window as any).kopfzeilen)), /doi\.org\/10\.1628\/zthk-2005-0012":\{"Accept":"application\/vnd\.citationstyles\.csl\+json"/);
+  assert.equal(await s.getByLabel('Seiten (von–bis)').inputValue(), '123–145');
+  await s.screenshot({ path: `vorschau/aufsatz-${thema}.png` });
+  await s.getByText('Anlegen', { exact: true }).click();
+  await s.getByText('Ab S. 123 lesen').waitFor();
+  const gnade = () => s.evaluate(() => (window as any).texte['Bücher/Gnade Was ist das.md'] as string);
+  const neuer = await gnade();
+  for (const x of ['titel: "Gnade: Was ist das?"', 'werkart: "Aufsatz"', 'doi: "10.1628/zthk-2005-0012"', 'seiten: 145', '- [ ] Ganzer Aufsatz (S. 123–145)']) assert.ok(neuer.includes(`\n${x}\n`), `${x} fehlt in ${neuer}`);
+  await reiter('Buch');
+  await s.getByText('Zeitschrift für Theologie 102', { exact: true }).waitFor();
+  await s.getByText('Weitergeben', { exact: true }).click();
+  await s.getByText('Muster, Eva: Gnade: Was ist das?, in: Zeitschrift für Theologie 102 (2005), Heft 3, S. 123–145', { exact: true }).waitFor();
+  await zu();
+  // Seiten ändern, dann als Beitrag in einem Sammelband führen
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  assert.equal(await s.getByLabel('Titel', { exact: true }).inputValue(), 'Gnade: Was ist das?');
+  await s.getByLabel('Seiten (von–bis)').fill('123-150');
+  await s.getByLabel('Art', { exact: true }).selectOption('Beitrag');
+  await s.getByLabel('Titel des Sammelbands').fill('Gott und Mensch');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await s.getByText('Gott und Mensch', { exact: true }).waitFor();
+  assert.match(await gnade(), /seiten: 150[\s\S]*Ganzer Aufsatz \(S\. 123–150\)/);
+  assert.doesNotMatch(await gnade(), /zeitschrift|heft/);
   assert.deepEqual(fehler, []);
   console.log(thema, 'ok');
 }));

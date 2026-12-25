@@ -6,7 +6,7 @@ import { lokal, ort } from './kern.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './main.ts';
 import * as n from './notizen.ts';
-import { bibtex, zitation } from './quelle.ts';
+import { bibtex, fehlendes, zitation } from './quelle.ts';
 import { fundstelle, literatur, zitatblatt, type Fundstelle, type Zitatstelle } from './zitate.ts';
 
 export const istZitat = (e: n.Eintrag) => e.art === 'Zitat' && !!e.voll;
@@ -140,7 +140,6 @@ export class Weitergeben extends Modal {
   /** Bei mehreren Büchern wählt man die zitierten aus. Zu gefilterten Notizen sind sie schon angehakt. */
   private quellen(el: HTMLElement, buecher: Geladen[], mitZitaten: boolean) {
     const eines = buecher.length === 1;
-    const fehlt = (g: Geladen) => !g.quelle.verlag && !g.quelle.jahr;
     const gewaehlt = new Set(eines || !this.zeiten ? buecher : []);
     const quellen = () => buecher.filter((g) => gewaehlt.has(g)).map((g) => g.quelle);
     el.createEl('h3', { text: eines ? 'Quellenangabe' : 'Quellenangaben' });
@@ -155,16 +154,16 @@ export class Weitergeben extends Modal {
     this.wege(knoepfe, 'Literatur', 'bib', bib, bib, 'BibTeX speichern', 'BibTeX kopieren', 'BibTeX teilen');
     const zitate = mitZitaten ? this.zitate(el) : null;
     const zeige = () => {
-      const n = gewaehlt.size;
+      const n = gewaehlt.size, luecke = [...gewaehlt].map((g) => fehlendes(g.quelle)).find(Boolean);
       kopieren.setText(n === 1 ? 'Angabe kopieren' : n ? `${n} Angaben kopieren` : 'Angaben kopieren');
-      hinweis.setText([...gewaehlt].some(fehlt) ? `${eines ? 'Verlag und Jahr fehlen' : 'Bei manchen gewählten Büchern fehlen Verlag und Jahr'}. Trag sie im Buch unter „Bearbeiten“ ein oder such dort noch einmal nach der ISBN.` : '');
+      hinweis.setText(luecke ? `${eines ? luecke : 'Bei manchen gewählten Büchern fehlen Angaben'}. Trag sie im Buch unter „Bearbeiten“ ein oder such dort noch einmal nach ISBN oder DOI.` : '');
       hinweis.hidden = !hinweis.textContent;
       knoepfe.querySelectorAll('button').forEach((b) => { b.disabled = !n; });
       zitate?.(buecher.filter((g) => gewaehlt.has(g)).map((g) => ({ g, notizen: g.notizen })));
     };
     if (fuelle) {
       fuelle([...buecher].sort((a, b) => a.datei.basename.localeCompare(b.datei.basename, 'de'))
-        .map((g) => ({ x: g, oben: g.datei.basename, unten: [g.autor, fehlt(g) ? 'Verlag und Jahr fehlen' : '', mitZitaten ? zahl(g.notizen.filter(istZitat).length) : ''].filter(Boolean).join(' · ') })));
+        .map((g) => ({ x: g, oben: g.datei.basename, unten: [g.autor, fehlendes(g.quelle), mitZitaten ? zahl(g.notizen.filter(istZitat).length) : ''].filter(Boolean).join(' · ') })));
     } else zeige();
   }
 
