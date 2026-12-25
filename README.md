@@ -94,7 +94,10 @@ In der Lesenotiz schreibt „Zitat aus Foto“ eine Buchseite ab, oder nur die m
 - Termine und Sammlungen stehen als Schlagwort am Ende der Kapitelzeile, z. B. `- [ ] Taufe (ab S. 571) #sammlung/Taufe #termin/Dogmatik_I`. Datum und Leseziele stehen in der Notiz „Leseplan“ im Ordner der Lesenotizen (Eigenschaft `leseplan: true`), etwa `- 2027-01-31 | #termin/Dogmatik_I` und `- Theologie | 300 min | Woche`. `#lehrstück/…` und `#prüfung/…` aus früheren Versionen gelten weiter.
 - Römische Seiten: „(S. IX–XVIII)“. Randnummern: `format: Randnummern` und `nummern: 69` in den Eigenschaften, Kapitel mit „(Nr. 1–8)“ oder „(ab Nr. 9)“.
 - Unter einer Lesenotiz stehen Datum, Bibelstelle und Stichworte: `*2026-12-24* · Röm 3,28 #Gnade`. Bibelstellen und `#Stichworte` im Text zählen auch. Die Suche nach „Röm 3“ findet „Röm 3,21–31“.
-- Weiterlesen: die Seite nach der zuletzt protokollierten Sitzung.
+- Weiterlesen: zuerst das angefangene Kapitel, dann das nächste noch offene, dann von vorne das erste offene. Gelesenes und „nochmal lesen“ werden übersprungen.
+- Fertig am: der Tag, an dem laut Protokoll die letzte fehlende Seite gelesen wurde. Späteres Nachschlagen ändert daran nichts. Ist ein Kapitel von Hand abgehakt, schreibt das Plugin das Datum beim Fertigwerden in die Eigenschaft `fertig`. Ein selbst gesetztes Datum geht immer vor.
+- Restzeit (auf der Buchseite): offene Seiten mal eigenes Tempo in diesem Buch, der Tag aus der Lesezeit der letzten vier Wochen. Erst ab zwei Lesezeiten mit zusammen 30 Minuten.
+- Noch einmal lesen: beginnt einen neuen Durchgang. Im Leseprotokoll steht dann `Durchgang 1, fertig am 2026-03-01 | ★★★★☆ | Fazit` und darunter die Überschrift `### Durchgang 2, begonnen am 2027-01-05`. Fortschritt und Weiterlesen zählen ab dort neu, Statistik, Kalender und Lesetage zählen alles.
 - Karte je Seite: Die Minuten verteilen sich gleichmäßig auf die eingetragenen Seiten, ohne Seitenangabe auf das ganze Kapitel. Die dunkelste Stufe richtet sich nach dem 95. Perzentil.
 
 ## Entwickeln

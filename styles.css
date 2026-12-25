@@ -249,3 +249,5 @@ button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: 
 .lf-zitatwahl select { flex: 1 1 140px; }
 .lf-zitatwahl label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .lf-zitatwahl input { margin: 0; }
+
+.lf-durchgang { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }

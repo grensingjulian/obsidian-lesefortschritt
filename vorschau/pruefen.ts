@@ -827,6 +827,30 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await link('notiz');
   await s.getByLabel('Notiz', { exact: true }).waitFor();
   await zu();
+  await s.evaluate(() => (window as any).plugin.stoppe());
+  // Zuletzt das letzte Kapitel gelesen: Weiter geht es vorne, mit Restzeit. Danach fertig und noch einmal lesen.
+  await s.evaluate(() => (window as any).setze('Bücher/Dreiteiler.md', '---\nlesebuch: true\nseiten: 90\n---\n- [ ] Eins (ab S. 1)\n- [ ] Zwei (ab S. 31)\n- [x] Drei (ab S. 61)\n\n## Leseprotokoll\n- 2026-12-20 20:00 | 45 min | S. 61–75 | Drei\n- 2026-12-22 20:00 | 45 min | S. 76–90 | Drei\n'));
+  await zuBuch('Dreiteiler');
+  await s.getByText('Noch etwa 3 Stunden, bei deinem Tempo fertig um den 7. Jänner').waitFor();
+  await s.getByText('Ab S. 1 lesen').waitFor();
+  const drei = () => s.evaluate(() => (window as any).texte['Bücher/Dreiteiler.md'] as string);
+  for (const x of ['Eins', 'Zwei']) for (const status of ['offen', 'angefangen']) await s.getByLabel(`${x}: ${status}. Tippen zum Ändern`).click();
+  await s.getByText('Noch einmal lesen').waitFor();
+  assert.match(await drei(), /fertig: "2026-12-24"/, 'von Hand abgehakt: Datum festhalten');
+  await reiter('Buch');
+  await s.getByText('Fertig am 24.12.2026').waitFor();
+  await s.getByText('Bewerten', { exact: true }).click();
+  await s.getByLabel('4 Sterne').click();
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.getByLabel('4 von 5 Sternen').waitFor();
+  await s.getByText('Noch einmal lesen').click();
+  await s.getByText('Von vorne beginnen').click();
+  await s.getByText('0 % · 2. Durchgang · Eins').waitFor();
+  await s.locator('.notice > .lf-ruecknahme > span').click(); // verdeckt sonst die nächsten Knöpfe
+  assert.match(await drei(), /^---\nlesebuch: true\nseiten: 90\n---\n- \[ \] Eins[\s\S]*\| Drei\n\nDurchgang 1, fertig am 2026-12-24 \| ★★★★☆\n\n### Durchgang 2, begonnen am 2026-12-24\n$/);
+  await reiter('Buch');
+  await s.getByText('1. Durchgang: fertig am 24.12.2026').waitFor();
+  await s.screenshot({ path: `vorschau/durchgang-${thema}.png` });
   // Entwurf je Buch mit Art und Seite; selbst getippte „Seite 12“ bleibt stehen
   await s.evaluate(() => (window as any).plugin.stoppe());
   await s.evaluate(() => { for (const x of ['X', 'Y']) (window as any).setze(`${x}.md`, '---\nlesebuch: true\nseiten: 700\n---\n- [ ] Eins (ab S. 1)'); });

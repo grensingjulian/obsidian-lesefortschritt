@@ -4,7 +4,8 @@ import * as isbn from './isbn.ts';
 import * as scan from './scan.ts';
 import * as n from './notizen.ts';
 import { abschnittKarte, ablesung, auswahl, balken, begriffe, bildknopf, kacheln, knopf, komma, linkziel, loeschknopf, meldung, merkeFokus, prozent, rang, reiter, saeulen, symbol, text, titelbild } from './bausteine.ts';
-import { jahresAnsicht, kalender, planAnsicht, notizAnsicht, notizzeile, startzeilen, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
+import { restText, restzeit } from './restzeit.ts';
+import { jahresAnsicht, kalender, NochmalLesen, planAnsicht, notizAnsicht, notizzeile, startzeilen, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
 import { passendesZiel, zielstand, type Ziel } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
 import type { Fundstelle } from './zitate.ts';
@@ -33,7 +34,10 @@ export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'mi
   verschieden: [string, string][];
   /** Nur noch zum Übernehmen aus Versionen vor 0.11, sonst leer. Steht jetzt in der Notiz „Leseplan“. */
   pruefungen: Planung['termine']; ziele: Ziel[] }
-export interface Geladen { datei: TFile; /** Mit allen Satzzeichen, der Dateiname darf nicht alle enthalten */ titel: string; buch: k.Buch; werte: k.Wert[]; autor: string; isbn: string; quelle: Quelle; themen: string[]; bild: string | null; format: k.Format; stand: k.Stand; standVonHand: boolean; fertig: string; bewertung: number; fazit: string; notiz: TFile | null; notizen: n.Eintrag[] }
+export interface Geladen { datei: TFile; /** Mit allen Satzzeichen, der Dateiname darf nicht alle enthalten */ titel: string; buch: k.Buch; werte: k.Wert[]; autor: string; isbn: string; quelle: Quelle; themen: string[]; bild: string | null; format: k.Format; stand: k.Stand; standVonHand: boolean; fertig: string;
+  /** Fertig-Daten aller Durchgänge, die früheren Durchgänge */
+  fertige: string[]; frueher: k.Runde[];
+  bewertung: number; fazit: string; notiz: TFile | null; notizen: n.Eintrag[] }
 
 
 /** Liegt im Speicher des Geräts statt in data.json, damit der Schlüssel nicht mitsynchronisiert wird. */
@@ -228,11 +232,12 @@ export default class Lesefortschritt extends Plugin {
       const pfad = linkziel(f['titelbild']);
       const bild = pfad ? this.app.metadataCache.getFirstLinkpathDest(pfad, datei.path) : null;
       const notiz = this.notizVon(datei);
-      const { stand, vonHand, fertig } = k.lesestand(text(f['lesestatus']), text(f['fertig']), buch.sitzungen, k.fortschritt(werte));
+      const { stand, vonHand, fertig } = k.lesestand(text(f['lesestatus']), text(f['fertig']), buch, k.fortschritt(werte));
+      const frueher = buch.runden.slice(0, -1);
       const bewertung = Math.round(Number(f['bewertung']) || 0);
       const titel = buchtitel(datei.basename, text(f['titel']));
       return {
-        stand, standVonHand: vonHand, fertig, bewertung: bewertung >= 1 && bewertung <= 5 ? bewertung : 0, fazit: text(f['fazit']),
+        stand, standVonHand: vonHand, fertig, frueher, fertige: [...frueher.map((x) => x.fertig), fertig].filter(Boolean), bewertung: bewertung >= 1 && bewertung <= 5 ? bewertung : 0, fazit: text(f['fazit']),
         format: (buch.einheit ? text(f['format']) || 'Randnummern' : 'Buch') as k.Format,
         notiz, notizen: (notiz && await this.versuche(notiz, unlesbar, async () => this.geleseneNotizen.lies(notiz.path, await this.app.vault.cachedRead(notiz)))) ?? [],
         datei, titel, buch, werte, autor: text(f['autor']), isbn: text(f['isbn']),
@@ -265,23 +270,51 @@ export default class Lesefortschritt extends Plugin {
   async setzeStand(datei: TFile, stand: '' | k.Stand) {
     await this.app.fileManager.processFrontMatter(datei, (f) => {
       if (stand) f.lesestatus = stand; else delete f.lesestatus;
-      if (stand === 'Fertig') f.fertig ??= k.lokal(new Date()).datum; else delete f.fertig;
+      if (stand === 'Fertig') f.fertig ??= k.lokal(new Date()).datum;
+      // Ist ohnehin alles gelesen, bleibt das Datum.
+      else if (stand || !this.geladen.some((g) => g.datei === datei && k.fortschritt(g.werte) > 0.999)) delete f.fertig;
     });
   }
 
-  async status(datei: TFile, id: string, status: k.Status) {
-    await this.aendere(datei, (t) => k.setzeStatus(t, id, status));
+  /** Ändert Lesezeiten oder Status und hält fest, wann das Buch fertig wurde, wenn das Protokoll es nicht sagt. Zurück kommt das neue Datum. */
+  async buche(datei: TFile, tag: string, f: (text: string) => string): Promise<string> {
+    let vorher = '', nachher = '';
+    await this.aendere(datei, (t) => { vorher = t; return nachher = f(t); });
+    const neu = k.fertigMerken(k.parseBuch(vorher), k.parseBuch(nachher), text(this.app.metadataCache.getFileCache(datei)?.frontmatter?.['fertig']), tag);
+    if (neu) await this.app.fileManager.processFrontMatter(datei, (x) => { x.fertig = neu; });
+    return neu;
+  }
+
+  /** Neuer Durchgang. Datum, Bewertung und Fazit des alten wandern ins Protokoll. */
+  async beginneNeu(g: Geladen) {
+    const { datei } = g;
+    if (this.daten.uhr?.pfad === datei.path) throw new Error('In diesem Buch läuft gerade eine Lesezeit. Bitte zuerst beenden.');
+    const vorher = await this.app.vault.read(datei);
+    await this.aendere(datei, (t) => k.neueRunde(t, k.lokal(new Date()).datum, g));
+    await this.app.fileManager.processFrontMatter(datei, (f) => { for (const x of ['lesestatus', 'fertig', 'bewertung', 'fazit']) delete f[x]; });
+    const nachher = await this.app.vault.read(datei);
+    this.reiter = 'kapitel';
+    this.zeichne();
+    // Nur solange sich sonst nichts geändert hat.
+    this.zuruecknehmbar(`${g.titel}: ${g.frueher.length + 2}. Durchgang begonnen`, () => this.app.vault.process(datei, (t) => (t === nachher ? vorher : t)).then((t) => { if (t !== vorher) new Notice('Die Notiz wurde inzwischen geändert und bleibt, wie sie ist.'); }));
   }
 
   /** Vom Kreis vor dem Kapitel: Ein falscher Tipp lässt sich zurücknehmen. */
   async wechsleStatus(datei: TFile, a: k.Abschnitt, neu: k.Status) {
-    await this.status(datei, a.id, neu);
+    const gemerkt = await this.buche(datei, k.lokal(new Date()).datum, (t) => k.setzeStatus(t, a.id, neu));
+    // Nur wenn der Status inzwischen nicht anders geändert wurde.
+    this.zuruecknehmbar(`${a.titel}: ${k.STATUS[neu]}`, async () => {
+      await this.aendere(datei, (t) => (k.parseBuch(t).abschnitte.find((x) => x.id === a.id)?.status === neu ? k.setzeStatus(t, a.id, a.status) : t));
+      if (gemerkt) await this.app.fileManager.processFrontMatter(datei, (f) => { if (f.fertig === gemerkt) delete f.fertig; });
+    });
+  }
+
+  private zuruecknehmbar(was: string, zurueck: () => Promise<unknown>) {
     this.ruecknahme?.hide();
     this.ruecknahme = new Notice(createFragment((f) => {
       const box = f.createDiv({ cls: 'lf-ruecknahme' });
-      box.createSpan({ text: `${a.titel}: ${k.STATUS[neu]}` });
-      // Nur wenn der Status inzwischen nicht anders geändert wurde.
-      knopf(box, 'Rückgängig', () => void this.aendere(datei, (t) => (k.parseBuch(t).abschnitte.find((x) => x.id === a.id)?.status === neu ? k.setzeStatus(t, a.id, a.status) : t)).catch(meldung));
+      box.createSpan({ text: was });
+      knopf(box, 'Rückgängig', () => void zurueck().catch(meldung));
     }), 7000);
   }
 
@@ -552,9 +585,12 @@ class Ansicht extends ItemView {
     if (zeilen.oben) text.createDiv({ cls: 'lf-leise', text: zeilen.oben });
     balken(text, k.fortschritt(g.werte));
     if (zeilen.unten) text.createDiv({ cls: 'lf-leise', text: zeilen.unten });
+    const rest = !zumBuch && g.stand === 'Lese ich' ? restzeit(g.buch, g.werte, k.lokal(new Date()).datum) : null;
+    if (rest) text.createDiv({ cls: 'lf-leise', text: restText(rest) });
     const reihe = text.createDiv({ cls: 'lf-held-knoepfe' });
     if (uhr?.pfad === g.datei.path) bildknopf(reihe, 'timer', 'Zur Lesezeit', () => this.zurUhr(), 'mod-cta');
     else if (w && !uhr) bildknopf(reihe, 'play', zeilen.knopf, () => void this.plugin.starte(g.datei, w.abschnitt.id, w.seite).catch(meldung), 'mod-cta');
+    else if (!w && !zumBuch && g.werte.length) bildknopf(reihe, 'rotate-ccw', 'Noch einmal lesen', () => new NochmalLesen(this.plugin, g).open());
     if (w && !zumBuch) symbol(reihe, 'plus', 'Weiterlesen nachtragen', () => this.plugin.nachtragen(g, w.abschnitt.id, w.seite));
   }
 
@@ -567,7 +603,7 @@ class Ansicht extends ItemView {
     if (ansicht === ALLE) {
       const g = daten.uhr ? null : k.aktuelles(buecher);
       const w = g && k.weiterlesen(g.buch);
-      if (g && w) this.held(el, g, { oben: `${w.abschnitt.titel} · ab ${k.ort(w.seite, g.buch.einheit)}`, unten: '', knopf: w.neu ? 'Anfangen' : 'Weiterlesen' }, true);
+      if (g && w) this.held(el, g, { oben: [w.abschnitt.titel, w.seite ? `ab ${k.ort(w.seite, g.buch.einheit)}` : ''].filter(Boolean).join(' · '), unten: '', knopf: w.neu ? 'Anfangen' : 'Weiterlesen' }, true);
       startzeilen(el, this.plugin, buecher, (wohin) => this.gehe(wohin));
       leiste();
       this.doppelt(el, null);
@@ -641,7 +677,7 @@ class Ansicht extends ItemView {
     bildknopf(el, 'chevron-left', 'Meine Bücher', () => this.merke({ buch: ALLE }), 'lf-zurueck');
     this.doppelt(el, g);
     const w = k.weiterlesen(g.buch);
-    this.held(el, g, { oben: g.autor, unten: [prozent(k.fortschritt(g.werte)), w?.abschnitt.titel].filter(Boolean).join(' · '), knopf: w ? `Ab ${k.ort(w.seite, einheit)} lesen` : '' }, false);
+    this.held(el, g, { oben: g.autor, unten: [prozent(k.fortschritt(g.werte)), g.frueher.length ? `${g.frueher.length + 1}. Durchgang` : '', w?.abschnitt.titel].filter(Boolean).join(' · '), knopf: !w ? '' : w.seite ? `Ab ${k.ort(w.seite, einheit)} lesen` : w.neu ? 'Anfangen' : 'Weiterlesen' }, false);
 
     const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
     const seiten = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
@@ -671,7 +707,7 @@ class Ansicht extends ItemView {
       const reihe = el.createDiv({ cls: 'lf-kopf lf-buchknoepfe' });
       bildknopf(reihe, 'pencil', 'Bearbeiten', () => new Bearbeiten(this.app, plugin, g).open());
       bildknopf(reihe, 'file-text', 'Notiz öffnen', () => void this.app.workspace.getLeaf('tab').openFile(g.datei).catch(meldung));
-      bildknopf(reihe, 'share', 'Weitergeben', () => new Weitergeben(plugin, g.datei.basename, [{ g, notizen: g.notizen }]).open());
+      bildknopf(reihe, 'share', 'Weitergeben', () => new Weitergeben(plugin, g.titel, [{ g, notizen: g.notizen }]).open());
       standKarte(el, plugin, g);
       const angaben = abschnittKarte(el, 'Angaben');
       const { quelle: q } = g;
@@ -693,7 +729,7 @@ class Ansicht extends ItemView {
     const n = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
     const kachel = kacheln(el);
     // Fortschritt, Lesezeit, Seiten und Tempo stehen auf der Buchseite schon oben.
-    if (!g) kachel('Bücher fertig', `${buecher.filter((b) => b.stand === 'Fertig').length} von ${buecher.length}`);
+    if (!g) kachel('Bücher fertig', `${buecher.filter((b) => b.stand === 'Fertig' || b.fertige.length).length} von ${buecher.length}`);
     if (!g) kachel('Lesezeit gesamt', k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)));
     if (!g) kachel('Gelesene Seiten', n.toLocaleString('de-AT'));
     kachel('Heute', k.dauer(min.get(heute) ?? 0));
@@ -796,10 +832,10 @@ class Ansicht extends ItemView {
       const oeffne = feld.createEl('button', { cls: 'lf-buch-oeffnen' });
       titelbild(oeffne, b.bild, b.titel);
       oeffne.createDiv({ cls: 'lf-buch-name', text: b.titel });
-      oeffne.createDiv({ cls: 'lf-leise', text: uhr?.pfad === b.datei.path ? 'Lesezeit läuft' : [b.stand === 'Fertig' ? '' : prozent(wert), b.stand === 'Lese ich' || (b.stand === 'Will ich lesen' && !b.standVonHand) ? '' : b.stand, '★'.repeat(b.bewertung)].filter(Boolean).join(' · ') });
+      oeffne.createDiv({ cls: 'lf-leise', text: uhr?.pfad === b.datei.path ? 'Lesezeit läuft' : [b.stand === 'Fertig' ? '' : prozent(wert), b.stand === 'Lese ich' || (b.stand === 'Will ich lesen' && !b.standVonHand) ? '' : b.stand, '★'.repeat(b.bewertung || (b.frueher.at(-1)?.bewertung ?? 0))].filter(Boolean).join(' · ') });
       oeffne.addEventListener('click', () => this.merke({ buch: b.datei.path }));
       if (weiter && !uhr && b.stand !== 'Fertig' && b.stand !== 'Abgebrochen') {
-        symbol(feld.createDiv({ cls: 'lf-buch-start' }), 'play', `${b.titel}: ${weiter.neu ? 'Anfangen' : 'Weiterlesen'} ab ${k.ort(weiter.seite, b.buch.einheit)}`,
+        symbol(feld.createDiv({ cls: 'lf-buch-start' }), 'play', `${b.titel}: ${weiter.neu ? 'Anfangen' : 'Weiterlesen'}${weiter.seite ? ` ab ${k.ort(weiter.seite, b.buch.einheit)}` : ''}`,
           () => void plugin.starte(b.datei, weiter.abschnitt.id, weiter.seite).catch(meldung));
       }
       return { b, feld, text: `${b.titel} ${b.autor}`.toLowerCase() };
@@ -1283,7 +1319,7 @@ class Eintrag extends Modal {
       }
       laeuft = true;
       try {
-        await this.plugin.aendere(g.datei, (t) => (alt ? k.aendereSitzung(t, alt, sitzung(s)) : k.bucheSitzung(t, sitzung(s), w.wahl)));
+        await this.plugin.buche(g.datei, w.datum, (t) => (alt ? k.aendereSitzung(t, alt, sitzung(s)) : k.bucheSitzung(t, sitzung(s), w.wahl)));
         // Wer weiterliest, hat das Buch nicht mehr weggelegt.
         if (uhr && g.standVonHand && (g.stand === 'Pausiert' || g.stand === 'Abgebrochen')) await this.plugin.setzeStand(g.datei, '');
         if (uhr) await this.plugin.stoppe();

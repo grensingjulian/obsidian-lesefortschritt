@@ -34,7 +34,8 @@ export interface Jahr<B> {
   minuten: number; seiten: number; tage: number; serie: number;
   /** Minuten je Monat, Januar zuerst */
   monate: number[];
-  fertig: B[];
+  /** Je Durchgang ein Eintrag */
+  fertig: { b: B; am: string }[];
   buecher: { b: B; minuten: number }[];
   themen: { name: string; minuten: number }[];
   kapitel: { b: B; titel: string; minuten: number }[];
@@ -54,7 +55,7 @@ export function reihe(tage: Iterable<string>, heute: string): { jetzt: number; l
 
 export interface Lesetag<B> { b: B; minuten: number; sitzungen: Sitzung[] }
 /** Ein Monat („2026-12“) je Tag, das meistgelesene Buch zuerst. Fertig gewordene Bücher stehen auch ohne Lesezeit an ihrem Tag. */
-export function monatsblatt<B extends { buch: Buch; fertig: string }>(alle: B[], monat: string): Map<string, Lesetag<B>[]> {
+export function monatsblatt<B extends { buch: Buch; fertige: string[] }>(alle: B[], monat: string): Map<string, Lesetag<B>[]> {
   const tage = new Map<string, Lesetag<B>[]>();
   const eintrag = (tag: string, b: B) => {
     const liste = tage.get(tag) ?? [];
@@ -70,14 +71,14 @@ export function monatsblatt<B extends { buch: Buch; fertig: string }>(alle: B[],
       x.minuten += minuten;
       x.sitzungen.push(s);
     }
-    if (b.fertig.startsWith(`${monat}-`)) eintrag(b.fertig, b);
+    for (const am of b.fertige) if (am.startsWith(`${monat}-`)) eintrag(am, b);
   }
   for (const liste of tage.values()) liste.sort((x, y) => y.minuten - x.minuten);
   return tage;
 }
 
 /** Zeiten zählen wie überall je Tag, auch über Mitternacht. Seiten und Kapitel zählen am Tag des Beginns. */
-export function jahr<B extends { buch: Buch; themen: string[]; fertig: string; notizen: { datum: string }[] }>(alle: B[], j: string): Jahr<B> {
+export function jahr<B extends { buch: Buch; themen: string[]; fertige: string[]; notizen: { datum: string }[] }>(alle: B[], j: string): Jahr<B> {
   const im = (d: string) => d.startsWith(`${j}-`);
   const buecher = alle.map((b) => ({ b, sitzungen: b.buch.sitzungen.filter((s) => im(s.datum)), je: [...minutenJeTag(b.buch.sitzungen)].filter(([tag]) => im(tag)) }));
   const sitzungen = buecher.flatMap((x) => x.sitzungen);
@@ -95,7 +96,7 @@ export function jahr<B extends { buch: Buch; themen: string[]; fertig: string; n
   return {
     minuten: zeiten.reduce((n, x) => n + x.minuten, 0), tage: tage.size, serie: reihe(tage, '9999-12-31').laengste, monate,
     seiten: sitzungen.reduce((n, s) => n + (s.seiten && !s.seiten.einheit ? seitenzahl(s.seiten) : 0), 0),
-    fertig: alle.filter((b) => im(b.fertig)).sort((a, b) => a.fertig.localeCompare(b.fertig)),
+    fertig: alle.flatMap((b) => b.fertige.filter(im).map((am) => ({ b, am }))).sort((x, y) => x.am.localeCompare(y.am)),
     buecher: absteigend(zeiten),
     themen: absteigend([...themen].map(([name, minuten]) => ({ name, minuten }))),
     kapitel: absteigend(kapitel).slice(0, 5),
@@ -104,6 +105,6 @@ export function jahr<B extends { buch: Buch; themen: string[]; fertig: string; n
 }
 
 /** Jahre mit Lesezeit oder fertigen Büchern, das neueste zuerst, das laufende immer dabei. */
-export function jahre(alle: { buch: Buch; fertig: string }[], heute: string): string[] {
-  return [...new Set([heute, ...alle.flatMap((b) => [b.fertig, ...b.buch.sitzungen.map((s) => s.datum)])].filter(Boolean).map((d) => d.slice(0, 4)))].sort().reverse();
+export function jahre(alle: { buch: Buch; fertige: string[] }[], heute: string): string[] {
+  return [...new Set([heute, ...alle.flatMap((b) => [...b.fertige, ...b.buch.sitzungen.map((s) => s.datum)])].filter(Boolean).map((d) => d.slice(0, 4)))].sort().reverse();
 }
