@@ -1,10 +1,10 @@
 // Buch anlegen, bearbeiten, Kapitel ergänzen.
-import { Modal, Notice, Setting, setIcon, type App } from 'obsidian';
+import { Modal, Notice, setIcon, type App } from 'obsidian';
 import * as k from './kern.ts';
 import * as isbn from './isbn.ts';
 import * as doi from './doi.ts';
 import type Lesefortschritt from './main.ts';
-import { begriffe, knopf, meldung, text } from './bausteine.ts';
+import { begriffe, knopf, meldung, text, Zeile } from './bausteine.ts';
 import { BANDFELDER, buchtitel, dateiname, liesSpanne, nachSuche, OHNE_ANGABEN, titelfeld, VERLAGSFELDER, WERKARTEN, type Werkart } from './quelle.ts';
 import { gleicheIsbn } from './zwilling.ts';
 import { type Quellenstand, ENTWURF_BUCH, entwurfZeile, isbnFeld, alsBand, doiFeld, AUTOR, VORSCHLAEGE, quellenfelder, inhaltsfeld, entwurf, Verwerfen, ENTWURF_KAPITEL } from './buchfelder.ts';
@@ -36,7 +36,7 @@ export class NeuesBuch extends Modal {
     };
     // Ein Feld für beides, damit der Dialog für ein gewöhnliches Buch nicht länger wird.
     let zeigeWahl!: (v: string) => unknown;
-    new Setting(el).setName('Art').addDropdown((d) => {
+    new Zeile(el).setName('Art').addDropdown((d) => {
       zeigeWahl = (v) => d.setValue(v);
       d.addOptions({ Buch: 'Gedrucktes Buch', 'E-Book': 'E-Book (in Prozent)', Hörbuch: 'Hörbuch (in Prozent)', Randnummern: 'Dokument mit Randnummern', ...Object.fromEntries(WERKARTEN.filter(([x]) => x)) }).setValue(werkart || format)
         .onChange((v) => { werkart = WERKARTEN.find(([x]) => x === v)?.[0] ?? ''; if (!werkart) format = v as k.Format; zeigeArt(); });
@@ -68,7 +68,7 @@ export class NeuesBuch extends Modal {
     let anlegen!: { setButtonText(text: string): unknown };
     let seitenFeld: HTMLElement | null = null;
     const einheit = () => (werkart ? '' : k.einheitVon(format));
-    const feld = (name: string, art: 'titel' | 'autor') => new Setting(el).setName(name).addText((t) => {
+    const feld = (name: string, art: 'titel' | 'autor') => new Zeile(el).setName(name).addText((t) => {
       if (art === 'autor') t.setPlaceholder(AUTOR);
       t.setValue(w[art]).onChange((v) => { w[art] = v; neuRechnen(); });
       setzer[art] = (v) => { w[art] = v; t.setValue(v); neuRechnen(); };
@@ -76,7 +76,7 @@ export class NeuesBuch extends Modal {
     feld('Titel', 'titel');
     feld('Autor', 'autor');
     seitenFeld = el.createDiv();
-    const seitenZeile = new Setting(seitenFeld);
+    const seitenZeile = new Zeile(seitenFeld);
     const seitenName = (name: string) => { seitenZeile.setName(name); };
     seitenZeile.addText((t) => {
       t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric';
@@ -105,7 +105,7 @@ export class NeuesBuch extends Modal {
       pruefeVorhanden();
       neuRechnen();
     };
-    new Setting(el.createDiv({ cls: 'lf-fuss' })).addButton((b) => (anlegen = b).setButtonText('Anlegen').setCta().onClick(async () => {
+    new Zeile(el.createDiv({ cls: 'lf-fuss' })).addButton((b) => (anlegen = b).setButtonText('Anlegen').setCta().onClick(async () => {
       if (laeuft) return;
       const name = dateiname(w.titel);
       if (!name) return void new Notice('Bitte einen Titel angeben.');
@@ -164,7 +164,7 @@ export class Bearbeiten extends Modal {
     let laeuft = false;
     let gesucht = { autor: '', seiten: '' };
     const setzer: Partial<Record<keyof typeof w, (v: string) => void>> = {};
-    const feld = (name: string, art: keyof typeof w) => new Setting(el).setName(name).addText((t) => {
+    const feld = (name: string, art: keyof typeof w) => new Zeile(el).setName(name).addText((t) => {
       if (art === 'seiten') { t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric'; }
       if (art === 'autor') t.setPlaceholder(AUTOR);
       t.setValue(w[art]).onChange((v) => { w[art] = v; });
@@ -188,7 +188,7 @@ export class Bearbeiten extends Modal {
     }, g.isbn);
     let zeigeWahl!: (v: string) => unknown, doiZeile!: ReturnType<typeof doiFeld>;
     const quelle = quellenfelder(el, g.quelle, { oben: (box) => {
-      new Setting(box).setName('Art').addDropdown((d) => { zeigeWahl = (v) => d.setValue(v); d.addOptions(Object.fromEntries(WERKARTEN)).setValue(werkart).onChange((v) => { werkart = v as Werkart; zeigeArt(); }); });
+      new Zeile(box).setName('Art').addDropdown((d) => { zeigeWahl = (v) => d.setValue(v); d.addOptions(Object.fromEntries(WERKARTEN)).setValue(werkart).onChange((v) => { werkart = v as Werkart; zeigeArt(); }); });
       doiZeile = doiFeld(box, (_, info) => {
         ({ werkart } = info);
         zeigeWahl(werkart);
@@ -250,7 +250,7 @@ export class Bearbeiten extends Modal {
     const inhalt = () => JSON.stringify([w, themen, werkart, doiZeile.wert(), quelle.stand().w, [...teile], fund, kapitel.filter((z) => z.id || z.titel || z.von)]);
     const vorher = inhalt();
     this.geaendert = () => inhalt() !== vorher;
-    const unten = new Setting(el.createDiv({ cls: 'lf-fuss' }));
+    const unten = new Zeile(el.createDiv({ cls: 'lf-fuss' }));
     unten.addButton((b) => b.setButtonText('Kapitel hinzufügen').onClick(() => zeile({ id: null, titel: '', von: '', weg: false }).focus()));
     unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(async () => {
       if (laeuft) return;
@@ -332,7 +332,7 @@ export class KapitelErgaenzen extends Modal {
     // Der Entwurf eines anderen Buchs bleibt stehen, bis hier etwas eingegeben wird.
     const merker = entwurf(this.app, el, ENTWURF_KAPITEL, () => (eingabe.trim() ? { pfad: path, text: eingabe } : alt && alt.pfad !== path ? alt : null));
     void this.app.vault.cachedRead(this.g.datei).then((t) => { roh = t.replace(/\r\n/g, '\n'); if (eingabe) zeige(); }).catch(meldung);
-    new Setting(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(async () => {
+    new Zeile(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(async () => {
       const inhalt = k.liesInhalt(eingabe, this.g.buch.einheit, this.g.buch.gesamt);
       if (laeuft || (!inhalt.zeilen.length && !inhalt.ende)) return;
       laeuft = true;

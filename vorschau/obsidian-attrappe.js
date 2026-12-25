@@ -73,11 +73,11 @@ export class Setting {
     this.descEl = info.createDiv({ cls: 'setting-item-description' });
     this.controlEl = this.settingEl.createDiv({ cls: 'setting-item-control' });
   }
-  // aria-label nur für die Prüfungen, Obsidian verbindet Name und Feld nicht.
-  setName(n) { this.n = n; this.nameEl.textContent = n; this.controlEl.querySelector('input,select')?.setAttribute('aria-label', n); return this; }
+  // Wie in Obsidian: Name und Feld sind nicht verbunden, das macht erst das Plugin.
+  setName(n) { this.nameEl.textContent = n; return this; }
   setDesc(t) { this.descEl.textContent = t; return this; }
-  addText(f) { const i = this.controlEl.createEl('input', { attr: { type: 'text', 'aria-label': this.n } }); const t = { inputEl: i, setPlaceholder(p) { i.placeholder = p; return t; }, setValue(v) { i.value = v; return t; }, onChange(g) { i.addEventListener('input', () => g(i.value)); return t; } }; f(t); return this; }
-  addDropdown(f) { const s = this.controlEl.createEl('select', { cls: 'dropdown', attr: { 'aria-label': this.n } }); const t = { addOptions(o) { for (const [v, x] of Object.entries(o)) s.createEl('option', { value: v, text: x }); return t; }, setValue(v) { s.value = v; return t; }, onChange(g) { s.addEventListener('change', () => g(s.value)); return t; } }; f(t); return this; }
+  addText(f) { const i = this.controlEl.createEl('input', { attr: { type: 'text' } }); const t = { inputEl: i, setPlaceholder(p) { i.placeholder = p; return t; }, setValue(v) { i.value = v; return t; }, onChange(g) { i.addEventListener('input', () => g(i.value)); return t; } }; f(t); return this; }
+  addDropdown(f) { const s = this.controlEl.createEl('select', { cls: 'dropdown' }); const t = { addOptions(o) { for (const [v, x] of Object.entries(o)) s.createEl('option', { value: v, text: x }); return t; }, setValue(v) { s.value = v; return t; }, onChange(g) { s.addEventListener('change', () => g(s.value)); return t; } }; f(t); return this; }
   addButton(f) { const e = this.controlEl.createEl('button'); const b = { buttonEl: e, setButtonText(t) { e.textContent = t; return b; }, setCta() { e.className = 'mod-cta'; return b; }, setDisabled(v) { e.disabled = v; return b; }, setWarning() { e.className = 'mod-warning'; return b; }, onClick(g) { e.addEventListener('click', g); return b; } }; f(b); return this; }
   addToggle(f) { this.settingEl.addClass('mod-toggle'); const e = this.controlEl.createDiv({ cls: 'checkbox-container' }); const t = { setValue(v) { e.classList.toggle('is-enabled', v); return t; }, onChange(g) { e.addEventListener('click', () => g(e.classList.toggle('is-enabled'))); return t; } }; f(t); return this; }
 }

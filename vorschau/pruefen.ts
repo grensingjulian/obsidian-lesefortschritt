@@ -1115,6 +1115,10 @@ const anfang = async ({ s, breit, reiter, hinweis }: Seite) => {
   await s.getByLabel('Bis Seite').fill('12');
   await s.getByText('Speichern', { exact: true }).click();
   await s.getByText('Ab S. 13 lesen').waitFor();
+  // Ohne Seitenzahl des Buchs gibt es keinen Anteil und kein Ende
+  await s.locator('.lf-held').getByText('Seitenzahl fehlt', { exact: true }).waitFor();
+  assert.ok(!(await s.locator('.lf-held').textContent())!.includes('%'));
+  assert.match((await s.locator('.lf-kapitel').textContent())!, /ab S\.\s1(?!–)/);
   // Kapitel ergänzen: der Entwurf bleibt, bis er gespeichert ist
   const kapitel = s.getByLabel('Kapitel', { exact: true });
   await s.getByText('Kapitel ergänzen', { exact: true }).click();
@@ -1177,6 +1181,18 @@ const ordnung = async ({ s, thema, breit, zuBereich }: Seite) => {
 const breiten = async (h: Seite) => {
   const { s, breit, reiter, zuBereich } = h, soll = s.viewportSize()!.width;
   const passt = async (wo: string) => assert.equal(await breit(), soll, `${wo} bei ${soll}`);
+  // Ein einziges langes Wort schiebt nichts zur Seite, und Knöpfe im Dialog sind am Telefon groß genug
+  await s.getByLabel('Neues Buch anlegen').click();
+  await s.getByLabel('Titel', { exact: true }).fill('Donaudampfschifffahrt'.repeat(6));
+  const dialog = () => s.locator('.modal-content').evaluate((e: HTMLElement) => [e.scrollWidth - e.clientWidth, Math.min(...[...e.querySelectorAll<HTMLElement>('button, select')].filter((x) => x.checkVisibility()).map((x) => x.offsetHeight))]);
+  const gross = async () => { const [quer, hoch] = await dialog(); assert.ok(quer! <= 0 && (soll > 600 || hoch! >= 44), `Dialog bei ${soll}: ${quer} zu breit, Knopf ${hoch} hoch`); };
+  await gross();
+  await s.getByText('Anlegen', { exact: true }).click();
+  await s.locator('.lf-held').getByText('Lesezeit nachtragen').click();
+  await gross();
+  await s.keyboard.press('Escape');
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await zuBereich('Bücher');
   for (const x of ['Planen', 'Notizen', 'Statistik', 'Bücher']) { await zuBereich(x); await passt(x); }
   for (let i = 0; i < 6; i++) {
     await s.keyboard.press('Tab');

@@ -50,6 +50,7 @@ export class FotoLesen extends Modal {
   override onOpen() {
     const { a, schluessel, contentEl: el } = this;
     this.titleEl.setText(a.titel);
+    el.addClass('lf-dialog');
     a.kopf?.(el);
     if (schluessel) this.direkt(el);
     el.createEl('h4', { text: schluessel ? 'Oder über die Claude-App' : 'Über die Claude-App' });

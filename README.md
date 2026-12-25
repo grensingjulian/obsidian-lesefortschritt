@@ -9,7 +9,7 @@ Für alle, die Sachbücher, Lehrbücher und Aufsätze lesen, und zwar nicht imme
 1. **Installieren.** Unter Einstellungen → Community-Plugins das Plugin **BRAT** installieren und einschalten, dort „Add beta plugin“ wählen und `grensingjulian/obsidian-lesefortschritt` eintragen. Danach „Lesefortschritt“ einschalten.
 2. **Öffnen.** Auf das Buchsymbol in der Seitenleiste tippen, oder in der Befehlspalette „Lesefortschritt“ suchen.
 3. **Buch anlegen.** Der Titel genügt. Mit der ISBN kommen Autor, Seitenzahl und Titelbild dazu, das Inhaltsverzeichnis lässt sich abtippen oder fotografieren.
-4. **Lesen.** „Weiterlesen“ startet die Uhr. Am Ende „Beenden“ und die letzte Seite eintragen.
+4. **Lesen.** „Ab S. 1 lesen“ startet die Uhr, später „Weiterlesen“. Am Ende „Beenden“ und die letzte Seite eintragen.
 
 Nur zum Ausprobieren: [Beispiel-Dogmatik.md](Beispiel-Dogmatik.md) in den Vault legen (erfundene Lesedaten).
 
@@ -43,7 +43,7 @@ Ans Lesen erinnern kann das Plugin bei geschlossener App nicht, „Kurzbefehle�
 Von selbst nichts. Drei Dinge fragen im Netz nach, und nur, wenn du darauf tippst:
 
 - **ISBN suchen:** Die ISBN geht an die Deutsche Nationalbibliothek und Open Library, von dort kommen auch die Titelbilder.
-- **DOI suchen:** Die DOI geht an Crossref, sonst an doi.org.
+- **DOI suchen:** Die DOI geht an Crossref, sonst an doi.org. Bei Büchern und Beiträgen aus Sammelbänden folgt mit der gefundenen ISBN das Titelbild wie oben.
 - **Fotos scannen:** Entweder über die Claude-App: Auftrag kopieren, dort mit den Fotos senden, Antwort einfügen. Oder direkt mit eigenem Claude-API-Schlüssel, dann gehen die ausgewählten Fotos an Anthropic und kosten dort Guthaben. Der Schlüssel liegt unverschlüsselt im Speicher des Geräts, nicht im Vault.
 
 ## Mehr

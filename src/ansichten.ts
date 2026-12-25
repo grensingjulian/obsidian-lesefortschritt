@@ -1,5 +1,5 @@
 // Karten und Dialoge, die nicht zum Kern der Buchansicht gehören.
-import { Modal, Notice, setIcon, Setting, type TFile } from 'obsidian';
+import { Modal, Notice, setIcon, type TFile } from 'obsidian';
 import * as k from './kern.ts';
 import { bibelkapitel } from './bibel.ts';
 import * as l from './lernen.ts';
@@ -11,7 +11,7 @@ import type { Geladen } from './typen.ts';
 import { istZitat, Weitergeben, zitatstelle } from './weitergeben.ts';
 import { werkzahl } from './quelle.ts';
 import { mitFundstelle } from './zitate.ts';
-import { abschnittKarte, auswahl, balken, bildknopf, kacheln, knopf, kopiere, loeschknopf, meldung, prozent, rang, saeulen, symbol } from './bausteine.ts';
+import { abschnittKarte, auswahl, balken, bildknopf, kacheln, knopf, kopiere, loeschknopf, meldung, prozent, rang, saeulen, symbol, Zeile } from './bausteine.ts';
 
 const datumLang = (d: string) => `${k.datumKurz(d)}${d.slice(0, 4)}`;
 
@@ -45,7 +45,7 @@ export class NochmalLesen extends Modal {
     this.titleEl.setText('Noch einmal lesen');
     el.createEl('p', { text: `„${g.titel}“ beginnt von vorne, der Fortschritt steht wieder bei 0 %.` });
     el.createEl('p', { cls: 'lf-leise', text: 'Lesezeiten, Fertig-Datum, Bewertung und Fazit von bisher bleiben in der Buchnotiz und zählen in der Statistik weiter mit. Kapitel mit „nochmal lesen“ bleiben auch unter „Heute wiederholen“.' });
-    new Setting(el).addButton((b) => b.setButtonText('Von vorne beginnen').setCta().onClick(() => { this.close(); void this.plugin.beginneNeu(g).catch(meldung); }));
+    new Zeile(el).addButton((b) => b.setButtonText('Von vorne beginnen').setCta().onClick(() => { this.close(); void this.plugin.beginneNeu(g).catch(meldung); }));
   }
   override onClose() { this.contentEl.empty(); }
 }
@@ -69,11 +69,11 @@ class Bewerten extends Modal {
     const zeige = () => wahl.forEach((b, i) => { b.setText(i < bewertung ? '★' : '☆'); b.setAttribute('aria-pressed', String(i < bewertung)); });
     zeige();
     if (g.stand === 'Fertig') {
-      new Setting(el).setName('Fertig am').addText((t) => { t.inputEl.type = 'date'; t.setValue(fertig).onChange((v) => { fertig = v; }); });
+      new Zeile(el).setName('Fertig am').addText((t) => { t.inputEl.type = 'date'; t.setValue(fertig).onChange((v) => { fertig = v; }); });
     }
     const fazit = el.createEl('textarea', { cls: 'lf-gliederung', attr: { rows: '4', 'aria-label': 'Fazit', placeholder: 'Dein Fazit in ein, zwei Sätzen' } });
     fazit.value = g.fazit;
-    new Setting(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => {
+    new Zeile(el).addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => {
       this.plugin.app.fileManager.processFrontMatter(g.datei, (f) => {
         if (bewertung) f.bewertung = bewertung; else delete f.bewertung;
         const text = fazit.value.replace(/\s+/g, ' ').trim();
@@ -106,7 +106,10 @@ function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k
   return zeile;
 }
 
-const kapitelStand = (w: k.Wert) => [w.abschnitt.seiten ? k.seitenFest(w.abschnitt.seiten) : '', w.abschnitt.status === '/' && w.anteil ? prozent(w.anteil) : k.STATUS[w.abschnitt.status], w.minuten ? k.dauer(w.minuten) : ''].filter(Boolean).join(' · ');
+/** Ohne Seitenzahl des Buchs ist das Ende des letzten Kapitels nur geschätzt, eine Prozentzahl wäre erfunden. */
+export const endeUnklar = (g: Geladen, a: k.Abschnitt) => g.buch.endeOffen && !!a.seiten && g.buch.abschnitte.every((x) => !x.seiten || x.seiten.von <= a.seiten!.von);
+export const kapitelSeiten = (g: Geladen, a: k.Abschnitt) => (!a.seiten ? '' : endeUnklar(g, a) ? `ab ${k.ortFest(a.seiten.von, g.buch.einheit)}` : k.seitenFest(a.seiten));
+const kapitelStand = (g: Geladen, w: k.Wert) => [kapitelSeiten(g, w.abschnitt), w.abschnitt.status === '/' && w.anteil && !endeUnklar(g, w.abschnitt) ? prozent(w.anteil) : k.STATUS[w.abschnitt.status], w.minuten ? k.dauer(w.minuten) : ''].filter(Boolean).join(' · ');
 const tageText = (x: number) => (x === 1 ? '1\u00a0Tag' : `${x}\u00a0Tage`);
 
 function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
@@ -161,7 +164,7 @@ function termine(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
     const fertig = (x: (typeof zeilen)[number]) => Number(x.abschnitt.status === 'x' || x.abschnitt.status === '>' || x.w.anteil >= 1);
     zeilen.sort((x, y) => fertig(x) - fertig(y));
     const zeige = (wo: HTMLElement, x: (typeof zeilen)[number]) =>
-      kapitelZeile(wo, plugin, x.b, x.abschnitt, [x.abschnitt === p.naechstes?.abschnitt ? 'als Nächstes' : '', kapitelStand(x.w)].filter(Boolean).join(' · '));
+      kapitelZeile(wo, plugin, x.b, x.abschnitt, [x.abschnitt === p.naechstes?.abschnitt ? 'als Nächstes' : '', kapitelStand(x.b, x.w)].filter(Boolean).join(' · '));
     for (const x of zeilen.slice(0, 5)) zeige(box, x);
     if (zeilen.length > 5) {
       const rest = box.createEl('details', { cls: 'lf-rest' });
@@ -189,7 +192,7 @@ function sammlungen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]
   }
   const werte = buecher.flatMap((g) => g.werte.filter((w) => l.hatMarke(w.abschnitt, marke)).map((w) => ({ g, w })));
   karte.createDiv({ cls: 'lf-leise', text: `${werte.length} Kapitel, ${k.dauer(werte.reduce((n, x) => n + x.w.minuten, 0))} gelesen` });
-  for (const { g, w } of werte) kapitelZeile(karte, plugin, g, w.abschnitt, kapitelStand(w));
+  for (const { g, w } of werte) kapitelZeile(karte, plugin, g, w.abschnitt, kapitelStand(g, w));
 }
 
 /** Ob mit alter oder neuer Vorsilbe: Zwei gleiche Namen wären nicht zu unterscheiden. */
@@ -217,17 +220,17 @@ class Zuordnen extends Modal {
     let namensfeld!: HTMLInputElement, suche!: HTMLInputElement, selbstGesucht = !!alt || termin;
     // Wer „Taufe“ eintippt, sieht gleich die Kapitel mit „Taufe“ im Titel.
     const neuerName = (v: string) => { name = v; if (!selbstGesucht) { suche.value = v; zeige(); } };
-    new Setting(el).setName('Name').addText((t) => {
+    new Zeile(el).setName('Name').addText((t) => {
       namensfeld = t.inputEl;
       t.setPlaceholder(termin ? 'Prüfung, Predigt, Lesekreis …' : 'Rechtfertigung').setValue(name).onChange(neuerName);
     });
-    if (termin) new Setting(el).setName('Datum').addText((t) => { t.inputEl.type = 'date'; t.setValue(datum).onChange((v) => { datum = v; }); });
+    if (termin) new Zeile(el).setName('Datum').addText((t) => { t.inputEl.type = 'date'; t.setValue(datum).onChange((v) => { datum = v; }); });
     // Vorschläge aus der Dogmatik nur, wenn auch Theologie im Regal steht.
     else if (!alt && buecher.some((g) => g.themen.some((x) => /theolog|dogmati/i.test(x)))) {
       const reihe = el.createDiv({ cls: 'lf-themen' });
       for (const x of LEHRSTUECKE.filter((y) => !vorhandene.some((v) => gleicherName(v, y)))) knopf(reihe, x, () => { namensfeld.value = x; neuerName(x); });
     }
-    new Setting(el).setName('Suchen').addText((t) => {
+    new Zeile(el).setName('Suchen').addText((t) => {
       suche = t.inputEl;
       t.setPlaceholder('Kapitel, Buch oder Sammlung').onChange(() => { selbstGesucht = true; zeige(); });
     });
@@ -289,7 +292,7 @@ class Zuordnen extends Modal {
         plugin.zeichne();
       } catch (e) { meldung(e); } finally { laeuft = false; }
     };
-    const unten = new Setting(el.createDiv({ cls: 'lf-fuss' }));
+    const unten = new Zeile(el.createDiv({ cls: 'lf-fuss' }));
     if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void schreibe(''));
     unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => {
       const neu = l.alsMarke(art, name, alt);
@@ -450,9 +453,9 @@ class ZielSetzen extends Modal {
     const themen = [...new Set([...plugin.themen, ...(alt?.thema ? [alt.thema] : [])])];
     let thema = alt?.thema ?? '', je: r.Ziel['je'] = alt?.je ?? 'tag';
     let stunden = alt ? String(Math.floor(alt.minuten / 60)) : '0', minuten = alt ? String(alt.minuten % 60) : '30';
-    new Setting(el).setName('Thema').addDropdown((d) => d.addOptions({ '': 'Alle Bücher', ...Object.fromEntries(themen.map((x) => [x, x])) }).setValue(thema).onChange((v) => { thema = v; }));
-    new Setting(el).setName('Zeitraum').addDropdown((d) => d.addOptions({ tag: 'Am Tag', woche: 'In der Woche' }).setValue(je).onChange((v) => { je = v as r.Ziel['je']; }));
-    const zahl = (name: string, wert: string, setze: (v: string) => void) => new Setting(el).setName(name).addText((t) => {
+    new Zeile(el).setName('Thema').addDropdown((d) => d.addOptions({ '': 'Alle Bücher', ...Object.fromEntries(themen.map((x) => [x, x])) }).setValue(thema).onChange((v) => { thema = v; }));
+    new Zeile(el).setName('Zeitraum').addDropdown((d) => d.addOptions({ tag: 'Am Tag', woche: 'In der Woche' }).setValue(je).onChange((v) => { je = v as r.Ziel['je']; }));
+    const zahl = (name: string, wert: string, setze: (v: string) => void) => new Zeile(el).setName(name).addText((t) => {
       t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric';
       t.setValue(wert).onChange(setze);
     });
@@ -464,7 +467,7 @@ class ZielSetzen extends Modal {
       this.close();
       plugin.zeichne();
     };
-    const unten = new Setting(el);
+    const unten = new Zeile(el);
     if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void fertig(null).catch(meldung));
     unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => {
       const summe = Number(stunden || 0) * 60 + Number(minuten || 0);

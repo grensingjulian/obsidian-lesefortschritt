@@ -1,6 +1,6 @@
 // Dialog zum Schreiben einer Lesenotiz, mit Bildern und Zitat aus dem Foto.
-import { Modal, Notice, Setting, debounce } from 'obsidian';
-import { begriffe, knopf, meldung } from './bausteine.ts';
+import { Modal, Notice, debounce } from 'obsidian';
+import { begriffe, knopf, meldung, Zeile } from './bausteine.ts';
 import { alsJpeg, fotoknopf, FotoLesen } from './foto.ts';
 import * as k from './kern.ts';
 import type Lesefortschritt from './main.ts';
@@ -52,7 +52,7 @@ export class NotizSchreiben extends Modal {
     const knoepfe = n.ARTEN.map((a) => knopf(reihe, a, () => { art = a; merke(); zeige(); feld.focus(); }));
     const kapitel = () => k.abschnittZuSeite(g.buch, k.liesZahl(seite))?.titel ?? '';
     let seitenfeld!: HTMLInputElement;
-    new Setting(el).setName(k.WORT[einheit].eins).addText((t) => {
+    new Zeile(el).setName(k.WORT[einheit].eins).addText((t) => {
       seitenfeld = t.inputEl;
       if (!roemisch && !/^[ivxlcd]+$/i.test(seite)) { t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric'; }
       t.setPlaceholder('optional').setValue(seite).onChange((v) => { seite = v.trim(); merke(); zeige(); });
@@ -126,7 +126,7 @@ export class NotizSchreiben extends Modal {
     // In einem Biologiebuch wäre das Feld nur im Weg.
     const biblisch = !g.themen.length || g.themen.some((x) => /theolog|bibel|relig|dogmati|exege|predigt/i.test(x)) || g.notizen.some((e) => e.bibel.length);
     let bibelfeld: HTMLInputElement | null = null;
-    if (biblisch) new Setting(el).setName('Bibelstelle').addText((t) => { bibelfeld = t.inputEl; t.setPlaceholder('Röm 3,28').setValue(bibel).onChange((v) => { bibel = v; merke(); }); });
+    if (biblisch) new Zeile(el).setName('Bibelstelle').addText((t) => { bibelfeld = t.inputEl; t.setPlaceholder('Röm 3,28').setValue(bibel).onChange((v) => { bibel = v; merke(); }); });
     // Auf die häufigsten beschränken, sonst schieben die Vorschläge den Knopf aus dem Bild.
     begriffe(el, 'Stichworte', 'Gnade, Freier Wille', plugin.stichworte.slice(0, 8), stichworte, (v) => { if (v.join() !== stichworte.join()) { stichworte = v; merke(); } });
 
@@ -154,7 +154,7 @@ export class NotizSchreiben extends Modal {
         new Notice('Gespeichert.');
       } catch (e) { meldung(e); } finally { laeuft = false; }
     };
-    new Setting(el.createDiv({ cls: 'lf-fuss' }))
+    new Zeile(el.createDiv({ cls: 'lf-fuss' }))
       .addButton((b) => b.setButtonText('Speichern und nächste').onClick(() => void speichern(true)))
       .addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => void speichern(false)));
     if (this.start.foto) anhaengen.click(); else feld.focus();

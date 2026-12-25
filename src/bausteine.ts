@@ -143,10 +143,19 @@ export function rang(karte: HTMLElement, eintraege: { name: string; minuten: num
 
 const gleich = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+/** Zeile in einem Dialog. Obsidian verbindet Name und Feld nicht, VoiceOver sagte sonst nur „Textfeld“. */
+export class Zeile extends Setting {
+  constructor(el: HTMLElement) { super(el); this.settingEl.addClass('lf-feldzeile'); }
+  override setName(name: string) { super.setName(name); return this.beschrifte(); }
+  override addText(f: Parameters<Setting['addText']>[0]) { super.addText(f); return this.beschrifte(); }
+  override addDropdown(f: Parameters<Setting['addDropdown']>[0]) { super.addDropdown(f); return this.beschrifte(); }
+  private beschrifte() { this.controlEl.querySelector('input, select')?.setAttribute('aria-label', this.nameEl.textContent ?? ''); return this; }
+}
+
 /** Mehrere Begriffe antippen oder mit Komma getrennt eintippen. */
 export function begriffe(el: HTMLElement, name: string, hinweis: string, vorschlaege: string[], start: string[], setze: (v: string[]) => void) {
   let feld!: HTMLInputElement;
-  new Setting(el).setName(name).addText((t) => {
+  new Zeile(el).setName(name).addText((t) => {
     feld = t.inputEl;
     t.setPlaceholder(hinweis).setValue(start.join(', ')).onChange(() => neu());
   });

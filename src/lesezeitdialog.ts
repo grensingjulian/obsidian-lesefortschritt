@@ -1,8 +1,8 @@
 // Lesezeit eintragen, ändern oder beenden.
-import { Modal, Notice, Setting, type App } from 'obsidian';
+import { Modal, Notice, type App } from 'obsidian';
 import * as k from './kern.ts';
 import type Lesefortschritt from './main.ts';
-import { knopf, loeschknopf, meldung } from './bausteine.ts';
+import { knopf, loeschknopf, meldung, Zeile } from './bausteine.ts';
 import { geraeteversatz, versatz, zonenname } from './zeit.ts';
 import type { Geladen, Uhr } from './typen.ts';
 
@@ -45,7 +45,7 @@ export class Eintrag extends Modal {
     if (alt) {
       const namen = g.buch.abschnitte.map((x) => x.id);
       const alle = namen.includes(alt.abschnitt) ? namen : [alt.abschnitt, ...namen];
-      new Setting(el).setName('Kapitel').addDropdown((d) => d.addOptions(Object.fromEntries(alle.map((x) => [x, x])))
+      new Zeile(el).setName('Kapitel').addDropdown((d) => d.addOptions(Object.fromEntries(alle.map((x) => [x, x])))
         .setValue(alt.abschnitt).onChange((v) => { this.abschnitt = v; zeigeVerteilung(); }));
     } else el.createEl('p', { text: this.abschnitt });
     // Beim Beenden genügt meist die letzte Seite, alles andere ist eingeklappt.
@@ -72,7 +72,7 @@ export class Eintrag extends Modal {
     // Ohne Seite bleibt der Fortschritt stehen, darum erst beim zweiten Tipp.
     let ohneSeite = false, speichern: { setButtonText(text: string): unknown } | null = null;
     const feld = (ziel: HTMLElement, name: string, typ: string, wert: string, setze: (v: string) => void, hinweis = '') =>
-      new Setting(ziel).setName(name).addText((t) => {
+      new Zeile(ziel).setName(name).addText((t) => {
         eingabe ??= t.inputEl;
         t.inputEl.type = typ;
         if (typ === 'number') t.inputEl.inputMode = 'numeric';
@@ -108,7 +108,7 @@ export class Eintrag extends Modal {
         verteilung.createDiv({ cls: 'lf-leise', text: `${g.buch.abschnitte.find((y) => y.id === id)!.titel}: ${x.seiten} ${x.seiten === 1 ? eins : viele}, ${k.dauer(x.minuten)}` });
       }
     };
-    if (a && !alt) new Setting(mehr).setName('Status').addDropdown((d) => d
+    if (a && !alt) new Zeile(mehr).setName('Status').addDropdown((d) => d
       .addOptions({ auto: 'automatisch', '/': k.STATUS['/'], x: k.STATUS.x, '>': k.STATUS['>'] })
       .setValue('auto').onChange((v) => { w.wahl = v === 'auto' ? null : (v as k.Status); }));
 
@@ -147,7 +147,7 @@ export class Eintrag extends Modal {
         this.close();
       } catch (e) { meldung(e); } finally { laeuft = false; }
     };
-    const unten = new Setting(el.createDiv({ cls: 'lf-fuss' }));
+    const unten = new Zeile(el.createDiv({ cls: 'lf-fuss' }));
     if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void this.plugin.aendere(g.datei, (t) => k.aendereSitzung(t, alt, null)).then(() => this.close()).catch(meldung));
     const verwirf = () => { void this.plugin.stoppe().catch(meldung); this.close(); };
     if (versehen) knopf(unten.controlEl, 'Verwerfen', verwirf, true);
@@ -169,7 +169,7 @@ export class LiestDuNoch extends Modal {
     this.titleEl.setText('Liest du noch?');
     this.contentEl.createEl('p', { text: `Deine Lesezeit läuft seit ${k.dauer(k.gelaufen(this.uhr, Date.now()) / 60000)}: ${this.uhr.abschnitt}` });
     const antwort = (tut: () => Promise<void>) => () => { this.close(); void tut().catch(meldung); };
-    new Setting(this.contentEl)
+    new Zeile(this.contentEl)
       .addButton((b) => b.setButtonText('Nein, beenden').onClick(antwort(() => this.plugin.beende())))
       .addButton((b) => b.setButtonText('Ja, weiter').setCta().onClick(antwort(() => this.plugin.bestaetige())));
   }

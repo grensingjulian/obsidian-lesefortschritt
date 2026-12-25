@@ -322,6 +322,7 @@ export default class Lesefortschritt extends Plugin {
   /** Vom Kreis vor dem Kapitel: Ein falscher Tipp lässt sich zurücknehmen. */
   async wechsleStatus(datei: TFile, a: k.Abschnitt, neu: k.Status) {
     const gemerkt = await this.buche(datei, k.lokal(new Date()).datum, (t) => k.setzeStatus(t, a.id, neu));
+    this.zeichne(); // gleich, sonst verpufft der zweite von zwei schnellen Tipps
     // Nur wenn der Status inzwischen nicht anders geändert wurde.
     this.zuruecknehmbar(`${k.STATUS[neu][0]!.toUpperCase()}${k.STATUS[neu].slice(1)}: ${a.titel}`, async () => {
       await this.aendere(datei, (t) => (k.parseBuch(t).abschnitte.find((x) => x.id === a.id)?.status === neu ? k.setzeStatus(t, a.id, a.status) : t));

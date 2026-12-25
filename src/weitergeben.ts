@@ -1,7 +1,7 @@
 // Dialog: Zusammenfassung, Zitate mit Fundstelle, Quellenangabe, BibTeX und Karteikarten kopieren, teilen oder speichern.
-import { Modal, Notice, Setting } from 'obsidian';
+import { Modal, Notice } from 'obsidian';
 import * as aus from './ausgabe.ts';
-import { auswahl as waehle, knopf, kopiere, meldung } from './bausteine.ts';
+import { auswahl as waehle, knopf, kopiere, meldung, Zeile } from './bausteine.ts';
 import { lokal, ort } from './kern.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './typen.ts';
@@ -120,7 +120,7 @@ export class Weitergeben extends Modal {
     const beispiel = box.createEl('p', { cls: 'lf-quelle' });
     const knoepfe = box.createDiv();
     let kopieren!: HTMLButtonElement;
-    new Setting(knoepfe).addButton((b) => { kopieren = b.buttonEl; b.onClick(() => kopiere(text())); });
+    new Zeile(knoepfe).addButton((b) => { kopieren = b.buttonEl; b.onClick(() => kopiere(text())); });
     this.wege(knoepfe, 'Zitate', 'md', text, text, 'Zitate als Notiz speichern', '', 'Zitate teilen');
     const zeige = () => {
       const da = gewaehlte(), eins = da[0] ?? stellen[0]?.z;
@@ -148,7 +148,7 @@ export class Weitergeben extends Modal {
     const hinweis = el.createEl('p', { cls: 'lf-leise' });
     const knoepfe = el.createDiv();
     let kopieren!: HTMLButtonElement;
-    new Setting(knoepfe).addButton((b) => { kopieren = b.buttonEl; b.onClick(() => kopiere(literatur(quellen()))); });
+    new Zeile(knoepfe).addButton((b) => { kopieren = b.buttonEl; b.onClick(() => kopiere(literatur(quellen()))); });
     knoepfe.createEl('p', { cls: 'lf-leise', text: 'BibTeX ist für Programme wie Zotero, Citavi oder LaTeX.' });
     const bib = () => bibtex(quellen());
     this.wege(knoepfe, 'Literatur', 'bib', bib, bib, 'BibTeX speichern', 'BibTeX kopieren', 'BibTeX teilen');
@@ -168,7 +168,7 @@ export class Weitergeben extends Modal {
   }
 
   private wege(el: HTMLElement, art: string, endung: string, text: () => string, zumSpeichern: () => string, speichern: string, kopieren = 'Kopieren', teilen = 'Teilen') {
-    const reihe = new Setting(el);
+    const reihe = new Zeile(el);
     const name = `${this.name} – ${art}`;
     if (kopieren) reihe.addButton((b) => b.setButtonText(kopieren).onClick(() => kopiere(text())));
     if (typeof navigator.share === 'function') {

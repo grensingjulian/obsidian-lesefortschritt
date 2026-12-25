@@ -1,11 +1,11 @@
 // Felder, die beim Anlegen und Bearbeiten eines Buchs gleich sind.
-import { Modal, Notice, Setting, type App } from 'obsidian';
+import { Modal, Notice, type App } from 'obsidian';
 import * as k from './kern.ts';
 import * as isbn from './isbn.ts';
 import * as scan from './scan.ts';
 import * as doi from './doi.ts';
 import type Lesefortschritt from './main.ts';
-import { knopf, meldung } from './bausteine.ts';
+import { knopf, meldung, Zeile } from './bausteine.ts';
 import { FotoLesen } from './foto.ts';
 import { mitUntertitel, nachSuche, ohneHg, VERLAGSFELDER, type Verlagsangaben, type Werkart } from './quelle.ts';
 import { sucheIsbn, sucheDoi } from './buchdienst.ts';
@@ -13,7 +13,7 @@ import { sucheIsbn, sucheDoi } from './buchdienst.ts';
 /** Zeile mit Eingabe und „Suchen“. Zurück kommt, was gerade im Feld steht, und das Ein- und Ausblenden. */
 function suchfeld<T extends { titel: string; autor: string; verlag: string; jahr: string }>(el: HTMLElement, name: string, platzhalter: string, wert: string, pruefe: (text: string) => string | null, suche: (nummer: string) => Promise<T[]>, gefunden: (nummer: string, info: T) => void) {
   let eingabe = wert, laeuft = false;
-  const zeile = new Setting(el).setName(name).addText((t) => {
+  const zeile = new Zeile(el).setName(name).addText((t) => {
     t.inputEl.autocomplete = 'off';
     t.inputEl.addClass('lf-isbn');
     t.setPlaceholder(platzhalter).setValue(wert).onChange((v) => { eingabe = v; });
@@ -59,7 +59,7 @@ export function quellenfelder(el: HTMLElement, start: Verlagsangaben, { stand, g
   oben?.(box);
   const felder = VERLAGSFELDER.map(([art, name, arten]) => {
     let feld!: HTMLInputElement;
-    const zeile = new Setting(box).setName(name).addText((t) => { feld = t.inputEl; t.setValue(w[art]).onChange((v) => { w[art] = v; geaendert(); }); }).settingEl;
+    const zeile = new Zeile(box).setName(name).addText((t) => { feld = t.inputEl; t.setValue(w[art]).onChange((v) => { w[art] = v; geaendert(); }); }).settingEl;
     return { art, feld, zeile, arten };
   });
   return {
@@ -116,7 +116,7 @@ export function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v:
   scannen.addEventListener('click', () => new FotoLesen(plugin.app, plugin.schluessel(), {
     titel: 'Inhaltsverzeichnis scannen', hoechstens: 12, dauer: 'Liest die Fotos. Das dauert etwa eine Minute, lass Obsidian solange offen.',
     aufnahme: 'Fotografiere die Seiten aufrecht, möglichst flach und bei gutem Licht.',
-    kopf: (x) => new Setting(x).setName('Umfang').addDropdown((d) => d.addOptions({ alles: 'Alle Ebenen', haupt: 'Nur Hauptkapitel' }).setValue(plugin.daten.tiefe)
+    kopf: (x) => new Zeile(x).setName('Umfang').addDropdown((d) => d.addOptions({ alles: 'Alle Ebenen', haupt: 'Nur Hauptkapitel' }).setValue(plugin.daten.tiefe)
       .onChange((v) => { plugin.daten.tiefe = v as scan.Tiefe; void plugin.sichere().catch(meldung); })),
     auftrag: () => scan.auftrag(plugin.daten.tiefe),
     schritte: ['In der Claude-App einfügen, Fotos des Inhaltsverzeichnisses anhängen und senden.', 'Die Antwort kopieren und hier ins Kapitelfeld einfügen.'],
@@ -152,7 +152,7 @@ export class Verwerfen extends Modal {
   override onOpen() {
     this.titleEl.setText('Änderungen verwerfen?');
     this.contentEl.createEl('p', { text: 'Du hast etwas geändert und noch nicht gespeichert.' });
-    new Setting(this.contentEl)
+    new Zeile(this.contentEl)
       .addButton((b) => b.setButtonText('Verwerfen').setWarning().onClick(() => { this.close(); this.ja(); }))
       .addButton((b) => b.setButtonText('Weiter bearbeiten').setCta().onClick(() => this.close()));
   }

@@ -14,6 +14,7 @@ export class Vergleichen extends Modal {
   override onOpen() {
     const { plugin, paar, contentEl: el } = this;
     this.titleEl.setText('Doppeltes Buch?');
+    el.addClass('lf-dialog');
     el.createEl('p', { text: 'Diese beiden Notizen gehören vermutlich zum selben Buch. Solange beide zählen, sind gemeinsame Lesezeiten in der Statistik doppelt.' });
     paar.forEach((g, i) => {
       const andere = paar[1 - i]!;

@@ -5,7 +5,7 @@ import * as n from './notizen.ts';
 import type Lesefortschritt from './main.ts';
 import { abschnittKarte, ablesung, auswahl, balken, bildknopf, kacheln, klappkarte, knopf, komma, loeschknopf, meldung, merkeFokus, prozent, rang, reiter, saeulen, symbol, titelbild } from './bausteine.ts';
 import { restText, restzeit } from './restzeit.ts';
-import { jahresAnsicht, kalender, NochmalLesen, planAnsicht, notizAnsicht, notizzeile, startblock, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
+import { endeUnklar, jahresAnsicht, kalender, kapitelSeiten, NochmalLesen, planAnsicht, notizAnsicht, notizzeile, startblock, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
 import { passendesZiel, zielstand } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
 import { NotizSchreiben } from './notizdialog.ts';
@@ -26,6 +26,10 @@ const LESEN = '#lesen';
 const REITER: [string, string, string][] = [[ALLE, 'Bücher', 'library'], [PLANEN, 'Planen', 'calendar-check'], [NOTIZEN, 'Notizen', 'sticky-note'], [STATISTIK, 'Statistik', 'chart-column']];
 /** So heißt der Weg zurück. */
 const BEREICH: Record<string, string> = { ...Object.fromEntries(REITER.map(([id, name]) => [id, name])), [ALLE]: 'Meine Bücher', [JAHR]: 'Jahresrückblick' };
+
+/** Ohne Seitenzahl des Buchs weiß niemand, wie viel noch kommt: Nach zwölf Seiten stünden sonst 92 % da. */
+const ohneMass = (g: Geladen, wert: number) => g.buch.endeOffen && wert > 0 && wert < 1;
+const fortschrittText = (g: Geladen, wert: number) => (ohneMass(g, wert) ? (g.buch.einheit ? 'Letzte Nummer fehlt' : 'Seitenzahl fehlt') : prozent(wert));
 
 export class Ansicht extends ItemView {
   private lauf = 0;
@@ -182,8 +186,8 @@ export class Ansicht extends ItemView {
     if (zeilen.oben) text.createDiv({ cls: 'lf-leise', text: zeilen.oben });
     const wert = k.fortschritt(g.werte);
     const stand = text.createDiv({ cls: 'lf-stand' });
-    balken(stand, wert, `Fortschritt in ${g.titel}`);
-    stand.createSpan({ cls: 'lf-leise', text: prozent(wert) });
+    if (!ohneMass(g, wert)) balken(stand, wert, `Fortschritt in ${g.titel}`);
+    stand.createSpan({ cls: 'lf-leise', text: fortschrittText(g, wert) });
     if (zeilen.unten) text.createDiv({ cls: 'lf-leise', text: zeilen.unten });
     const rest = !zumBuch && g.stand === 'Lese ich' ? restzeit(g.buch, g.werte, stichtag(g.buch.sitzungen)) : null;
     if (rest) text.createDiv({ cls: 'lf-leise lf-restzeit', text: restText(rest).replace(/(\d) |(\d\.) /g, '$1$2\u00a0') });
@@ -459,7 +463,7 @@ export class Ansicht extends ItemView {
       const oeffne = feld.createEl('button', { cls: 'lf-buch-oeffnen' });
       titelbild(oeffne, b.bild, b.titel);
       oeffne.createDiv({ cls: 'lf-buch-name', text: b.titel });
-      oeffne.createDiv({ cls: 'lf-leise', text: uhr?.pfad === b.datei.path ? 'Lesezeit läuft' : [b.stand === 'Fertig' ? '' : prozent(wert), b.stand === 'Lese ich' || (b.stand === 'Will ich lesen' && !b.standVonHand) ? '' : b.stand, '★'.repeat(b.bewertung || (b.frueher.at(-1)?.bewertung ?? 0))].filter(Boolean).join(' · ') });
+      oeffne.createDiv({ cls: 'lf-leise', text: uhr?.pfad === b.datei.path ? 'Lesezeit läuft' : [b.stand === 'Fertig' ? '' : fortschrittText(b, wert), b.stand === 'Lese ich' || (b.stand === 'Will ich lesen' && !b.standVonHand) ? '' : b.stand, '★'.repeat(b.bewertung || (b.frueher.at(-1)?.bewertung ?? 0))].filter(Boolean).join(' · ') });
       oeffne.addEventListener('click', () => this.merke({ buch: b.datei.path }));
       if (weiter && !uhr && b.stand !== 'Fertig' && b.stand !== 'Abgebrochen') {
         symbol(feld.createDiv({ cls: 'lf-buch-start' }), 'play', `${b.titel}: ${weiter.neu ? 'Anfangen' : 'Weiterlesen'}${weiter.seite ? ` ab ${k.ortFest(weiter.seite, b.buch.einheit)}` : ''}`,
@@ -510,10 +514,10 @@ export class Ansicht extends ItemView {
       const { status } = w.abschnitt;
       if (status === '>') return k.STATUS['>'];
       if (status === 'x') return w.minuten ? k.dauer(w.minuten) : k.STATUS.x;
-      return w.anteil ? prozent(w.anteil) : status === '/' ? k.STATUS['/'] : '';
+      return w.anteil && !endeUnklar(g, w.abschnitt) ? prozent(w.anteil) : status === '/' ? k.STATUS['/'] : '';
     };
     const liste = el.createDiv({ cls: 'lf-kapitelliste' });
-    if (g.buch.endeOffen) liste.createEl('p', { cls: 'lf-hinweis', text: 'Die Seitenzahl des Buchs fehlt, darum ist das Ende des letzten Kapitels unklar. Unter „Kapitel ergänzen“ kannst du z. B. „Ende 710“ eintragen.' });
+    if (g.buch.endeOffen) liste.createEl('p', { cls: 'lf-hinweis', text: `Die ${g.buch.einheit ? 'letzte Nummer fehlt' : 'Seitenzahl des Buchs fehlt'}, darum ist das Ende des letzten Kapitels unklar. Unter „Kapitel ergänzen“ kannst du z. B. „Ende ${g.buch.einheit ? 69 : 710}“ eintragen.` });
     let teil: string | null = null;
     for (const { w, v } of werte) {
       const a = w.abschnitt, merker = `${g.datei.path}\n${a.id}`;
@@ -522,7 +526,8 @@ export class Ansicht extends ItemView {
         if (teil) {
           const t = liste.createDiv({ cls: 'lf-teil' });
           t.createSpan({ text: teil });
-          t.createSpan({ cls: 'lf-leise', text: prozent(k.fortschritt(g.werte.filter((x) => x.abschnitt.teil === teil))) });
+          const eigene = g.werte.filter((x) => x.abschnitt.teil === teil), wert = k.fortschritt(eigene);
+          if (!ohneMass(g, wert) || !eigene.some((x) => endeUnklar(g, x.abschnitt))) t.createSpan({ cls: 'lf-leise', text: prozent(wert) });
         }
       }
       const zeile = liste.createDiv({ cls: 'lf-zeile' });
@@ -532,7 +537,7 @@ export class Ansicht extends ItemView {
       zeile.createDiv({ cls: `lf-marke lf-stufe-${k.stufe(v, max)}` });
       const mitte = zeile.createEl('button', { cls: 'lf-mitte lf-kapitel', attr: { 'aria-expanded': String(this.auf.has(merker)) } });
       mitte.createDiv({ text: a.titel });
-      mitte.createDiv({ cls: 'lf-leise', text: [a.seiten ? k.seitenFest(a.seiten) : '', kurz(w)].filter(Boolean).join(' · ') });
+      mitte.createDiv({ cls: 'lf-leise', text: [kapitelSeiten(g, a), kurz(w)].filter(Boolean).join(' · ') });
       if (!plugin.daten.uhr) symbol(zeile, 'play', `Lesezeit für ${a.titel} starten`, () => void plugin.starte(g.datei, a.id, k.weiterIn(g.buch, a)).catch(meldung));
       const mehr = liste.createDiv({ cls: 'lf-mehr' });
       mehr.hidden = !this.auf.has(merker);
@@ -703,6 +708,7 @@ export class Ansicht extends ItemView {
     if (fremd) el.createEl('p', { cls: 'lf-hinweis', text: `${fremd === 1 ? '1 Lesezeit gehört' : `${fremd} Lesezeiten gehören`} zu keinem Kapitel (umbenannt?). Sie zählen mit, erscheinen aber nicht in der Farbkarte.` });
     if (kaputt) el.createEl('p', { cls: 'lf-hinweis', text: `${kaputt === 1 ? '1 Zeile im Leseprotokoll ist nicht lesbar und zählt' : `${kaputt} Zeilen im Leseprotokoll sind nicht lesbar und zählen`} nicht mit.` });
     const d = klappkarte(el, `Leseprotokoll (${alle.length})`, `protokoll ${this.plugin.daten.buch}`, this.offen);
+    if (!alle.length) return void d.createEl('p', { cls: 'lf-leise', text: 'Noch keine Lesezeit erfasst.' });
     const t = d.createDiv({ cls: 'lf-tabelle' }).createEl('table');
     const kopf = t.createEl('tr');
     for (const s of ['', 'Wann', 'Dauer', 'Seiten', 'Kapitel']) kopf.createEl('th', { text: s });

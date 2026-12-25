@@ -19,7 +19,10 @@ export class Einstellungen extends PluginSettingTab {
 
   private zeilen() {
     const { plugin } = this;
-    const zeile = (name: string, desc: string, feld: (s: Setting) => unknown) => ({ name, desc, render: (s: Setting) => { feld(s.setName(name).setDesc(desc)); } });
+    const zeile = (name: string, desc: string, feld: (s: Setting) => unknown) => ({ name, desc, render: (s: Setting) => {
+      feld(s.setName(name).setDesc(desc));
+      s.controlEl.querySelector('input')?.setAttribute('aria-label', name); // für VoiceOver
+    } });
     const ordner = (name: string, art: 'buchordner' | 'notizordner') => zeile(name, 'Gilt für neue Notizen. Leer heißt Hauptebene. Vorhandene darfst du frei verschieben und umbenennen.',
       (s) => s.addText((t) => t.setValue(plugin.daten[art]).onChange((v) => { plugin.daten[art] = v.trim(); void plugin.sichere().catch(meldung); })));
     return [
