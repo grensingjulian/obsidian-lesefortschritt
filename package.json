@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc --noEmit && esbuild src/main.ts --bundle --minify --external:obsidian --format=cjs --target=es2020,ios15 --outfile=main.js",
     "test": "node --test test/*.test.ts",
-    "vorschau": "esbuild vorschau/start.js --bundle --alias:obsidian=./vorschau/obsidian-attrappe.js --outfile=vorschau/bundle.js && node vorschau/pruefen.ts && node vorschau/stoerungen.ts"
+    "vorschau": "esbuild vorschau/start.js --bundle --alias:obsidian=./vorschau/obsidian-attrappe.js --outfile=vorschau/bundle.js && node vorschau/alle.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
