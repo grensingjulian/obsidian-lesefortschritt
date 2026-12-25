@@ -213,6 +213,14 @@ body:not(.is-phone) .lf-dialog select { max-width: min(60vw, 340px); }
 .lf button.lf-kapitel { height: auto; padding: 0 0 0 4px; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; display: block; }
 .lf-pruefung .lf-teil { align-items: center; }
 .lf-pruefung .lf-balken { margin: 8px 0; }
+.lf-planbuch { margin-top: 12px; }
+.lf button.lf-planbuch-kopf { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; height: auto; padding: 0 0 6px; border: 0; background: none; box-shadow: none; text-align: left; white-space: normal; cursor: pointer; }
+.lf-planbuch-kopf .lf-bild { flex: none; width: 56px; }
+.lf-planbuch-kopf .lf-bild-ersatz { padding: 3px; font-size: 9px; }
+.lf-planbuch-kopf > div:last-child { flex: 1; min-width: 0; }
+.lf-planbuch .lf-zeile { border-top: 1px solid var(--background-modifier-border); }
+.lf-planstand { color: var(--text-muted); }
+.lf-wahlteil { margin-top: 8px; font-weight: 600; }
 .lf-karte-kopf .lf-symbol { margin-left: auto; }
 .lf-karte-kopf .lf-filter + .lf-symbol { margin-left: 0; }
 .lf-wahlliste { max-height: 38vh; overflow-y: auto; border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 0 12px 8px; margin: 8px 0; }

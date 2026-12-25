@@ -1,5 +1,5 @@
 // Leseziele und Jahresrückblick, reine Logik ohne Obsidian.
-import { minutenJeTag, seitenzahl, summe, verteile, zeitpunkt, type Buch, type Sitzung } from './kern.ts';
+import { kapitelname, minutenJeTag, seitenzahl, summe, verteile, zeitpunkt, type Buch, type Sitzung } from './kern.ts';
 import { plusTage } from './lernen.ts';
 import { ausgefallen, geraeteversatz, lokal, stichtag } from './zeit.ts';
 
@@ -105,7 +105,7 @@ export function jahr<B extends { buch: Buch; themen: string[]; fertige: string[]
   const kapitel = buecher.flatMap(({ b, sitzungen: eigene }) => {
     const je = new Map<string, number>();
     for (const s of eigene) for (const [id, x] of verteile(b.buch, s)) je.set(id, (je.get(id) ?? 0) + x.minuten);
-    return [...je].map(([id, minuten]) => ({ b, titel: b.buch.abschnitte.find((a) => a.id === id)!.titel, minuten }));
+    return [...je].map(([id, minuten]) => ({ b, titel: kapitelname(b.buch.abschnitte.find((a) => a.id === id)!), minuten }));
   });
   return {
     minuten: zeiten.reduce((n, x) => n + x.minuten, 0), tage: tage.size, serie: reihe(tage, '9999-12-31', ausgefallen(alle.flatMap((b) => b.buch.sitzungen))).laengste, monate,

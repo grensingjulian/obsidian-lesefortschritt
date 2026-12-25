@@ -258,7 +258,7 @@ const anlegen = async ({ s, thema, suchen, reiter, nachtragen, hinweis, oeffneNe
   await s.getByLabel('Umfang').selectOption('alles');
   if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-mit.png' });
   const bild = await foto();
-  let anfrage: any, gut = false, antwort = ['Einleitung 9\n# 1. Got', 'teslehre\nKapitelanfang 13\na. Trinität 17?\n2. Christologie 40\nEnde 90'];
+  let anfrage: any, gut = false, antwort = ['Einleitung 9\n# 1. Got', 'teslehre\n1. Gotteslehre 13\na. Trinität 17?\n2. Christologie 40\nEnde 90'];
   await s.route('https://api.anthropic.com/**', (q: any) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (q.request().method() === 'OPTIONS') return q.fulfill({ status: 200, headers: { ...headers, 'access-control-allow-headers': q.request().headers()['access-control-request-headers'] } });
@@ -286,7 +286,7 @@ const anlegen = async ({ s, thema, suchen, reiter, nachtragen, hinweis, oeffneNe
   if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-fertig.png' });
   await s.getByText('Anlegen').click();
   await s.getByText('Ab S. 9 lesen').waitFor();
-  assert.match(await s.evaluate(() => (window as any).texte['Bücher/Gescannt.md']), /seiten: 90[\s\S]*## 1\. Gotteslehre\n+- \[ \] Kapitelanfang \(ab S\. 13\)\n- \[ \] a\. Trinität \(ab S\. 17\)/);
+  assert.match(await s.evaluate(() => (window as any).texte['Bücher/Gescannt.md']), /seiten: 90[\s\S]*## 1\. Gotteslehre\n+- \[ \] 1\. Gotteslehre \(ab S\. 13\)\n- \[ \] a\. Trinität \(ab S\. 17\)/);
   // Zitat aus Foto, Bild anhängen, Definition, Weitergeben
   antwort = ['Allein aus Glau', 'ben.\nSeite 17'];
   await reiter('Notizen');
@@ -593,6 +593,9 @@ const statistik = async ({ s, thema, suchen, zuBereich, zuBuch, reiter, nachtrag
   const termin = s.locator('.lf-pruefung', { hasText: 'Dogmatik I' });
   assert.deepEqual((await termin.locator('.lf-mitte > div:first-child').allInnerTexts()).sort(), ['3.2 Sünde', '7.1 Tod und Auferstehung', '7.2 Vollendung']);
   assert.equal(await termin.getByText('als Nächstes').count(), 1);
+  // Darüber einmal das Buch mit Titelbild
+  assert.equal(await termin.locator('.lf-planbuch-kopf .lf-bild').count(), 1);
+  await termin.locator('.lf-planbuch-kopf', { hasText: 'Beispiel-Dogmatik' }).getByText('0 von 3 Kapiteln gelesen').waitFor();
   // Auch nach dem Termin bleiben die Kapitel stehen
   const plan = (von: string, nach: string) => s.evaluate(([a, b]: string[]) => { const w = window as any, p = 'Lesenotizen/Leseplan.md'; w.setze(p, w.texte[p].replace(a, b)); }, [von, nach]);
   await plan('2026-12-31', '2026-12-20');

@@ -21,7 +21,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 - **Lesezeit:** Die Uhr läuft weiter, auch wenn Obsidian geschlossen ist. Vergessenes trägst du nach, Falsches änderst du im Leseprotokoll.
 - **Notizen:** Gedanken, Zitate, Fragen, Thesen und Definitionen mit Seite, Bibelstelle und Stichworten. Buchseiten lassen sich fotografieren statt abtippen.
 - **Weitergeben:** Zitate mit Fundstelle, Quellenangaben, BibTeX, Karteikarten für Anki, Lesezeiten als CSV.
-- **Planen:** Bis zur Prüfung, Predigt oder Sitzung rechnet das Plugin aus, wie viele Seiten pro Tag nötig sind. Kapitel zum Wiederholen erscheinen in wachsenden Abständen.
+- **Planen:** Bis zur Prüfung, Predigt oder Sitzung rechnet das Plugin aus, wie viele Seiten pro Tag nötig sind. Unter dem Titelbild jedes Buchs stehen die Kapitel, die zu lesen sind. Kapitel zum Wiederholen erscheinen in wachsenden Abständen.
 - **Statistik:** Lesekalender, Leseziele, Lesezeit nach Thema und Buch, Jahresrückblick.
 
 ## Gut zu wissen

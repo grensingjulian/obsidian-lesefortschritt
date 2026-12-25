@@ -22,5 +22,6 @@ test('Gescannter Text: Codeblock, unsichere Seiten, Fragezeichen im Titel', () =
 
 test('Die Beispiele im Auftrag versteht auch der Leser', () => {
   assert.notEqual(auftrag('alles'), auftrag('haupt'));
-  for (const z of ['a. Die Taufe 190', 'Kapitelanfang 55']) assert.ok(auftrag('alles').includes(z) && liesInhalt(z).zeilen[0]!.von);
+  assert.doesNotMatch(auftrag('alles'), /Kapitelanfang/);
+  for (const z of ['a. Die Taufe 190', '2. Gotteslehre 55']) assert.ok(auftrag('alles').includes(z) && liesInhalt(z).zeilen[0]!.von);
 });

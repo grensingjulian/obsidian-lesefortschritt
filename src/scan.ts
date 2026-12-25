@@ -9,7 +9,7 @@ const NICHTS = 'KEIN INHALTSVERZEICHNIS';
 export function auftrag(tiefe: Tiefe): string {
   const gliederung = tiefe === 'alles'
     ? `- Übernimm alle Ebenen, auch Unterpunkte ohne Nummer.
-- Hat ein Hauptkapitel Unterpunkte, schreib es als Überschrift ohne Seitenzahl: „# 2. Gotteslehre“. Beginnt der erste Unterpunkt auf einer späteren Seite als das Hauptkapitel, folgt direkt darunter „Kapitelanfang 55“ mit der Seite des Hauptkapitels.
+- Hat ein Hauptkapitel Unterpunkte, schreib es als Überschrift ohne Seitenzahl: „# 2. Gotteslehre“. Beginnt der erste Unterpunkt auf einer späteren Seite als das Hauptkapitel, folgt direkt darunter das Hauptkapitel noch einmal als normale Zeile mit vollem Titel und seiner Seite: „2. Gotteslehre 55“.
 - Hauptkapitel ohne Unterpunkte sind normale Zeilen. Zwischenebenen auch.`
     : `- Übernimm nur die Hauptkapitel, keine Unterpunkte.
 - Fasst das Buch Hauptkapitel zu Teilen zusammen, schreib den Teil als Überschrift ohne Seitenzahl darüber: „# Teil 1“.`;
