@@ -109,3 +109,22 @@ export function liesAbschrift(text: string): { text: string; seite: string } {
   const m = /\n\s*Seite (\d{1,4}|[ivxlcd]+)\s*$/i.exec(text);
   return m ? { text: text.slice(0, m.index).trim(), seite: m[1]!.toUpperCase() } : { text, seite: '' };
 }
+
+// ---------- Strichliste zum Bibellesen ----------
+
+const KEINE_LISTE = 'KEINE STRICHLISTE';
+export const STRICHAUFTRAG = `Die Fotos zeigen, wie oft jemand Bücher, Kapitel oder Verse der Bibel gelesen hat: eine Strichliste, Tabelle oder Häkchen neben den Namen, vielleicht auch im Inhaltsverzeichnis einer Bibel. Schreib eine Zeile je Stelle: Name, Doppelpunkt, Anzahl. Beispiel: „Röm: 5“, „Ps 23: 12“
+
+- Zähl die Striche sorgfältig. Ein Querstrich durch vier Striche macht fünf. Ein Häkchen oder Kreuz zählt eins.
+- Achte bei gedrehten oder gewölbten Fotos darauf, welche Striche zu welcher Zeile gehören.
+- Zeilen ohne Strich lass weg.
+- Ist eine Anzahl nicht sicher zu lesen, schreib ein Fragezeichen statt der Zahl: „Hab: ?“. Rate nicht.
+- Ist nichts dergleichen zu sehen, antworte nur: ${KEINE_LISTE}
+
+Antworte nur mit der Liste, ohne Einleitung und Erklärung.`;
+
+export async function liesStriche(schluessel: string, bilder: string[], abbruch: AbortSignal): Promise<string> {
+  const text = await frage(schluessel, bilder, STRICHAUFTRAG, abbruch, () => {});
+  if (!text || text.includes(KEINE_LISTE)) throw new Error('Auf den Fotos war keine Strichliste zu erkennen.');
+  return text;
+}

@@ -11,7 +11,9 @@ export type Kapitel = number;
 export interface Lesung { datum: string; stellen: Bibelstelle[]; minuten: number; /** Zeile in der Notiz, fehlt bei neuen */ zeile?: number }
 /** `text` nennt die Stellen, „+“ trennt Reihen, die nebeneinander gelesen werden. Ab `neuAb` ist verteilt, was bis dahin noch offen war. */
 export interface Bibelplan { name: string; von: string; bis: string; text: string; neuAb: string }
-export interface Bibel { lesungen: Lesung[]; plaene: Bibelplan[]; fehlerhaft: string[] }
+/** Früher Gelesenes ohne Datum, von einer Strichliste. Zählt zusätzlich zum Leseprotokoll. */
+export interface Strich { stellen: Bibelstelle[]; mal: number }
+export interface Bibel { lesungen: Lesung[]; plaene: Bibelplan[]; striche: Strich[]; fehlerhaft: string[] }
 
 export const BIBELDATEI = `---
 bibellesen: true
@@ -32,9 +34,10 @@ export const setzeSpaet = (an: boolean) => { spaet = an; };
 /** Dan 13 und 14 sind griechische Zusätze. */
 const umfang = (buch: number) => (buch === nr('Dan') && !spaet ? 12 : kapitelzahl(buch));
 const dabei = (buch: number) => spaet || !SPAET.has(buch);
-export const GRUPPEN: { name: string; buecher: () => number[] }[] = ([['Mose', 'Gen', 'Dtn'], ['Geschichtsbücher', 'Jos', '2 Makk'], ['Weisheit und Psalmen', 'Ijob', 'Sir'], ['Propheten', 'Jes', 'Mal'],
+/** `erzaehlt`: Hier zählt für die Zeittafel, wovon die Bücher erzählen. */
+export const GRUPPEN: { name: string; erzaehlt: boolean; propheten: boolean; buecher: () => number[] }[] = ([['Mose', 'Gen', 'Dtn'], ['Geschichtsbücher', 'Jos', '2 Makk'], ['Weisheit und Psalmen', 'Ijob', 'Sir'], ['Propheten', 'Jes', 'Mal'],
   ['Evangelien und Apostelgeschichte', 'Mt', 'Apg'], ['Paulusbriefe', 'Röm', 'Phlm'], ['Weitere Briefe und Offenbarung', 'Hebr', 'Offb']] as const)
-  .map(([name, von, bis]) => ({ name, buecher: () => Array.from({ length: nr(bis) - nr(von) + 1 }, (_, i) => nr(von) + i).filter(dabei) }));
+  .map(([name, von, bis]) => ({ name, erzaehlt: ['Gen', 'Jos', 'Mt'].includes(von), propheten: von === 'Jes', buecher: () => Array.from({ length: nr(bis) - nr(von) + 1 }, (_, i) => nr(von) + i).filter(dabei) }));
 export const kapitelVon = (buch: number): Kapitel[] => Array.from({ length: umfang(buch) }, (_, i) => buch * 1000 + i + 1);
 export const alleKapitel = () => Array.from({ length: BUCHZAHL }, (_, i) => i).filter(dabei).flatMap(kapitelVon);
 const verse = (x: Kapitel) => VERSE[Math.floor(x / 1000)]![x % 1000 - 1]!;
@@ -136,35 +139,52 @@ const liesPlan = (z: string): Bibelplan | null => {
   const tage = tageBis(m[2]!, m[3]!) + 1, neuAb = m[5] && istDatum(m[5]) && m[5] > m[2]! && m[5] <= m[3]! ? m[5] : '';
   return tage >= 1 && tage <= HOECHSTENS ? { name: m[1]!.trim(), von: m[2]!, bis: m[3]!, text: m[4]!.trim(), neuAb } : null;
 };
+export const MAL_HOECHSTENS = 999;
+/** Von Hand darf man auch Striche machen: „- Röm | ||||“. Was hinter der Anzahl steht, bleibt. */
+const STRICH_ZEILE = /^\s*[-*+] (?!\d{4}-\d{2}-\d{2} )(.+?) \| (?:(\d{1,3}) ?(?:×|x|mal)|([I|/]+))(\s.*)?$/i;
+function liesStrich(z: string): (Strich & { name: string; dahinter: string; unklar: boolean }) | null {
+  const m = STRICH_ZEILE.exec(z);
+  if (!m) return null;
+  const { stellen, unklar } = liesStellen(m[1]!);
+  return { stellen, mal: m[2] ? Number(m[2]) : m[3]!.length, name: stellenText(stellen), dahinter: m[4]?.trimEnd() ?? '', unklar: !stellen.length || unklar.length > 0 };
+}
 const alsPlan = (p: Bibelplan) => `- ${p.name} | ${p.von} bis ${p.bis} | ${p.text}${p.neuAb ? ` | neu verteilt ab ${p.neuAb}` : ''}`;
 const alsLesung = (l: Lesung) => `- ${l.datum} | ${stellenText(l.stellen)}${l.minuten ? ` | ${l.minuten} min` : ''}`;
 
 export function parseBibel(text: string): Bibel {
-  const r: Bibel = { lesungen: [], plaene: [], fehlerhaft: [] };
+  const r: Bibel = { lesungen: [], plaene: [], striche: [], fehlerhaft: [] }, striche = new Map<string, Strich>();
   text.split(/\r?\n/).forEach((z, zeile) => {
     const p = liesPlan(z);
     if (p && kapitelIn(liesStellen(p.text.replace(/\+/g, ';')).stellen).length) return void r.plaene.push(p);
     const m = p ? null : LESUNG.exec(z);
-    if (!m) { if (p || PLAN.test(z)) r.fehlerhaft.push(z.trim()); return; }
+    if (!m) {
+      const s = p ? null : liesStrich(z);
+      if (s && !s.unklar) { const da = striche.get(s.name); if (da) da.mal += s.mal; else striche.set(s.name, { stellen: s.stellen, mal: s.mal }); }
+      if (p || s?.unklar || PLAN.test(z)) r.fehlerhaft.push(z.trim());
+      return;
+    }
     const { stellen, unklar } = liesStellen(m[2]!), minuten = Number(m[3] ?? 0);
     const gueltig = istDatum(m[1]!) && stellen.length > 0 && minuten <= 1440;
     if (gueltig) r.lesungen.push({ datum: m[1]!, stellen, minuten, zeile });
     if (!gueltig || unklar.length) r.fehlerhaft.push(z.trim());
   });
+  r.striche = [...striche.values()].filter((s) => s.mal);
   return r;
 }
 
 const gleicherPlan = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** Mehrere Notizen gibt es nach einer Sync-Kopie. Was in beiden gleich dasteht, zählt einmal. */
 export function vereineBibeln(alle: Bibel[]): Bibel {
-  const r: Bibel = { lesungen: [], plaene: [], fehlerhaft: [] }, da = new Set<string>();
+  const r: Bibel = { lesungen: [], plaene: [], striche: [], fehlerhaft: [] }, da = new Set<string>(), striche = new Map<string, Strich>();
   for (const b of alle) {
     const neu = b.lesungen.filter((l) => !da.has(alsLesung(l)));
     r.lesungen.push(...neu);
     for (const l of neu) da.add(alsLesung(l));
     for (const p of b.plaene) if (!r.plaene.some((x) => gleicherPlan(x.name, p.name))) r.plaene.push(p);
+    for (const s of b.striche) { const name = stellenText(s.stellen); if (s.mal > (striche.get(name)?.mal ?? 0)) striche.set(name, s); }
     r.fehlerhaft.push(...b.fehlerhaft);
   }
+  r.striche = [...striche.values()].sort((x, y) => x.stellen[0]!.buch - y.stellen[0]!.buch || x.stellen[0]!.von - y.stellen[0]!.von);
   r.lesungen.sort((x, y) => x.datum.localeCompare(y.datum));
   return r;
 }
@@ -206,20 +226,45 @@ export function nimmHeraus(text: string, datum: string, kapitel: Kapitel): strin
 const umfasst = (s: Bibelstelle, x: Kapitel) => s.buch === Math.floor(x / 1000) && s.von <= (x % 1000) * 1000 && (x % 1000) * 1000 + 999 <= s.bis;
 
 /** Steht das ganze Kapitel in diesem Eintrag? */
-export const enthaelt = (l: Lesung, x: Kapitel) => l.stellen.some((s) => umfasst(s, x));
+export const enthaelt = (l: Pick<Lesung, 'stellen'>, x: Kapitel) => l.stellen.some((s) => umfasst(s, x));
 
 export const setzeBibelplan = (text: string, weg: string[], neu: Bibelplan | null) =>
   ersetze(text, 'Lesepläne', (z) => { const p = liesPlan(z); return !!p && weg.some((x) => gleicherPlan(x, p.name)); }, neu && alsPlan(neu));
+
+/** Neue Anzahl aus der bisherigen, 0 löscht die Zeile. */
+export interface Strichaenderung { stellen: Bibelstelle[]; neu: (bisher: number) => number }
+/** Ändert Zeilen der Strichliste in einem Durchgang. Fehlende kommen dazu, wenn `anlegen` für ihren Namen gilt. */
+export function setzeStriche(text: string, aenderungen: Strichaenderung[], anlegen: (name: string) => boolean): string {
+  const neu = new Map(aenderungen.map((x) => [stellenText(x.stellen), x.neu])), zeilen = text.split('\n'), gelesen = zeilen.map(liesStrich);
+  const bisher = new Map<string, number>(), fertig = new Set<string>();
+  for (const s of gelesen) if (s && !s.unklar) bisher.set(s.name, (bisher.get(s.name) ?? 0) + s.mal);
+  const zeile = (name: string, dahinter = '') => { const mal = Math.min(MAL_HOECHSTENS, Math.max(0, neu.get(name)!(bisher.get(name) ?? 0))); return mal ? [`- ${name} | ${mal}×${dahinter}`] : []; };
+  const r = zeilen.flatMap((z, i) => {
+    const s = gelesen[i];
+    if (!s || s.unklar || !neu.has(s.name)) return z;
+    if (fertig.has(s.name)) return [];
+    fertig.add(s.name);
+    return zeile(s.name, s.dahinter);
+  }).join('\n');
+  const dazu = [...neu.keys()].filter((x) => !fertig.has(x) && anlegen(x)).flatMap((x) => zeile(x));
+  return dazu.length ? haengeAn(r, 'Strichliste', dazu.join('\n')) : r;
+}
 
 // ---------- Was gelesen ist ----------
 
 /** Übersetzungen zählen Verse verschieden, bei Psalmen etwa die Überschrift. Ein Zehntel darf darum fehlen. */
 const GENUG = 0.9;
-/** `ganz`: die Tage, an denen das Kapitel vollständig war. `anteil`: wie viel vom nächsten Mal schon gelesen ist. */
+/** `ganz`: die Tage, an denen das Kapitel vollständig war, bei Strichen ohne Datum ''. `zuletzt` ist '', wenn es nur Striche gibt. `anteil`: wie viel vom nächsten Mal schon gelesen ist. */
 export interface Kapitelstand { ganz: string[]; anteil: number; zuletzt: string }
 
-export function staende(lesungen: Lesung[]): Map<Kapitel, Kapitelstand> {
+export function staende(lesungen: Lesung[], striche: Strich[] = []): Map<Kapitel, Kapitelstand> {
   const r = new Map<Kapitel, Kapitelstand>(), offen = new Map<Kapitel, Set<number>>();
+  for (const s of striche) for (const { kapitel, von, bis } of s.stellen.flatMap(teile)) {
+    const x = r.get(kapitel) ?? { ganz: [], anteil: 0, zuletzt: '' }, anteil = (bis - von + 1) / verse(kapitel);
+    r.set(kapitel, x);
+    if (anteil >= GENUG) x.ganz.push(...Array<string>(s.mal).fill(''));
+    else x.anteil = Math.max(x.anteil, anteil);
+  }
   for (const l of [...lesungen].sort((a, b) => a.datum.localeCompare(b.datum))) for (const s of l.stellen) for (const { kapitel, von, bis } of teile(s)) {
     const x = r.get(kapitel) ?? { ganz: [], anteil: 0, zuletzt: '' }, da = offen.get(kapitel) ?? new Set<number>(), alle = verse(kapitel);
     r.set(kapitel, x);
@@ -255,6 +300,7 @@ export const TAGESLEGENDE = LEGENDE.notizen;
 export function kapitelstufe(art: Exclude<Karte, 'notizen'>, x: Kapitelstand | undefined, heute: string): number {
   if (!x) return 0;
   if (art !== 'frisch') return Math.min(4, x.ganz.length) || 0.5;
+  if (!x.zuletzt) return 1;
   const her = tageBis(x.zuletzt, heute);
   return her <= 30 ? 4 : her <= 91 ? 3 : her <= 365 ? 2 : 1;
 }

@@ -1295,6 +1295,44 @@ const bibel = async ({ s, zuBereich, notiz, hinweis, zu }: Seite) => {
   await s.locator('.modal').getByText('Löschen', { exact: true }).click();
   await s.locator('.modal').getByText('Wirklich löschen?').click();
   await kachel('Ruth', '0 von 4').waitFor();
+  // Strichliste: einfügen, Unklares bleibt stehen, noch einmal eingefügt ersetzt die Zahl
+  await s.locator('summary', { hasText: /^Strichliste$/ }).click();
+  await s.getByText('Eintragen oder einfügen').click();
+  const liste = s.locator('textarea[aria-label=Strichliste]'), speichere = () => s.getByText('Speichern', { exact: true }).click();
+  await liste.fill('Röm: 5\nPs 23 ||||\nNT 2x\nJoh 3,16: 9\nQuatsch 3x');
+  await s.locator('.modal').getByText('4 Einträge: Röm 5×, Ps 23 4×, Neues Testament 2×, Joh 3,16 9×').waitFor();
+  await speichere();
+  await s.waitForFunction(() => (document.querySelector('textarea[aria-label=Strichliste]') as HTMLTextAreaElement).value === 'Quatsch 3x');
+  await steht('## Strichliste\n\n- Röm | 5×\n- Ps 23 | 4×\n- Mt–Offb | 2×\n- Joh 3,16 | 9×\n');
+  await liste.fill('Röm: 6');
+  await s.locator('.modal').getByText('Schon in der Strichliste', { exact: true }).waitFor();
+  await s.locator('.modal').getByText('Zählt zusätzlich', { exact: false }).getByText('Neues Testament').waitFor();
+  await speichere();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await steht('- Röm | 6×');
+  await kachel('Römer', '16 von 16').waitFor();
+  // Mehr, weniger, löschen und zurück. Zwei schnelle Tipps zählen beide.
+  await s.getByLabel('Ps 23: einmal mehr').evaluate((x: HTMLElement) => { x.click(); x.click(); });
+  await steht('- Ps 23 | 6×');
+  await s.getByLabel('Ps 23: einmal weniger').click();
+  await steht('- Ps 23 | 5×');
+  await s.getByLabel('Neues Testament: einmal weniger').click();
+  await s.getByLabel('Neues Testament löschen').click();
+  await steht('- Mt–Offb', false);
+  await kachel('Galater', '0 von 6').waitFor();
+  await s.getByText('Rückgängig', { exact: true }).last().click();
+  await steht('- Mt–Offb | 1×');
+  // Die Bibelkarte zählt mit und nennt, was von der Strichliste kommt
+  await kachel('Johannes', '21 von 21').click();
+  await s.getByLabel('Joh 3: 1× gelesen, davon 1× von der Strichliste, Joh 3,16 9×').click();
+  await s.locator('.lf-bibelbuch').getByText('Schon früher').click();
+  assert.equal(await liste.inputValue(), 'Joh 3: 1');
+  await liste.fill('');
+  await s.getByText('Alle Bücher zum Ausfüllen').click();
+  assert.equal((await liste.inputValue()).split('\n').filter((x: string) => x.endsWith(': ')).length, 66);
+  await speichere();
+  await hinweis('Bitte angeben, was du gelesen hast');
+  await zu();
   // In der Zukunft gelesen gibt es nicht
   await s.getByText('Gelesenes eintragen').click();
   await s.getByLabel('Was').fill('Ps 1');
@@ -1344,6 +1382,20 @@ const bibeljahr = async ({ s, thema, zuBereich, breit }: Seite) => {
   await s.getByText('Text zu Röm 3,28').waitFor();
   assert.equal(await s.getByText('Text zu Joh 1,14').count(), 0);
   await zuBereich('Bibel');
+  // Zeittafel: Buch antippen, in der Bibelkarte zeigen, Testament und Art wechseln
+  await karte.selectOption('oft');
+  await s.getByLabel(/^Jesaja, gewirkt und geschrieben: 740–681 v\.\sChr\. Nach der Überlieferung von Jesaja\./).click();
+  await s.getByText('In der Bibelkarte zeigen').click();
+  await s.locator('.lf-bibelbuch').getByText('Jesaja').waitFor();
+  const breite = (x: RegExp) => s.getByLabel(x).evaluate((e: HTMLElement) => e.offsetWidth);
+  assert.ok(await breite(/^2 Könige, erzählt/) > 200);
+  await s.getByLabel('Zeit der Balken').selectOption('schrift');
+  await s.waitForFunction(() => (document.querySelector('.lf-zeitbalken[aria-label^="2 Könige"]') as HTMLElement).offsetWidth < 50);
+  await s.getByLabel('Testament', { exact: true }).selectOption('nt');
+  await s.getByLabel(/^Hebräer, geschrieben: 64–69 n\.\sChr\. \(unsicher\)\. Der Verfasser ist nicht bekannt/).click();
+  assert.equal(await s.locator('.lf-zeitbalken').count(), 27);
+  await s.locator('.lf-karte:has(.lf-zeitrahmen)').screenshot({ path: `vorschau/zeittafel-${thema}.png` });
+  assert.equal(await breit(), 390, 'die Zeittafel rollt in sich');
   // Im Vorjahr
   await s.getByLabel('Jahr', { exact: true }).selectOption('2025');
   await s.getByText(/^2025: \d+\sKapitel an/).waitFor();

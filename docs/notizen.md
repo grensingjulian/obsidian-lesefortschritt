@@ -83,7 +83,13 @@ Gelesenes und Lesepläne stehen in der Notiz „Bibellesen“ im Ordner der Lese
     - 2026-12-24 | Röm 3–5; Ps 23 | 20 min
     - 2026-12-25 | Joh 1,1–18
 
+    ## Strichliste
+    - Röm | 5×
+    - Ps 23 | ||||
+    - Mt–Offb | 2× in der alten Bibel
+
 - Die Minuten sind freiwillig. Ein Buchname allein („Röm“) meint das ganze Buch.
+- Die Strichliste ist für früher Gelesenes ohne Datum, als Zahl oder mit Strichen. Was hinter der Zahl steht, bleibt.
 - Im Plan heißt Strichpunkt nacheinander und Plus nebeneinander: „Gen–Mal + Mt–Offb“ gibt jeden Tag etwas aus beiden Testamenten.
 - Zeilen, die das Plugin nicht lesen kann, bleiben stehen und werden im Bereich „Bibel“ genannt.
 

@@ -1,7 +1,7 @@
 // Minimale Nachbildung der Obsidian-API, nur für den Test im Browser. Das Aussehen steht in obsidian.css.
 import {
-  BookMarked, Calendar, CalendarCheck, Camera, ChartColumn, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, CircleDot, CircleHelp, Copy, FileText, Flame, Library, Lightbulb, List,
-  Pause, Pencil, Play, Plus, Quote, RotateCcw, Settings2, Share, SlidersHorizontal, Sparkles, StickyNote, Target, Timer, Trash2, Undo2, X, createElement,
+  BookMarked, Calendar, CalendarCheck, Camera, ChartColumn, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, CircleDot, CircleHelp, Copy, FileText, Flame, Library, Lightbulb, List, Minus,
+  Pause, Pencil, Play, Plus, Quote, RotateCcw, Settings2, Share, SlidersHorizontal, Sparkles, StickyNote, Tally5, Target, Timer, Trash2, Undo2, X, createElement,
 } from 'lucide';
 const P = Node.prototype; // auch für Fragmente
 P.createEl = function (t, o = {}) { const e = document.createElement(t); if (o.cls) e.className = o.cls; if (o.text != null) e.textContent = o.text; if (o.value != null) e.value = o.value; for (const [k, v] of Object.entries(o.attr ?? {})) e.setAttribute(k, v); this.append(e); return e; };
@@ -30,7 +30,7 @@ export const debounce = (f, ms) => { let t; return () => { clearTimeout(t); t = 
 const SYMBOLE = {
   'book-marked': BookMarked, calendar: Calendar, 'calendar-check': CalendarCheck, camera: Camera, 'chart-column': ChartColumn, check: Check, 'chevron-left': ChevronLeft, 'chevron-right': ChevronRight, circle: Circle,
   'circle-check': CircleCheck, 'circle-dot': CircleDot, 'circle-help': CircleHelp, copy: Copy, 'file-text': FileText, flame: Flame, library: Library, lightbulb: Lightbulb, list: List, pause: Pause,
-  pencil: Pencil, play: Play, plus: Plus, quote: Quote, 'rotate-ccw': RotateCcw, 'settings-2': Settings2, share: Share, 'sliders-horizontal': SlidersHorizontal, sparkles: Sparkles,
+  minus: Minus, 'tally-5': Tally5, pencil: Pencil, play: Play, plus: Plus, quote: Quote, 'rotate-ccw': RotateCcw, 'settings-2': Settings2, share: Share, 'sliders-horizontal': SlidersHorizontal, sparkles: Sparkles,
   'sticky-note': StickyNote, target: Target, timer: Timer, 'trash-2': Trash2, 'undo-2': Undo2, x: X,
 };
 export const setIcon = (e, n) => {

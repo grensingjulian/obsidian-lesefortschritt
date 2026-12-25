@@ -6,6 +6,10 @@ import { tageBis } from './lernen.ts';
 import type Lesefortschritt from './main.ts';
 import { knopf, loeschknopf, meldung, Zeile } from './bausteine.ts';
 import type { Uhr } from './typen.ts';
+import { alleBuecher, liesStrichliste, strichName } from './strichliste.ts';
+import { FotoLesen } from './foto.ts';
+import { liesStriche, STRICHAUFTRAG } from './scan.ts';
+import { beruehrt } from './bibel.ts';
 
 const anzahl = (n: number) => (n === 1 ? '1\u00a0Kapitel' : `${n.toLocaleString('de-AT')}\u00a0Kapitel`);
 const BEISPIEL = 'Röm 3–5; Ps 23; Joh 1,1–18';
@@ -143,6 +147,66 @@ export class BibelplanDialog extends Modal {
       const gleichgeblieben = !!alt && alt.text === p.text.trim() && alt.von === p.von && p.neuAb <= p.bis;
       void schreibe({ ...p, name, text: p.text.trim(), neuAb: gleichgeblieben ? p.neuAb : '' });
     }));
+  }
+  override onClose() { this.contentEl.empty(); }
+}
+
+/** Früher Gelesenes angeben oder eine Strichliste einfügen, auch von einem Foto. */
+export class StrichDialog extends Modal {
+  private plugin: Lesefortschritt;
+  private start: string;
+  constructor(plugin: Lesefortschritt, start = '') { super(plugin.app); this.plugin = plugin; this.start = start; }
+
+  override onOpen() {
+    const { plugin, contentEl: el } = this, name = (s: b.Strich) => b.stellenText(s.stellen);
+    this.titleEl.setText('Schon früher gelesen');
+    el.addClass('lf-dialog');
+    el.createEl('p', { cls: 'lf-leise', text: 'Eine Zeile je Buch, Kapitel oder Stelle, dahinter wie oft: als Zahl oder mit Strichen. Du kannst auch eine fertige Liste oder Tabelle einfügen.' });
+    const feld = el.createEl('textarea', { cls: 'lf-gliederung', attr: { rows: '8', 'aria-label': 'Strichliste', placeholder: 'Röm: 5\nPs 23 ||||\nJoh 3,16 12x\nNT: 2' } });
+    feld.value = this.start;
+    const hilfen = el.createDiv({ cls: 'lf-fotos' });
+    const dazu = (text: string) => { feld.value = [feld.value.trim(), text].filter(Boolean).join('\n'); zeige(); };
+    knopf(hilfen, 'Alle Bücher zum Ausfüllen', () => { dazu(alleBuecher()); feld.focus(); feld.setSelectionRange(0, 0); feld.scrollTop = 0; });
+    knopf(hilfen, 'Liste vom Foto', () => new FotoLesen(plugin.app, plugin.schluessel(), {
+      titel: 'Strichliste vom Foto', hoechstens: 6, dauer: 'Zählt die Striche. Das dauert ein paar Sekunden.',
+      aufnahme: 'Fotografiere die Liste gerade und bei gutem Licht, bei mehreren Seiten jede einzeln.',
+      auftrag: () => STRICHAUFTRAG, schritte: ['In der Claude-App einfügen, die Fotos der Strichliste anhängen und senden.', 'Die Antwort kopieren und hier ins Feld einfügen.'],
+      lies: (schluessel, bilder, abbruch) => liesStriche(schluessel, bilder, abbruch), fertig: dazu,
+    }).open());
+    const schau = el.createDiv({ cls: 'lf-vorschau', attr: { role: 'status' } });
+    let ersetzen = true;
+    const frage = el.createDiv();
+    new Zeile(frage).setName('Schon in der Strichliste').addDropdown((d) => d.addOptions({ ersetzen: 'Zahl ersetzen', dazu: 'Dazuzählen' }).onChange((v) => { ersetzen = v === 'ersetzen'; zeige(); }));
+    const da = new Map(plugin.bibel.striche.map((s) => [name(s), s]));
+    const zeige = () => {
+      const { striche, unklar } = liesStrichliste(feld.value), bekannt = striche.filter((s) => da.has(name(s)));
+      schau.empty();
+      frage.hidden = !bekannt.length;
+      if (striche.length) schau.createDiv({ text: `${striche.length === 1 ? '1 Eintrag' : `${striche.length} Einträge`}: ${striche.slice(0, 12).map((s) => `${strichName(s)} ${ersetzen ? s.mal : s.mal + (da.get(name(s))?.mal ?? 0)}×`).join(', ')}${striche.length > 12 ? ' …' : ''}` });
+      const auch = striche.flatMap((s) => [...da].filter(([n, y]) => n !== name(s) && y.stellen.some((u) => s.stellen.some((v) => beruehrt(u, v)))).map(([, y]) => strichName(y)));
+      if (auch.length) schau.createDiv({ cls: 'lf-leise', text: `Zählt zusätzlich zu dem, was in der Strichliste schon steht: ${[...new Set(auch)].slice(0, 5).join(', ')}` });
+      if (unklar.length) schau.createDiv({ cls: 'lf-hinweis', text: `Nicht erkannt: ${unklar.slice(0, 8).join(' · ')}${unklar.length > 8 ? ` und ${unklar.length - 8} weitere` : ''}` });
+      if (!striche.length && !unklar.length) schau.createDiv({ cls: 'lf-leise', text: 'Striche haben kein Datum und zählen zusätzlich zum Leseprotokoll.' });
+    };
+    feld.addEventListener('input', zeige);
+    zeige();
+    let laeuft = false;
+    new Zeile(el.createDiv({ cls: 'lf-fuss' })).addButton((x) => x.setButtonText('Speichern').setCta().onClick(async () => {
+      const { striche, unklar } = liesStrichliste(feld.value);
+      if (laeuft || !striche.length) return void (laeuft || new Notice('Bitte angeben, was du gelesen hast, zum Beispiel „Röm: 5“.'));
+      laeuft = true;
+      try {
+        await plugin.aendereStriche(striche.map((s) => ({ stellen: s.stellen, neu: (alt) => (ersetzen ? s.mal : alt + s.mal) })));
+        if (!unklar.length) return this.close();
+        // Was nicht erkannt wurde, bleibt zum Verbessern stehen.
+        new Notice(`Gespeichert: ${striche.length === 1 ? '1 Eintrag' : `${striche.length} Einträge`}. Nicht erkannt: ${unklar.length === 1 ? '1 Zeile' : `${unklar.length} Zeilen`}, bitte verbessern.`);
+        da.clear();
+        for (const s of plugin.bibel.striche) da.set(name(s), s);
+        feld.value = unklar.join('\n');
+        zeige();
+      } catch (e) { meldung(e); } finally { laeuft = false; }
+    }));
+    if (!this.start) feld.focus();
   }
   override onClose() { this.contentEl.empty(); }
 }

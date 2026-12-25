@@ -22,7 +22,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 - **Notizen:** Gedanken, Zitate, Fragen, Thesen und Definitionen mit Seite, Bibelstelle und Stichworten. Buchseiten lassen sich fotografieren statt abtippen.
 - **Weitergeben:** Zitate mit Fundstelle, Quellenangaben, BibTeX, Karteikarten für Anki, Lesezeiten als CSV.
 - **Planen:** Bis zur Prüfung, Predigt oder Sitzung rechnet das Plugin aus, wie viele Seiten pro Tag nötig sind. Unter dem Titelbild jedes Buchs stehen die Kapitel, die zu lesen sind. Kapitel zum Wiederholen erscheinen in wachsenden Abständen.
-- **Bibel:** Leseplan für ein Jahr, ein Buch oder eine eigene Auswahl, jeden Tag ähnlich lang. Eine Karte aller 66 Bücher zeigt Kapitel für Kapitel, was wie oft und wann zuletzt gelesen ist und wo deine Lesenotizen stehen. Ein Jahresblatt zeigt jeden Lesetag. Wer das nicht braucht, schaltet den Bereich in den Einstellungen aus.
+- **Bibel:** Leseplan für ein Jahr, ein Buch oder eine eigene Auswahl, jeden Tag ähnlich lang. Eine Karte aller 66 Bücher zeigt Kapitel für Kapitel, was wie oft und wann zuletzt gelesen ist und wo deine Lesenotizen stehen. Früher Gelesenes kommt als Strichliste dazu, eingetippt, eingefügt oder vom Foto. Eine Zeittafel zeigt, wovon die Bücher erzählen und wann sie nach der Überlieferung entstanden sind. Ein Jahresblatt zeigt jeden Lesetag. Wer das nicht braucht, schaltet den Bereich in den Einstellungen aus.
 - **Statistik:** Lesekalender, Leseziele, Lesezeit nach Thema und Buch, Jahresrückblick.
 
 ## Gut zu wissen
@@ -45,7 +45,7 @@ Von selbst nichts. Drei Dinge fragen im Netz nach, und nur, wenn du darauf tipps
 
 - **ISBN suchen:** Die ISBN geht an die Deutsche Nationalbibliothek und Open Library, von dort kommen auch die Titelbilder.
 - **DOI suchen:** Die DOI geht an Crossref, sonst an doi.org. Bei Büchern und Beiträgen aus Sammelbänden folgt mit der gefundenen ISBN das Titelbild wie oben.
-- **Fotos scannen:** Entweder über die Claude-App: Auftrag kopieren, dort mit den Fotos senden, Antwort einfügen. Oder direkt mit eigenem Claude-API-Schlüssel, dann gehen die ausgewählten Fotos an Anthropic und kosten dort Guthaben. Der Schlüssel liegt unverschlüsselt im Speicher des Geräts, nicht im Vault.
+- **Fotos scannen (Inhaltsverzeichnis, Zitat, Strichliste):** Entweder über die Claude-App: Auftrag kopieren, dort mit den Fotos senden, Antwort einfügen. Oder direkt mit eigenem Claude-API-Schlüssel, dann gehen die ausgewählten Fotos an Anthropic und kosten dort Guthaben. Der Schlüssel liegt unverschlüsselt im Speicher des Geräts, nicht im Vault.
 
 ## Mehr
 

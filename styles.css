@@ -378,3 +378,40 @@ button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: 
 .theme-light .lf .lf-kapitelnetz :is(.lf-zeit-4, .lf-stufe-3, .lf-stufe-4) { color: #fff; }
 .theme-dark .lf .lf-kapitelnetz :is(.lf-zeit-1, .lf-zeit-2, .lf-stufe-1, .lf-stufe-2) { color: #fff; }
 .theme-dark .lf .lf-kapitelnetz :is(.lf-zeit-3, .lf-zeit-4, .lf-stufe-3, .lf-stufe-4) { color: #111; }
+.lf .lf-kapitelnetz button:has(small) { flex-direction: column; gap: 0; line-height: 1.15; }
+.lf-kapitelnetz small { font-size: 10px; font-weight: 400; }
+
+/* Strichliste */
+.lf-strichzeile { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--background-modifier-border); }
+.lf-strichzeile > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lf-strichzahl { min-width: 3.2em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Zeittafel */
+.lf-zeitrahmen { overflow-x: auto; overscroll-behavior-x: contain; margin-inline: -14px; padding: 0 14px 6px; }
+.lf-zeittafel { position: relative; }
+.lf-zeitjahre { position: relative; height: 18px; font-size: 11px; }
+.lf-zeitjahre > span { position: absolute; white-space: nowrap; padding-left: 3px; }
+.lf-zeitstrich { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--background-modifier-border); }
+.lf-zeitepochen { position: relative; height: 22px; font-size: 11px; line-height: 22px; }
+.lf-zeitepochen > div { position: absolute; padding: 0 3px; border-radius: 4px; background: var(--background-modifier-border); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lf-zeitbahn { position: relative; }
+.lf-zeitkopf { margin: 12px 0 4px; }
+.lf-zeitkopf > div { position: sticky; left: 0; display: inline-flex; gap: 6px; align-items: baseline; padding-right: 6px; background: var(--background-primary); font-size: var(--font-ui-small); font-weight: 600; white-space: nowrap; }
+.lf-zeitkopf .lf-leise { font-weight: 400; }
+.lf .lf-zeitbalken { position: absolute; display: block; height: 28px; min-height: 28px; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: none; font-size: var(--font-ui-smaller); color: var(--text-normal); }
+.lf-zeitbalken > div { position: absolute; inset: 5px 0; border-radius: 5px; }
+.lf-zeitbalken > div.lf-zeit-0 { box-shadow: inset 0 0 0 1px var(--text-faint); }
+.lf-zeitbalken > span { position: absolute; top: 0; line-height: 28px; white-space: nowrap; }
+.lf-schrift-in > span { left: 6px; }
+.lf-schrift-rechts > span { left: calc(100% + 4px); }
+.lf-schrift-links > span { right: calc(100% + 4px); }
+.theme-light .lf-schrift-in > .lf-zeit-3 + span { color: #fff; }
+.theme-dark .lf-schrift-in > .lf-zeit-3 + span { color: #111; }
+.lf .lf-zeitbalken[aria-pressed="true"] > div { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.lf .lf-zeitbalken[aria-pressed="true"] > span { font-weight: 700; }
+.lf-zeitereignisse { font-size: 11px; }
+.lf-zeitereignisse > div { position: absolute; width: 8px; height: 22px; }
+.lf-zeitereignisse > div::before { content: ''; position: absolute; top: 7px; left: 0; width: 7px; height: 7px; transform: rotate(45deg); background: var(--lf-3); }
+.lf-zeitereignisse span { position: absolute; line-height: 22px; white-space: nowrap; font-style: italic; }
+.lf-zeitknopf { margin: 4px 0 6px; }
+.lf-zeitknopf:empty { display: none; }

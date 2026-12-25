@@ -13,6 +13,7 @@ import { ergaenzeSitzungen, fehlende, zwillinge } from './zwilling.ts';
 import { jeDatei } from './speicher.ts';
 import * as b from './bibellesen.ts';
 import { BibelEintrag } from './bibeldialoge.ts';
+import type { Zeitwahl } from './zeittafel.ts';
 import { geraeteversatz, geraetezone, setzeHeimat } from './zeit.ts';
 import { type Daten, type Geladen, type Uhr, type Buchreiter, ANSICHT, BIBEL, SCHLUESSEL } from './typen.ts';
 import { ALLE, Ansicht } from './ansicht.ts';
@@ -34,7 +35,7 @@ export default class Lesefortschritt extends Plugin {
   /** Termine und Leseziele aus der Notiz „Leseplan“ */
   planung: Planung = { termine: [], ziele: [] };
   /** Lesungen und Pläne aus der Notiz „Bibellesen“ */
-  bibel: b.Bibel = { lesungen: [], plaene: [], fehlerhaft: [] };
+  bibel: b.Bibel = { lesungen: [], plaene: [], striche: [], fehlerhaft: [] };
   /** Eben angelegte Notizen, deren Eigenschaften Obsidian noch nicht kennt */
   private neueNotizen = new Map<Sondernotiz, string>();
   /** Zuletzt geladene Bücher */
@@ -51,6 +52,7 @@ export default class Lesefortschritt extends Plugin {
   bibelbuch: number | null = null;
   bibelwahl = new Set<b.Kapitel>();
   bibeljahr = '';
+  zeitwahl: Zeitwahl = { teil: 'at', art: 'passend', buch: null, links: { at: 0, nt: 0 } };
   /** Karte, zu der das nächste Zeichnen rollt */
   springe = '';
   /** Solange die Uhr läuft: Lesebildschirm oder die übrige Ansicht */
@@ -203,6 +205,7 @@ export default class Lesefortschritt extends Plugin {
 
   async aendereBibel(f: (text: string, erste: boolean) => string, anlegen: boolean) {
     await this.aendereSondernotiz('bibellesen', b.BIBELDATEI, f, anlegen);
+    await this.ladeBibel();
     this.zeichne();
   }
 
@@ -211,6 +214,17 @@ export default class Lesefortschritt extends Plugin {
     const l: b.Lesung = { datum: k.lokal(new Date()).datum, stellen: b.alsStellen(kapitel), minuten: 0 };
     await this.aendereBibel((t, erste) => (erste ? b.trageLesungEin(t, l, true) : t), true);
     this.zuruecknehmbar(`Heute gelesen: ${b.kapitelFest(kapitel)}`, () => this.aendereBibel((t, erste) => (erste ? kapitel.reduce((x, y) => b.nimmHeraus(x, l.datum, y), t) : t), false));
+  }
+
+  /** Zählt an der Strichliste. Steht eine Stelle nur in einer Sync-Kopie, wird sie dort geändert. */
+  async aendereStriche(aenderungen: b.Strichaenderung[]) {
+    const da = new Set(this.bibel.striche.map((s) => b.stellenText(s.stellen)));
+    await this.aendereBibel((t, erste) => b.setzeStriche(t, aenderungen, (name) => erste && !da.has(name)), true);
+  }
+
+  async loescheStrich(s: b.Strich) {
+    await this.aendereStriche([{ stellen: s.stellen, neu: () => 0 }]);
+    this.zuruecknehmbar(`Aus der Strichliste gelöscht: ${b.stellenText(s.stellen)}`, () => this.aendereStriche([{ stellen: s.stellen, neu: (x) => x + s.mal }]));
   }
 
   async starteBibel(kapitel: b.Kapitel[]) { await this.starteUhr({ pfad: BIBEL, abschnitt: b.stellenText(b.alsStellen(kapitel)), seite: null }); }
