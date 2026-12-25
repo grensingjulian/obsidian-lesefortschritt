@@ -134,6 +134,12 @@ const fertig = async (s: any, bis: string) => {
   await s.locator('.modal').getByText('Ohne Seite speichern', { exact: true }).click(); // erst beim zweiten Tipp
   await s.locator('.modal').waitFor({ state: 'detached' });
   assert.equal(eintraege((await texte())['A.md']!).at(-1), '- 2026-12-24 19:10 | 10 min | – | Eins | UTC-05:00');
+  // Beim ersten Start unterwegs gewesen: Die Heimat lässt sich berichtigen
+  await s.evaluate(() => { const e = (window as any).einstellungen; document.body.append(e.containerEl); e.display(); });
+  await s.getByText('Zurzeit Europe/Vienna.', { exact: false }).waitFor();
+  await s.getByText('Auf America/New_York ändern').click();
+  await s.getByText('Passt zum Gerät').waitFor();
+  assert.equal(await s.evaluate(() => JSON.parse(localStorage.getItem('d')!).heimat), 'America/New_York');
   assert.deepEqual(fehler, []);
 }
 // Zurückgestellte Geräteuhr: keine Dauer vorschlagen, sondern fragen
