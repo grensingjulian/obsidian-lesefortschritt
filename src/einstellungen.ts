@@ -25,6 +25,7 @@ export class Einstellungen extends PluginSettingTab {
     } });
     const ordner = (name: string, art: 'buchordner' | 'notizordner') => zeile(name, 'Gilt für neue Notizen. Leer heißt Hauptebene. Vorhandene darfst du frei verschieben und umbenennen.',
       (s) => s.addText((t) => t.setValue(plugin.daten[art]).onChange((v) => { plugin.daten[art] = v.trim(); void plugin.sichere().catch(meldung); })));
+    const heimat = () => `Zurzeit ${plugin.daten.heimat}. Lesezeiten aus anderen Zeitzonen bekommen im Leseprotokoll einen Vermerk wie „UTC-05:00“, damit auf Reisen nichts durcheinanderkommt. Nur ändern, wenn das Plugin beim ersten Start unterwegs war.`;
     return [
       ordner('Ordner für Bücher', 'buchordner'),
       ordner('Ordner für Lesenotizen', 'notizordner'),
@@ -33,9 +34,9 @@ export class Einstellungen extends PluginSettingTab {
       zeile('Weiterlesen vom Home-Bildschirm', 'Link kopieren, in der App „Kurzbefehle“ einen Kurzbefehl mit der Aktion „URL öffnen“ anlegen, Link einfügen und „Zum Home-Bildschirm“ wählen. Der Link startet die Lesezeit im zuletzt gelesenen Buch.',
         (s) => s.addButton((b) => b.setButtonText('Link kopieren').onClick(() => void navigator.clipboard
           .writeText(`obsidian://lesefortschritt?vault=${encodeURIComponent(plugin.app.vault.getName())}&aktion=weiterlesen`).then(() => new Notice('Kopiert.')).catch(meldung)))),
-      zeile('Heimat-Zeitzone', `Zurzeit ${plugin.daten.heimat}. Lesezeiten aus anderen Zeitzonen bekommen im Leseprotokoll einen Vermerk wie „UTC-05:00“, damit auf Reisen nichts durcheinanderkommt. Nur ändern, wenn das Plugin beim ersten Start unterwegs war.`,
+      zeile('Heimat-Zeitzone', heimat(),
         (s) => s.addButton((b) => b.setButtonText(plugin.daten.heimat === geraetezone() ? 'Passt zum Gerät' : `Auf ${geraetezone()} ändern`).setDisabled(plugin.daten.heimat === geraetezone())
-          .onClick(() => void plugin.setzeHeimatzone(geraetezone()).then(() => { b.setButtonText('Passt zum Gerät').setDisabled(true); s.setDesc(`Zurzeit ${plugin.daten.heimat}.`); }).catch(meldung)))),
+          .onClick(() => void plugin.setzeHeimatzone(geraetezone()).then(() => { b.setButtonText('Passt zum Gerät').setDisabled(true); s.setDesc(heimat()); }).catch(meldung)))),
       zeile('Claude-API-Schlüssel', 'Freiwillig, zum Scannen von Inhaltsverzeichnissen und Zitaten. Erstellen unter platform.claude.com, die Nutzung kostet dort Guthaben. Der Schlüssel bleibt auf diesem Gerät und wird nicht mit dem Vault synchronisiert.',
         (s) => s.addText((t) => {
           t.inputEl.type = 'password';

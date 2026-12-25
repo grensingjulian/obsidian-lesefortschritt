@@ -519,7 +519,10 @@ const statistik = async ({ s, thema, suchen, zuBereich, zuBuch, reiter, nachtrag
   await s.getByLabel(/Lesezeit vom .* ändern/).first().click();
   await s.getByText('Löschen', { exact: true }).click();
   await s.getByText('Wirklich löschen?').click();
-  await s.getByText(/^Ab S\.\s\d+ lesen/).waitFor();
+  await s.waitForFunction(() => !(window as any).texte['Bücher/Ethik neu.md'].includes('25 min'));
+  // Von Hand auf „Fertig“ gesetzt: kein Fortschritt von wenigen Prozent und keine Aufforderung zum Weiterlesen
+  assert.equal(await s.locator('.lf-held .lf-stand').textContent(), 'Fertig gelesen');
+  await s.locator('.lf-held').getByText('Noch einmal lesen').waitFor();
   assert.doesNotMatch(await ethik(), /25 min/);
   assert.match(await ethik(), /- \[ \] Von Gott/);
   // E-Book in Prozent

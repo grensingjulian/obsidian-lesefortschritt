@@ -186,15 +186,17 @@ export class Ansicht extends ItemView {
     if (zeilen.oben) text.createDiv({ cls: 'lf-leise', text: zeilen.oben });
     const wert = k.fortschritt(g.werte);
     const stand = text.createDiv({ cls: 'lf-stand' });
-    if (!ohneMass(g, wert)) balken(stand, wert, `Fortschritt in ${g.titel}`);
-    stand.createSpan({ cls: 'lf-leise', text: fortschrittText(g, wert) });
+    // Von Hand auf „Fertig“ gesetzt: Dann zählt das und nicht, was im Leseprotokoll fehlt.
+    const fertig = g.stand === 'Fertig';
+    if (fertig ? wert === 1 : !ohneMass(g, wert)) balken(stand, wert, `Fortschritt in ${g.titel}`);
+    stand.createSpan({ cls: 'lf-leise', text: fertig && wert < 1 ? 'Fertig gelesen' : fortschrittText(g, wert) });
     if (zeilen.unten) text.createDiv({ cls: 'lf-leise', text: zeilen.unten });
     const rest = !zumBuch && g.stand === 'Lese ich' ? restzeit(g.buch, g.werte, stichtag(g.buch.sitzungen)) : null;
     if (rest) text.createDiv({ cls: 'lf-leise lf-restzeit', text: restText(rest).replace(/(\d) |(\d\.) /g, '$1$2\u00a0') });
     const reihe = text.createDiv({ cls: 'lf-held-knoepfe' });
     if (uhr?.pfad === g.datei.path) bildknopf(reihe, 'timer', 'Zur Lesezeit', () => this.zurUhr(), 'mod-cta');
+    else if ((fertig || !w) && !zumBuch && g.werte.length) bildknopf(reihe, 'rotate-ccw', 'Noch einmal lesen', () => new NochmalLesen(this.plugin, g).open());
     else if (w && !uhr) bildknopf(reihe, 'play', zeilen.knopf, () => void this.plugin.starte(g.datei, w.abschnitt.id, w.seite).catch(meldung), 'mod-cta');
-    else if (!w && !zumBuch && g.werte.length) bildknopf(reihe, 'rotate-ccw', 'Noch einmal lesen', () => new NochmalLesen(this.plugin, g).open());
     if (w && !zumBuch) bildknopf(reihe, 'plus', 'Lesezeit nachtragen', () => this.plugin.nachtragen(g, w.abschnitt.id, w.seite));
   }
 
