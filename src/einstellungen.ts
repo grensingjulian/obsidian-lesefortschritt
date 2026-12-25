@@ -31,6 +31,10 @@ export class Einstellungen extends PluginSettingTab {
       ordner('Ordner für Lesenotizen', 'notizordner'),
       zeile('Zitat des Tages', 'Zeigt auf der Startseite jeden Tag ein Zitat aus deinen Lesenotizen.',
         (s) => s.addToggle((t) => t.setValue(plugin.daten.zitat).onChange((v) => plugin.merke({ zitat: v })))),
+      zeile('Bibellesen', 'Zeigt den Bereich „Bibel“ mit Leseplan und Bibelkarte. Ausgeschaltet bleibt die Notiz „Bibellesen“ unverändert.',
+        (s) => s.addToggle((t) => t.setValue(plugin.daten.bibel).onChange((v) => plugin.merke({ bibel: v })))),
+      zeile('Spätschriften mitzählen', 'Tobit, Judit, 1 und 2 Makkabäer, Weisheit, Sirach, Baruch und Dan 13–14 gehören dann zur Bibelkarte und zu Leseplänen wie „Gen–Offb“.',
+        (s) => s.addToggle((t) => t.setValue(plugin.daten.spaet).onChange((v) => { plugin.daten.spaet = v; plugin.setzeSpaet(); plugin.merke({ spaet: v }); }))),
       zeile('Weiterlesen vom Home-Bildschirm', 'Link kopieren, in der App „Kurzbefehle“ einen Kurzbefehl mit der Aktion „URL öffnen“ anlegen, Link einfügen und „Zum Home-Bildschirm“ wählen. Der Link startet die Lesezeit im zuletzt gelesenen Buch.',
         (s) => s.addButton((b) => b.setButtonText('Link kopieren').onClick(() => void navigator.clipboard
           .writeText(`obsidian://lesefortschritt?vault=${encodeURIComponent(plugin.app.vault.getName())}&aktion=weiterlesen`).then(() => new Notice('Kopiert.')).catch(meldung)))),

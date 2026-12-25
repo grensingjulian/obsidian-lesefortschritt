@@ -22,6 +22,15 @@
 - **Heute wiederholen:** Kapitel mit „nochmal lesen“ nach 1, 3, 7, 14, 30 und 60 Tagen. Der Abstand zählt ab dem Tag, an dem die letzte Seite des Kapitels gelesen war. Ein nur angefangenes Kapitel bleibt fällig.
 - **Termine:** offene Seiten der zugeordneten Kapitel, geteilt durch die Tage bis zum Datum.
 
+## Bibel
+
+- **Gelesen:** Ein Kapitel zählt ab 90 % seiner Verse, auch wenn sie sich auf mehrere Einträge verteilen. Darunter ist es angelesen. Der Spielraum gleicht aus, dass Übersetzungen Verse verschieden zählen. Zweimal am selben Tag gelesen zählt zweimal.
+- **Leseplan:** Die Kapitel werden so auf die Tage verteilt, dass jeder ähnlich viele Verse hat. Kapitel bleiben ganz. Gibt es weniger Kapitel als Tage, bleiben Tage ohne Lesung. Für den Plan zählt, was ab seinem ersten Tag gelesen ist, egal wo du es einträgst.
+- **Rückstand:** offene Kapitel vergangener Tage. „Rest neu verteilen“ teilt alles Offene auf die Tage von heute bis zum Ende auf.
+- **Farben:** feste Stufen, damit eine Farbe immer dasselbe heißt. „Wie oft“ 1, 2, 3 und ab 4 Mal, „Wann zuletzt“ bis 30 Tage, 3 Monate, 1 Jahr und länger her, bei Tagen und Lesenotizen 1, 2–3, 4–6 und ab 7.
+- **Umfang:** 66 Bücher mit 1189 Kapiteln. Die Spätschriften kommen in den Einstellungen dazu.
+- **Getrennt von den Büchern:** Bibellesen zählt nicht in Lesezeit, Leseziele und Lesetage der Bücher.
+
 ## Statistik
 
 - **Themen:** Ein Buch mit mehreren Themen zählt bei jedem ganz. Groß- und Kleinschreibung ist egal.

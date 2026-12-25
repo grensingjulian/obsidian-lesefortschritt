@@ -71,6 +71,22 @@ Termine und Leseziele stehen in der Notiz „Leseplan“ im Ordner der Lesenotiz
     ## Leseziele
     - Theologie | 300 min | Woche
 
+## Bibellesen
+
+Gelesenes und Lesepläne stehen in der Notiz „Bibellesen“ im Ordner der Lesenotizen (Eigenschaft `bibellesen: true`). Sie entsteht mit dem ersten Eintrag:
+
+    ## Lesepläne
+    - Bibel in einem Jahr | 2027-01-01 bis 2027-12-31 | Gen–Offb
+    - Beide Testamente | 2027-01-01 bis 2027-12-31 | Gen–Mal + Mt–Offb | neu verteilt ab 2027-03-01
+
+    ## Leseprotokoll
+    - 2026-12-24 | Röm 3–5; Ps 23 | 20 min
+    - 2026-12-25 | Joh 1,1–18
+
+- Die Minuten sind freiwillig. Ein Buchname allein („Röm“) meint das ganze Buch.
+- Im Plan heißt Strichpunkt nacheinander und Plus nebeneinander: „Gen–Mal + Mt–Offb“ gibt jeden Tag etwas aus beiden Testamenten.
+- Zeilen, die das Plugin nicht lesen kann, bleiben stehen und werden im Bereich „Bibel“ genannt.
+
 ## Dateien
 
 Titelbilder und Fotos liegen dort, wo Obsidian auch sonst Anhänge ablegt. Ausgaben wie Zusammenfassungen und Karteikarten landen im Ordner der Lesenotizen und überschreiben nie eine vorhandene Datei.

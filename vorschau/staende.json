@@ -8,8 +8,8 @@
    "Tagebuch.md": "---\ntitel: \"x\"\n---\n- [ ] Einkaufen"
   },
   "speicher": {
-   "d": "{\"buchordner\":\"Bücher\",\"notizordner\":\"Lesenotizen\",\"zitat\":true,\"fundstelle\":\"voll\",\"literatur\":false,\"verschieden\":[],\"heimat\":\"UTC\",\"pruefungen\":[],\"ziele\":[]}",
-   "v-lesefortschritt-geraet": "{\"uhr\":null,\"buch\":\"Bücher/Einführung Theologie.md\",\"mass\":\"gesamt\",\"menge\":\"seiten\",\"verlauf\":\"tage\",\"zeitraum\":\"alles\",\"ordnung\":\"zuletzt\",\"entwuerfe\":{},\"entwurf\":null,\"tiefe\":\"alles\",\"thema\":\"\",\"stand\":\"\",\"lehrstueck\":\"\"}",
+   "d": "{\"buchordner\":\"Bücher\",\"notizordner\":\"Lesenotizen\",\"zitat\":true,\"fundstelle\":\"voll\",\"literatur\":false,\"verschieden\":[],\"heimat\":\"UTC\",\"bibel\":true,\"spaet\":false,\"pruefungen\":[],\"ziele\":[]}",
+   "v-lesefortschritt-geraet": "{\"uhr\":null,\"buch\":\"Bücher/Einführung Theologie.md\",\"mass\":\"gesamt\",\"menge\":\"seiten\",\"verlauf\":\"tage\",\"zeitraum\":\"alles\",\"ordnung\":\"zuletzt\",\"entwuerfe\":{},\"entwurf\":null,\"tiefe\":\"alles\",\"thema\":\"\",\"stand\":\"\",\"lehrstueck\":\"\",\"bibelkarte\":\"oft\"}",
    "v-lesefortschritt-entwurf-buch": "null"
   },
   "bilder": [
@@ -32,10 +32,10 @@
    "Bücher/Ethik neu.md": "---\nlesebuch: true\nseiten: 320\nautor: \"Muster, Eva\"\nauflage: \"2. Aufl.\"\nort: \"Tübingen\"\nverlag: \"Mohr Siebeck\"\njahr: \"2021\"\nisbn: \"9783161484100\"\ntitelbild: \"Titelbild 9783161484100 1.png\"\n---\n\n## Erster Teil\n\n- [ ] Einleitung (ab S. 9)\n- [/] Von Gott (ab S. 33)\n- [ ] Kapitel 3 (ab S. 90)\n\n## Leseprotokoll\n\n- 2026-12-24 21:00 | 20 min | – | Erster Teil › Von Gott\n"
   },
   "speicher": {
-   "v-lesefortschritt-geraet": "{\"uhr\":null,\"buch\":\"Bücher/Ethik neu.md\",\"mass\":\"gesamt\",\"menge\":\"seiten\",\"verlauf\":\"tage\",\"zeitraum\":\"alles\",\"ordnung\":\"zuletzt\",\"entwuerfe\":{},\"entwurf\":null,\"tiefe\":\"alles\",\"thema\":\"\",\"stand\":\"\",\"lehrstueck\":\"\"}",
+   "v-lesefortschritt-geraet": "{\"uhr\":null,\"buch\":\"Bücher/Ethik neu.md\",\"mass\":\"gesamt\",\"menge\":\"seiten\",\"verlauf\":\"tage\",\"zeitraum\":\"alles\",\"ordnung\":\"zuletzt\",\"entwuerfe\":{},\"entwurf\":null,\"tiefe\":\"alles\",\"thema\":\"\",\"stand\":\"\",\"lehrstueck\":\"\",\"bibelkarte\":\"oft\"}",
    "v-lesefortschritt-entwurf-kapitel": "null",
    "v-lesefortschritt-claude-schluessel": "\"sk-test\"",
-   "d": "{\"buchordner\":\"Bücher\",\"notizordner\":\"Lesenotizen\",\"zitat\":true,\"fundstelle\":\"voll\",\"literatur\":false,\"verschieden\":[],\"heimat\":\"UTC\",\"pruefungen\":[],\"ziele\":[]}",
+   "d": "{\"buchordner\":\"Bücher\",\"notizordner\":\"Lesenotizen\",\"zitat\":true,\"fundstelle\":\"voll\",\"literatur\":false,\"verschieden\":[],\"heimat\":\"UTC\",\"bibel\":true,\"spaet\":false,\"pruefungen\":[],\"ziele\":[]}",
    "v-lesefortschritt-entwurf-buch": "null"
   },
   "bilder": [
@@ -62,10 +62,10 @@
    "Bücher/Digital.md": "---\nlesebuch: true\nformat: \"E-Book\"\n---\n\n- [/] Anfang (ab 1 %) #sammlung/Taufe\n- [ ] Mitte (ab 40 %)\n- [ ] Nachwort\n\n## Leseprotokoll\n\n- 2026-12-24 21:00 | 30 min | 1–20 % | Anfang\n"
   },
   "speicher": {
-   "v-lesefortschritt-geraet": "{\"uhr\":{\"pfad\":\"Bücher/Einführung Theologie.md\",\"abschnitt\":\"Ganzes Buch\",\"start\":1798146000000,\"versatz\":0,\"seite\":1},\"buch\":\"#notizen\",\"mass\":\"gesamt\",\"menge\":\"seiten\",\"verlauf\":\"tage\",\"zeitraum\":\"alles\",\"ordnung\":\"titel\",\"entwuerfe\":{},\"entwurf\":null,\"tiefe\":\"alles\",\"thema\":\"\",\"stand\":\"\",\"lehrstueck\":\"sammlung/Taufe\"}",
+   "v-lesefortschritt-geraet": "{\"uhr\":{\"pfad\":\"Bücher/Einführung Theologie.md\",\"abschnitt\":\"Ganzes Buch\",\"seite\":1,\"start\":1798146000000,\"versatz\":0},\"buch\":\"#notizen\",\"mass\":\"gesamt\",\"menge\":\"seiten\",\"verlauf\":\"tage\",\"zeitraum\":\"alles\",\"ordnung\":\"titel\",\"entwuerfe\":{},\"entwurf\":null,\"tiefe\":\"alles\",\"thema\":\"\",\"stand\":\"\",\"lehrstueck\":\"sammlung/Taufe\",\"bibelkarte\":\"oft\"}",
    "v-lesefortschritt-entwurf-kapitel": "null",
    "v-lesefortschritt-claude-schluessel": "\"sk-test\"",
-   "d": "{\"buchordner\":\"Bücher\",\"notizordner\":\"Lesenotizen\",\"zitat\":true,\"fundstelle\":\"voll\",\"literatur\":false,\"verschieden\":[],\"heimat\":\"UTC\",\"pruefungen\":[],\"ziele\":[]}",
+   "d": "{\"buchordner\":\"Bücher\",\"notizordner\":\"Lesenotizen\",\"zitat\":true,\"fundstelle\":\"voll\",\"literatur\":false,\"verschieden\":[],\"heimat\":\"UTC\",\"bibel\":true,\"spaet\":false,\"pruefungen\":[],\"ziele\":[]}",
    "v-lesefortschritt-entwurf-buch": "null"
   },
   "bilder": [

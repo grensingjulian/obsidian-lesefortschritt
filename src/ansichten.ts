@@ -5,6 +5,8 @@ import { bibelkapitel } from './bibel.ts';
 import * as l from './lernen.ts';
 import * as n from './notizen.ts';
 import * as r from './rueckblick.ts';
+import { heuteInDerBibel } from './bibelansicht.ts';
+import { kapitelJeTag } from './bibellesen.ts';
 import { gleichesZiel, setzeTermin, setzeZiel } from './leseplan.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './typen.ts';
@@ -416,7 +418,7 @@ export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
 
 // ---------- Leseziele ----------
 
-export type Startziel = 'ziele' | 'kalender' | 'planen';
+export type Startziel = 'ziele' | 'kalender' | 'planen' | 'bibel';
 /** Startseite: Lesetage in Folge, nächster Termin und Ziele in einem Block. Alles führt zu den Einzelheiten. */
 export function startblock(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[], gehe: (wohin: Startziel) => void) {
   const heute = k.lokal(new Date()).datum;
@@ -432,6 +434,8 @@ export function startblock(el: HTMLElement, plugin: Lesefortschritt, buecher: Ge
   };
   const folge = r.lesereihe(buecher.flatMap((g) => g.buch.sitzungen));
   if (folge.jetzt > 1) feld('flame', `${tageText(folge.jetzt)} in Folge`, folge.heute ? 'heute gelesen' : 'heute noch offen', 'kalender');
+  const bibel = heuteInDerBibel(plugin, heute);
+  if (bibel) feld('book-marked', bibel.oben, bibel.unten, 'bibel');
   const naechster = plugin.planung.termine.filter((x) => x.datum >= heute).sort((x, y) => x.datum.localeCompare(y.datum))
     .map((x) => ({ ...x, p: l.plan(buecher, x.marke, x.datum, heute) })).find(({ p }) => p.kapitel.length);
   if (naechster) {
@@ -591,6 +595,8 @@ export function jahresAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher:
   kachel('Lesetage', String(x.tage));
   kachel('Am längsten in Folge', tageText(x.serie));
   kachel('Lesenotizen', String(x.notizen));
+  const bibel = [...kapitelJeTag(plugin.bibel.lesungen)].reduce((n, [tag, y]) => n + (tag.startsWith(j) ? y.length : 0), 0);
+  if (bibel) kachel('Bibelkapitel', bibel.toLocaleString('de-AT'));
   if (!x.minuten && !x.fertig.length) { el.createDiv({ cls: 'lf-leise', text: 'In diesem Jahr ist noch nichts erfasst.' }); return; }
 
   const bester = x.monate.indexOf(Math.max(...x.monate));

@@ -2,7 +2,7 @@
 
 Für alle, die Sachbücher, Lehrbücher und Aufsätze lesen, und zwar nicht immer von vorne nach hinten. Das Plugin zeigt, welche Kapitel gelesen sind, wie viel Zeit darin steckt und was als Nächstes kommt. Alles steht in gewöhnlichen Notizen in deinem Vault, auf iPhone, iPad und Computer.
 
-![Startseite, Buch und Statistik auf dem iPhone](docs/uebersicht.png)
+![Startseite, Buch, Bibellesen und Statistik auf dem iPhone](docs/uebersicht.png)
 
 ## In zwei Minuten
 
@@ -22,6 +22,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 - **Notizen:** Gedanken, Zitate, Fragen, Thesen und Definitionen mit Seite, Bibelstelle und Stichworten. Buchseiten lassen sich fotografieren statt abtippen.
 - **Weitergeben:** Zitate mit Fundstelle, Quellenangaben, BibTeX, Karteikarten für Anki, Lesezeiten als CSV.
 - **Planen:** Bis zur Prüfung, Predigt oder Sitzung rechnet das Plugin aus, wie viele Seiten pro Tag nötig sind. Unter dem Titelbild jedes Buchs stehen die Kapitel, die zu lesen sind. Kapitel zum Wiederholen erscheinen in wachsenden Abständen.
+- **Bibel:** Leseplan für ein Jahr, ein Buch oder eine eigene Auswahl, jeden Tag ähnlich lang. Eine Karte aller 66 Bücher zeigt Kapitel für Kapitel, was wie oft und wann zuletzt gelesen ist und wo deine Lesenotizen stehen. Ein Jahresblatt zeigt jeden Lesetag. Wer das nicht braucht, schaltet den Bereich in den Einstellungen aus.
 - **Statistik:** Lesekalender, Leseziele, Lesezeit nach Thema und Buch, Jahresrückblick.
 
 ## Gut zu wissen
@@ -34,7 +35,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 
 ### Vom Home-Bildschirm lesen (iPhone)
 
-In den Einstellungen des Plugins den Link kopieren und in der App „Kurzbefehle“ mit der Aktion „URL öffnen“ verwenden: `obsidian://lesefortschritt?vault=NAME&aktion=weiterlesen`. `aktion=notiz` öffnet eine neue Lesenotiz, ohne `aktion` erscheint die Übersicht. Ein Link startet oder öffnet nur, er ändert nichts Vorhandenes.
+In den Einstellungen des Plugins den Link kopieren und in der App „Kurzbefehle“ mit der Aktion „URL öffnen“ verwenden: `obsidian://lesefortschritt?vault=NAME&aktion=weiterlesen`. `aktion=notiz` öffnet eine neue Lesenotiz, `aktion=bibel` das Bibellesen, ohne `aktion` erscheint die Übersicht. Ein Link startet oder öffnet nur, er ändert nichts Vorhandenes.
 
 Ans Lesen erinnern kann das Plugin bei geschlossener App nicht, „Kurzbefehle“ schon: Automation → neue Automation → Tageszeit → „Sofort ausführen“ → Aktion „Mitteilung anzeigen“.
 

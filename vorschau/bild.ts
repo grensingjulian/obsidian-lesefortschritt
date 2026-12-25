@@ -1,7 +1,7 @@
 // Zeichnet docs/uebersicht.png für die README mit erfundenen Büchern: npm run vorschau, dann node vorschau/bild.ts
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { beispiel } from './beispiel.ts';
+import { beispiel, bibelbeispiel } from './beispiel.ts';
 import { letzteTage, neueNotiz, trageEin } from '../src/kern.ts';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
@@ -13,6 +13,7 @@ const REIHE: [string, string, string, number, string, number][] = [
 const texte: Record<string, string> = {}, farben: Record<string, string> = { 'Beispiel-Dogmatik.png': '#27455c' };
 const kopf = (t: string, autor: string, thema: string, bild: string) => t.replace('lesebuch: true', `lesebuch: true\nautor: "${autor}"\nthemen: ["${thema}"]\ntitelbild: "${bild}"`);
 texte['Beispiel-Dogmatik.md'] = kopf(beispiel(HEUTE), 'Muster, Eva', 'Theologie', 'Beispiel-Dogmatik.png');
+texte['Lesenotizen/Bibellesen.md'] = bibelbeispiel(HEUTE);
 const tage = letzteTage(HEUTE, 60);
 REIHE.forEach(([titel, autor, thema, seiten, farbe, mal], i) => {
   const [a, b, c] = [24 + i * 3, 110 + i * 5, 170 + i * 4];
@@ -28,7 +29,7 @@ REIHE.forEach(([titel, autor, thema, seiten, farbe, mal], i) => {
 
 const css = readFileSync('vorschau/obsidian.css', 'utf8') + readFileSync('styles.css', 'utf8');
 const browser = await chromium.launch();
-const bilder = await Promise.all(['Start', 'Buch', 'Statistik'].map(async (was) => {
+const bilder = await Promise.all(['Start', 'Buch', 'Bibel', 'Statistik'].map(async (was) => {
   const s = await browser.newPage({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2 });
   s.setDefaultTimeout(5000);
   await s.route('http://test/', (r: any) => r.fulfill({ contentType: 'text/html', body: `<meta charset=utf8><style>${css}</style><body class="theme-light is-mobile is-phone"><div id=app class=view-content></div>` }));
@@ -50,11 +51,12 @@ const bilder = await Promise.all(['Start', 'Buch', 'Statistik'].map(async (was) 
   }, [texte, farben]);
   await s.locator('.lf-buch-name').first().waitFor();
   if (was === 'Buch') { await s.locator('.lf-buch-name').getByText('Beispiel-Dogmatik', { exact: true }).click(); await s.locator('.lf-zurueck').waitFor(); }
+  if (was === 'Bibel') { await s.locator('.lf-reiter').getByText('Bibel').click(); await s.locator('.lf-bibelregal').first().waitFor(); }
   if (was === 'Statistik') { await s.locator('.lf-reiter').getByText('Statistik').click(); await s.locator('#lf-kalender').waitFor(); await s.locator('#lf-kalender').evaluate((x: HTMLElement) => x.scrollIntoView()); }
   await s.waitForTimeout(200);
   return (await s.screenshot()).toString('base64');
 }));
-const s = await browser.newPage({ viewport: { width: 1290, height: 860 }, deviceScaleFactor: 1.4 });
+const s = await browser.newPage({ viewport: { width: 1700, height: 860 }, deviceScaleFactor: 1.4 });
 await s.setContent(`<body style="margin:0;height:100vh;display:flex;gap:30px;align-items:center;justify-content:center;background:#eceaf4">${bilder.map((b) => `<img src="data:image/png;base64,${b}" style="width:380px;border-radius:28px;box-shadow:0 6px 24px #0003">`).join('')}`);
 await s.screenshot({ path: 'docs/uebersicht.png' });
 await browser.close();

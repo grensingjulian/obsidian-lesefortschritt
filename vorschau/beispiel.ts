@@ -1,3 +1,4 @@
+import * as b from '../src/bibellesen.ts';
 import { neueNotiz, trageEin, setzeStatus, parseBuch, letzteTage, type Status } from '../src/kern.ts';
 const T = `# § 1 Prolegomena
 1.1 Begriff der Dogmatik 1
@@ -35,5 +36,23 @@ export function beispiel(heute: string): string {
     [28, '20:45', 30, '1.2', 25, 38], [29, '07:20', 25, '6.3', 605, 612]];
   for (const [tag, zeit, minuten, n, von, bis] of s) t = trageEin(t, { datum: tage[tag]!, zeit, minuten, seiten: { von, bis }, abschnitt: id(n) });
   for (const [n, st] of [['1.1', 'x'], ['4.2', '>'], ['5.1', 'x'], ['2.2', '/'], ['4.1', '/'], ['1.2', '/'], ['6.3', '/']] as [string, Status][]) t = setzeStatus(t, id(n), st);
+  return t;
+}
+
+/** Ein Jahr Bibellesen: früher das Neue Testament, seit Oktober ein Jahresplan mit nachgeholten und offenen Tagen. */
+export function bibelbeispiel(heute: string): string {
+  const plan: b.Bibelplan = { name: 'Bibel in einem Jahr', von: '2026-10-01', bis: '2027-09-30', text: 'Gen–Ijob; Spr–Mal + Mt–Offb + Ps', neuAb: '' };
+  let t = b.setzeBibelplan(b.BIBELDATEI, [], plan);
+  const lies = (datum: string, was: string, minuten = 0) => { t = b.trageLesungEin(t, { datum, stellen: b.liesStellen(was).stellen, minuten }); };
+  for (const [i, was] of ['Mt 1–9', 'Mt 10–20', 'Mt 21–28', 'Mk', 'Lk 1–12', 'Joh 1–11', 'Joh 12–21', 'Apg 1–14', 'Röm 1–8', 'Phil', 'Jes 40–55', 'Hld', 'Rut'].entries()) lies(letzteTage('2025-12-20', 260)[i * 19]!, was);
+  for (const [i, was] of ['Joh 1–4', 'Röm 1–5', 'Röm 6–8', 'Röm 3,21–31', 'Röm 8', 'Mt 5–7', 'Gen 1–3', 'Joh 13–17', '1 Kor 12–15', 'Ps 119', 'Jes 53', 'Joh 1', 'Röm 9–11', 'Gal', 'Eph', 'Jona', '1 Joh 1–3'].entries()) lies(letzteTage('2026-09-20', 240)[i * 14 + (i % 3) * 2]!, was, i % 2 ? 15 + i : 0);
+  const { tage } = b.planstand(plan, [], heute);
+  for (const [i, x] of tage.entries()) {
+    if (x.datum >= heute || !x.kapitel.length) continue;
+    const offen = ['2026-12-19', '2026-12-22'].includes(x.datum), spaet = i % 17 > 14 || i % 29 === 5;
+    if (!offen) lies(spaet ? tage[i + 2]!.datum : x.datum, b.stellenText(b.alsStellen(x.kapitel)), i % 3 ? 0 : 12 + (i % 9));
+  }
+  const erstes = tage.find((x) => x.datum === heute)!.kapitel[0]!;
+  lies(heute, b.stellenText(b.alsStellen([erstes])));
   return t;
 }

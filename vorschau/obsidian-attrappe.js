@@ -1,6 +1,6 @@
 // Minimale Nachbildung der Obsidian-API, nur für den Test im Browser. Das Aussehen steht in obsidian.css.
 import {
-  Calendar, CalendarCheck, Camera, ChartColumn, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, CircleDot, CircleHelp, Copy, FileText, Flame, Library, Lightbulb, List,
+  BookMarked, Calendar, CalendarCheck, Camera, ChartColumn, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, CircleDot, CircleHelp, Copy, FileText, Flame, Library, Lightbulb, List,
   Pause, Pencil, Play, Plus, Quote, RotateCcw, Settings2, Share, SlidersHorizontal, Sparkles, StickyNote, Target, Timer, Trash2, Undo2, X, createElement,
 } from 'lucide';
 const P = Node.prototype; // auch für Fragmente
@@ -28,7 +28,7 @@ export class Notice {
 }
 export const debounce = (f, ms) => { let t; return () => { clearTimeout(t); t = setTimeout(f, ms); }; };
 const SYMBOLE = {
-  calendar: Calendar, 'calendar-check': CalendarCheck, camera: Camera, 'chart-column': ChartColumn, check: Check, 'chevron-left': ChevronLeft, 'chevron-right': ChevronRight, circle: Circle,
+  'book-marked': BookMarked, calendar: Calendar, 'calendar-check': CalendarCheck, camera: Camera, 'chart-column': ChartColumn, check: Check, 'chevron-left': ChevronLeft, 'chevron-right': ChevronRight, circle: Circle,
   'circle-check': CircleCheck, 'circle-dot': CircleDot, 'circle-help': CircleHelp, copy: Copy, 'file-text': FileText, flame: Flame, library: Library, lightbulb: Lightbulb, list: List, pause: Pause,
   pencil: Pencil, play: Play, plus: Plus, quote: Quote, 'rotate-ccw': RotateCcw, 'settings-2': Settings2, share: Share, 'sliders-horizontal': SlidersHorizontal, sparkles: Sparkles,
   'sticky-note': StickyNote, target: Target, timer: Timer, 'trash-2': Trash2, 'undo-2': Undo2, x: X,

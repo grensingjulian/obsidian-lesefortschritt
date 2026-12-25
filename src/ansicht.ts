@@ -13,7 +13,8 @@ import { ohneHg, WERKARTEN } from './quelle.ts';
 import { Weitergeben } from './weitergeben.ts';
 import { Vergleichen } from './doppelt.ts';
 import { stichtag, vermerk, wann } from './zeit.ts';
-import { ANSICHT, type Daten, type Geladen, type Buchreiter } from './typen.ts';
+import { bibelAnsicht } from './bibelansicht.ts';
+import { ANSICHT, BIBEL, type Daten, type Geladen, type Buchreiter } from './typen.ts';
 import { NeuesBuch, Bearbeiten, KapitelErgaenzen } from './buchdialoge.ts';
 import { Eintrag } from './lesezeitdialog.ts';
 
@@ -23,7 +24,7 @@ const PLANEN = '#lernen';
 const NOTIZEN = '#notizen';
 const JAHR = '#jahr';
 const LESEN = '#lesen';
-const REITER: [string, string, string][] = [[ALLE, 'Bücher', 'library'], [PLANEN, 'Planen', 'calendar-check'], [NOTIZEN, 'Notizen', 'sticky-note'], [STATISTIK, 'Statistik', 'chart-column']];
+const REITER: [string, string, string][] = [[ALLE, 'Bücher', 'library'], [PLANEN, 'Planen', 'calendar-check'], [BIBEL, 'Bibel', 'book-marked'], [NOTIZEN, 'Notizen', 'sticky-note'], [STATISTIK, 'Statistik', 'chart-column']];
 /** So heißt der Weg zurück. */
 const BEREICH: Record<string, string> = { ...Object.fromEntries(REITER.map(([id, name]) => [id, name])), [ALLE]: 'Meine Bücher', [JAHR]: 'Jahresrückblick' };
 
@@ -76,9 +77,10 @@ export class Ansicht extends ItemView {
     const el = this.contentEl;
     const { daten } = this.plugin;
     const liest = this.plugin.lesen && daten.uhr ? buecher.find((b) => b.datei.path === daten.uhr!.pfad) : undefined;
+    const liestBibel = this.plugin.lesen && daten.uhr?.pfad === BIBEL;
     const gewaehlt = buecher.find((b) => b.datei.path === daten.buch);
     // Nach einem Wechsel der Ansicht oben beginnen, außer es geht dorthin zurück, wo man herkam. Sonst die Stelle halten.
-    const hier = liest ? LESEN : gewaehlt ? daten.buch : BEREICH[daten.buch] ? daten.buch : ALLE;
+    const hier = liest || liestBibel ? LESEN : gewaehlt ? daten.buch : BEREICH[daten.buch] ? daten.buch : ALLE;
     const warBereich = this.gezeigt !== null && this.gezeigt in BEREICH;
     if (warBereich && this.gezeigt !== hier) this.herkunft = { bereich: this.gezeigt!, oben: el.scrollTop };
     const oben = this.gezeigt === hier ? el.scrollTop : !warBereich && hier === this.herkunft.bereich ? this.herkunft.oben : 0;
@@ -87,13 +89,14 @@ export class Ansicht extends ItemView {
     el.empty();
     el.addClass('lf');
     el.lang = 'de'; // für die Silbentrennung
-    el.classList.toggle('lf-liest', !!liest);
+    el.classList.toggle('lf-liest', !!liest || liestBibel);
     this.uhrText = null;
     this.rest = null;
     if (liest) this.lesebild(el, liest, buecher);
+    else if (liestBibel) this.bibelLesebild(el);
     else {
       if (gewaehlt) this.buchseite(el, gewaehlt, buecher);
-      else if (buecher.length || this.plugin.unlesbar.length) this.uebersicht(el, buecher);
+      else if (buecher.length || this.plugin.unlesbar.length || (daten.bibel && daten.buch === BIBEL)) this.uebersicht(el, buecher);
       else {
         this.uhrleiste(el, buecher);
         const box = el.createDiv({ cls: 'lf-anfang' });
@@ -102,6 +105,7 @@ export class Ansicht extends ItemView {
         box.createEl('p', { text: 'Hier siehst du, wie weit du in deinen Büchern bist und wie viel Zeit du mit ihnen verbringst. Beim Lesen läuft eine Uhr mit, und Gedanken und Zitate hältst du mit der Seite fest.' });
         knopf(box, 'Erstes Buch anlegen', () => new NeuesBuch(this.app, this.plugin).open(), true);
         box.createEl('p', { cls: 'lf-leise', text: 'Der Titel genügt. Jedes Buch ist eine gewöhnliche Notiz in deinem Vault.' });
+        if (daten.bibel) bildknopf(box, 'book-marked', 'Oder Bibel lesen', () => this.merke({ buch: BIBEL }));
       }
     }
     this.tick();
@@ -136,8 +140,25 @@ export class Ansicht extends ItemView {
     bildknopf(vier, 'quote', 'Zitat', notiz({ art: 'Zitat' }));
     bildknopf(vier, 'circle-help', 'Frage', notiz({ art: 'Frage' }));
     bildknopf(vier, 'camera', 'Foto', notiz({ foto: true }));
+    this.uhrknoepfe(box, !!uhr.pause);
+  }
+
+  /** Bibellesen mit Uhr. Lesenotizen gehören zu Büchern, darum gibt es hier keine. */
+  private bibelLesebild(el: HTMLElement) {
+    const uhr = this.plugin.daten.uhr!;
+    bildknopf(el, 'chevron-left', BEREICH[this.plugin.daten.buch] ?? 'Zurück', () => { this.plugin.lesen = false; this.plugin.zeichne(); }, 'lf-zurueck');
+    const box = el.createDiv({ cls: 'lf-lesen lf-bibellesen' });
+    setIcon(box.createSpan({ cls: 'lf-icon', attr: { 'aria-hidden': 'true' } }), 'book-marked');
+    box.createDiv({ cls: 'lf-held-titel', text: uhr.abschnitt });
+    this.uhrText = box.createDiv({ cls: 'lf-uhr-zeit', attr: { role: 'timer' } });
+    box.classList.toggle('lf-pausiert', !!uhr.pause);
+    box.createDiv({ cls: 'lf-leise', text: uhr.pause ? 'Pausiert' : 'Bibellesen' });
+    this.uhrknoepfe(box, !!uhr.pause);
+  }
+
+  private uhrknoepfe(box: HTMLElement, pause: boolean) {
     const unten = box.createDiv({ cls: 'lf-zwei' });
-    bildknopf(unten, uhr.pause ? 'play' : 'pause', uhr.pause ? 'Weiter' : 'Pause', () => void this.plugin.pause().catch(meldung));
+    bildknopf(unten, pause ? 'play' : 'pause', pause ? 'Weiter' : 'Pause', () => void this.plugin.pause().catch(meldung));
     bildknopf(unten, 'check', 'Beenden', () => void this.plugin.beende().catch(meldung), 'mod-cta');
   }
 
@@ -145,14 +166,14 @@ export class Ansicht extends ItemView {
   private uhrleiste(el: HTMLElement, buecher: Geladen[]) {
     const { uhr } = this.plugin.daten;
     if (!uhr) return;
-    const g = buecher.find((x) => x.datei.path === uhr.pfad), unlesbar = !g && this.plugin.unlesbar.includes(uhr.pfad);
-    const box = el.createEl(g ? 'button' : 'div', { cls: 'lf-uhr' });
+    const g = buecher.find((x) => x.datei.path === uhr.pfad), bibel = uhr.pfad === BIBEL, unlesbar = !g && this.plugin.unlesbar.includes(uhr.pfad);
+    const box = el.createEl(g || bibel ? 'button' : 'div', { cls: 'lf-uhr' });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
     this.uhrText = box.createSpan({ cls: 'lf-uhr-zeit' });
-    box.createSpan({ cls: 'lf-uhr-text', text: g ? `${uhr.pause ? 'Pausiert · ' : ''}${g.titel}` : `Buchnotiz nicht ${unlesbar ? 'lesbar' : 'gefunden'}` });
+    box.createSpan({ cls: 'lf-uhr-text', text: g || bibel ? `${uhr.pause ? 'Pausiert · ' : ''}${g?.titel ?? `Bibel: ${uhr.abschnitt}`}` : `Buchnotiz nicht ${unlesbar ? 'lesbar' : 'gefunden'}` });
     // Die Datei ist noch da, die Lesezeit lässt sich also später eintragen.
     if (unlesbar) return;
-    if (!g) {
+    if (!g && !bibel) {
       box.addClass('lf-uhr-ohne');
       auswahl(box, 'Buch zur laufenden Lesezeit', [['', 'Buch wählen'], ...buecher.map((x): [string, string] => [x.datei.path, x.titel])], '', (v) => {
         const neu = buecher.find((x) => x.datei.path === v);
@@ -204,9 +225,10 @@ export class Ansicht extends ItemView {
 
   private uebersicht(el: HTMLElement, buecher: Geladen[]) {
     const { daten } = this.plugin;
-    const ansicht = daten.buch === JAHR ? STATISTIK : REITER.find(([id]) => id === daten.buch)?.[0] ?? ALLE;
+    const bereiche = REITER.filter(([id]) => id !== BIBEL || daten.bibel);
+    const ansicht = daten.buch === JAHR ? STATISTIK : bereiche.find(([id]) => id === daten.buch)?.[0] ?? ALLE;
     // Immer ganz oben, damit die Leiste beim Umschalten nicht springt.
-    reiter(el, 'Bereiche', REITER, ansicht, (id) => this.merke({ buch: id }));
+    reiter(el, 'Bereiche', bereiche, ansicht, (id) => this.merke({ buch: id }));
     this.uhrleiste(el, buecher);
     this.fehlend(el);
     if (ansicht === ALLE) {
@@ -220,6 +242,7 @@ export class Ansicht extends ItemView {
       return;
     }
     if (ansicht === PLANEN) return planAnsicht(el, this.plugin, buecher);
+    if (ansicht === BIBEL) return bibelAnsicht(el, this.plugin, buecher, this.offen);
     if (daten.buch === JAHR) {
       bildknopf(el, 'chevron-left', BEREICH[STATISTIK]!, () => this.merke({ buch: STATISTIK }), 'lf-zurueck');
       return jahresAnsicht(el, this.plugin, buecher);
@@ -244,8 +267,9 @@ export class Ansicht extends ItemView {
   private gehe(wohin: Startziel) {
     const { plugin } = this;
     if (wohin === 'kalender') plugin.kalendermonat = plugin.kalendertag = '';
-    if (wohin !== 'planen') plugin.springe = `lf-${wohin}`;
-    this.merke({ buch: wohin === 'planen' ? PLANEN : STATISTIK });
+    if (wohin === 'planen' || wohin === 'bibel') return this.merke({ buch: wohin === 'planen' ? PLANEN : BIBEL });
+    plugin.springe = `lf-${wohin}`;
+    this.merke({ buch: STATISTIK });
   }
 
   private themenfilter(buecher: Geladen[]) {
@@ -486,7 +510,7 @@ export class Ansicht extends ItemView {
       const worte = suche ? plugin.suche.toLowerCase().split(/\s+/).filter(Boolean) : [];
       const da = felder.filter((x) => { x.feld.hidden = !worte.every((w) => x.text.includes(w)); return !x.feld.hidden; });
       titel.setText(`Meine Bücher (${da.length})`);
-      leer.setText(da.length ? '' : worte.length ? 'Kein Buch gefunden.' : 'Kein Buch passt zum Filter.');
+      leer.setText(da.length ? '' : worte.length ? 'Kein Buch gefunden.' : alle.length ? 'Kein Buch passt zum Filter.' : 'Noch kein Buch angelegt.');
       unten.empty();
       if (da.length) this.literatur(unten, da.map((x) => x.b));
     };

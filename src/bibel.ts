@@ -26,7 +26,7 @@ const NACH = new Map(BUECHER.flatMap((x, i) => x.map((name) => [klein(name), i] 
 const MEHRDEUTIG = new Set(['Am', 'Hab', 'Mi', 'Est', 'Bar', 'Mal', 'Jona', 'Jon', 'Job', 'Hi', 'Ex', 'Phil', 'Daniel', 'Markus', 'Lukas', 'Johannes', 'Judith', 'Judit', 'Tobias', 'Ruth', 'Rut', 'Micha', 'Titus', 'Joel', 'Esther', 'Ester',
   'Richter', 'Prediger', 'Weisheit', 'Sprüche', 'Judas', 'Jakobus', 'Römer', 'Matthäus', 'Josua', 'Jeremia', 'Act', 'Num', 'Dan', 'Tit', 'Nah', 'Tob', 'Jos', 'Ri', 'Spr', 'Jud', 'Kol', 'Hag'].map(klein));
 
-const NAMEN = BUECHER.flat().sort((a, b) => b.length - a.length)
+export const NAMEN = BUECHER.flat().sort((a, b) => b.length - a.length)
   .map((n) => n.replace(/^(\d) /, '$1\\.?\\s?').replace(/^(\d)\. /, '$1\\.\\s?')).join('|');
 // Von den mehrdeutigen sind diese als ganzes Kapitel üblich: „vgl. Phil 2“. Nicht mit Punkt („Kol. 2“ ist auch eine Spalte) und nicht vor einem Hauptwort.
 const AUCH_KAPITEL = new Set(['Ex', 'Phil', 'Kol', 'Dan', 'Num', 'Jos', 'Spr', 'Ri', 'Tob', 'Hag', 'Römer', 'Matthäus'].map(klein));
@@ -94,13 +94,27 @@ export function bibelstellen(text: string, suche = false): Bibelstelle[] {
 }
 export const beruehrt = (a: Bibelstelle, b: Bibelstelle) => a.buch === b.buch && a.von <= b.bis && b.von <= a.bis;
 
-/** Alle vorkommenden Kapitel in biblischer Reihenfolge, z. B. „Röm 3“ mit Anzahl der Notizen. */
-export function bibelkapitel(notizen: Bibelstelle[][]): { name: string; anzahl: number }[] {
+export const BUCHZAHL = BUECHER.length;
+/** Nummer des Buchs zu einer Abkürzung oder einem Namen */
+export const buchZu = (name: string) => NACH.get(klein(name));
+/** „Röm“ */
+export const buchKurz = (buch: number) => BUECHER[buch]![0];
+/** „Römer“ */
+export const buchName = (buch: number) => (buchKurz(buch) === 'Ps' ? 'Psalmen' : BUECHER[buch]![1] ?? buchKurz(buch));
+export const kapitelzahl = (buch: number) => KAPITEL[buch]!;
+
+/** Wie viele Notizen ein Kapitel nennen. Schlüssel ist Buch × 1000 + Kapitel. */
+export function jeKapitel(notizen: Bibelstelle[][]): Map<number, number> {
   const je = new Map<number, number>();
   for (const stellen of notizen) {
     const kapitel = new Set<number>();
     for (const s of stellen) for (let k = Math.floor(s.von / 1000); k <= Math.floor(s.bis / 1000); k++) kapitel.add(s.buch * 1000 + k);
     for (const x of kapitel) je.set(x, (je.get(x) ?? 0) + 1);
   }
-  return [...je].sort((a, b) => a[0] - b[0]).map(([x, anzahl]) => ({ name: `${BUECHER[Math.floor(x / 1000)]![0]} ${x % 1000}`, anzahl }));
+  return je;
 }
+/** „Röm 3“ */
+export const kapitelText = (x: number) => `${buchKurz(Math.floor(x / 1000))} ${x % 1000}`;
+/** Alle vorkommenden Kapitel in biblischer Reihenfolge, z. B. „Röm 3“ mit Anzahl der Notizen. */
+export const bibelkapitel = (notizen: Bibelstelle[][]): { name: string; anzahl: number }[] =>
+  [...jeKapitel(notizen)].sort((a, b) => a[0] - b[0]).map(([x, anzahl]) => ({ name: kapitelText(x), anzahl }));

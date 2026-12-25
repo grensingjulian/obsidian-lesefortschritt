@@ -1,7 +1,7 @@
 // Was nur dieses Gerät angeht, liegt nicht in data.json. Sonst überschriebe jeder Tipp am zweiten Gerät die laufende Uhr des ersten.
 
 /** Uhr, Entwürfe und was gerade angezeigt wird. Ein weiteres Feld braucht nur seinen Namen in dieser Liste. */
-export const GERAET = ['uhr', 'entwuerfe', 'entwurf', 'buch', 'mass', 'menge', 'verlauf', 'zeitraum', 'ordnung', 'tiefe', 'thema', 'stand', 'lehrstueck'] as const;
+export const GERAET = ['uhr', 'entwuerfe', 'entwurf', 'buch', 'mass', 'menge', 'verlauf', 'zeitraum', 'ordnung', 'tiefe', 'thema', 'stand', 'lehrstueck', 'bibelkarte'] as const;
 
 type Felder = Record<string, unknown>;
 const gleich = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

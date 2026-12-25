@@ -313,3 +313,68 @@ button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: 
 .is-phone .lf-fuss .setting-item-control button { flex: 1 1 auto; width: auto; min-height: 44px; }
 
 .lf-durchgang { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }
+
+/* Bibel */
+/* Schmale Streifen brauchen im Dunkeln mehr Abstand zum Grau als die Felder im Kalender. */
+.theme-dark .lf .lf-bibelfarben { --lf-z1: #17519f; --lf-z2: #2a70cc; --lf-z3: #6db0f4; --lf-z4: #cfe4fb; }
+.lf-bibelzahlen { display: flex; flex-wrap: wrap; }
+.lf-bibelzahlen > * { flex: 1 1 135px; }
+.lf .lf-bibelknoepfe .lf-bildknopf { flex: 1 1 auto; padding-inline: 14px; border-radius: 22px; }
+.lf-bibellesen > .lf-icon { margin-top: 12vh; color: var(--interactive-accent); }
+.lf-bibellesen > .lf-icon svg { width: 44px; height: 44px; }
+.lf-anfang .lf-bildknopf .lf-icon svg { width: 18px; height: 18px; }
+.lf-planhilfe { margin-bottom: 10px; }
+.lf-bibelplan > .lf-balken { margin: 6px 0 10px; }
+.lf-kapitelwahl { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.lf-kapitelwahl:empty { display: none; }
+.lf .lf-kapitelwahl button { gap: 6px; min-height: 44px; padding: 4px 14px 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 22px; background: none; box-shadow: none; }
+.lf .lf-kapitelwahl button[aria-pressed="true"] { border-color: transparent; background: var(--background-secondary); color: var(--text-muted); }
+.lf-kapitelwahl button[aria-pressed="true"] .lf-icon { color: var(--lf-blau); }
+.lf-rueckstand { margin-bottom: 8px; }
+.lf .lf-rueckstand > button { min-height: 44px; margin-bottom: 6px; }
+
+.lf-tagesblatt { display: grid; grid-template-columns: 34px repeat(31, minmax(0, 1fr)); gap: 2px; align-items: center; margin-top: 10px; }
+.lf-tagesblatt > .lf-leise { font-size: 11px; line-height: 14px; white-space: nowrap; }
+/* Die Tageszahl ist breiter als ihre Spalte und steht mittig darüber. */
+.lf-tagesblatt > .lf-leise:nth-child(-n+32) { display: flex; justify-content: center; }
+.lf-tagesblatt .lf-zelle { height: 14px; border-radius: 2px; }
+.lf-tagesblatt + .lf-ablesung { min-height: 2.8em; }
+@container (min-width: 600px) { .lf-tagesblatt + .lf-ablesung { min-height: 1.4em; } }
+.lf-plan-puenktlich { background: var(--lf-z3); }
+.lf-plan-spaet { background: var(--lf-z1); }
+.lf-plan-offen { background: none; box-shadow: inset 0 0 0 2px var(--lf-3); }
+.lf-plan-heute { background: var(--lf-0); }
+.lf-plan-kommt { background: var(--lf-0); opacity: .55; }
+.lf-plan-frei { background: none; box-shadow: inset 0 -2px 0 var(--lf-0); }
+.lf-istheute:not(.lf-gewaehlt) { outline: 2px solid var(--text-normal); outline-offset: 0; opacity: 1; }
+.lf-bibellegende { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+.lf-bibellegende > span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.lf-angelesen { background: linear-gradient(to top, var(--lf-z1) 50%, var(--lf-0) 50%); }
+
+.lf-bibelgruppe { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 14px 0 6px; font-size: var(--font-ui-small); font-weight: 600; }
+.lf-bibelgruppe .lf-leise { flex: none; font-weight: 400; }
+.lf-bibelregal { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Breite nach Kapiteln: ein kurzes Buch bleibt zu treffen, und allein in der Zeile sieht es nicht aus wie ein langes. */
+.lf .lf-bibelkachel { flex: var(--lf-kapitel) 1 max(56px, calc(var(--lf-kapitel) * 2.6px)); display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 4px; min-width: 0; max-width: min(100%, max(76px, calc(var(--lf-kapitel) * 6px))); height: 46px; padding: 6px; border: 0; border-radius: 8px; background: var(--background-secondary); box-shadow: none; font-size: var(--font-ui-smaller); line-height: 1.2; text-align: left; }
+.lf button.lf-bibelkachel[aria-expanded="true"] { outline: 2px solid var(--interactive-accent); outline-offset: 0; }
+.lf-streifen { display: flex; flex: none; height: 14px; border-radius: 3px; overflow: hidden; }
+.lf-streifen > div { flex: 1 1 0; min-width: 0; }
+.lf-bibelbuch { flex: 1 0 100%; min-width: 0; padding: 0 2px 8px; scroll-margin-block: 12px 96px; }
+.lf-bibelbuch .lf-teil { margin-top: 6px; border: 0; }
+.lf-bibelbuch .lf-ablesung { min-height: 1.4em; }
+.lf-bibelbuch .lf-bibelknoepfe { margin: 8px 0 0; }
+.lf-bibelregal + .lf-bibellegende { margin-top: 14px; }
+.lf-kapitelnetz { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
+.lf .lf-kapitelnetz button { min-width: 0; height: 44px; padding: 0; border: 0; border-radius: 6px; box-shadow: none; color: var(--text-normal); font-variant-numeric: tabular-nums; }
+.lf .lf-kapitelnetz button[aria-pressed="true"] { outline: 3px solid var(--interactive-accent); outline-offset: -1px; font-weight: 700; }
+/* Obsidians Knopffarbe hätte sonst Vorrang vor der Stufe. */
+.lf .lf-kapitelnetz .lf-zeit-0, .lf .lf-kapitelnetz .lf-stufe-0 { background: var(--lf-0); }
+.lf .lf-kapitelnetz .lf-angelesen { background: linear-gradient(to top, var(--lf-z1) 50%, var(--lf-0) 50%); }
+.lf .lf-kapitelnetz .lf-zeit-1 { background: var(--lf-z1); } .lf .lf-kapitelnetz .lf-zeit-2 { background: var(--lf-z2); }
+.lf .lf-kapitelnetz .lf-zeit-3 { background: var(--lf-z3); } .lf .lf-kapitelnetz .lf-zeit-4 { background: var(--lf-z4); }
+.lf .lf-kapitelnetz .lf-stufe-1 { background: var(--lf-1); } .lf .lf-kapitelnetz .lf-stufe-2 { background: var(--lf-2); }
+.lf .lf-kapitelnetz .lf-stufe-3 { background: var(--lf-3); } .lf .lf-kapitelnetz .lf-stufe-4 { background: var(--lf-4); }
+.theme-light .lf .lf-kapitelnetz :is(.lf-zeit-1, .lf-zeit-2, .lf-zeit-3, .lf-stufe-1, .lf-stufe-2) { color: #111; }
+.theme-light .lf .lf-kapitelnetz :is(.lf-zeit-4, .lf-stufe-3, .lf-stufe-4) { color: #fff; }
+.theme-dark .lf .lf-kapitelnetz :is(.lf-zeit-1, .lf-zeit-2, .lf-stufe-1, .lf-stufe-2) { color: #fff; }
+.theme-dark .lf .lf-kapitelnetz :is(.lf-zeit-3, .lf-zeit-4, .lf-stufe-3, .lf-stufe-4) { color: #111; }

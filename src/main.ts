@@ -11,8 +11,10 @@ import { PLANDATEI, parsePlan, uebernimm, vereinePlaene, type Planung } from './
 import { Speicher, zieheUm } from './geraet.ts';
 import { ergaenzeSitzungen, fehlende, zwillinge } from './zwilling.ts';
 import { jeDatei } from './speicher.ts';
+import * as b from './bibellesen.ts';
+import { BibelEintrag } from './bibeldialoge.ts';
 import { geraeteversatz, geraetezone, setzeHeimat } from './zeit.ts';
-import { type Daten, type Geladen, type Buchreiter, ANSICHT, SCHLUESSEL } from './typen.ts';
+import { type Daten, type Geladen, type Uhr, type Buchreiter, ANSICHT, BIBEL, SCHLUESSEL } from './typen.ts';
 import { ALLE, Ansicht } from './ansicht.ts';
 import { NeuesBuch } from './buchdialoge.ts';
 import { Einstellungen } from './einstellungen.ts';
@@ -20,16 +22,21 @@ import { hole } from './buchdienst.ts';
 import { Eintrag, LiestDuNoch } from './lesezeitdialog.ts';
 
 const GERAETESTAND = 'lesefortschritt-geraet';
+type Sondernotiz = 'leseplan' | 'bibellesen';
+const SONDERNOTIZEN: Record<Sondernotiz, string> = { leseplan: 'Leseplan', bibellesen: 'Bibellesen' };
 const lesespeicher = () => jeDatei((t) => { const buch = k.parseBuch(t); return { buch, werte: k.werte(buch) }; });
 
 export default class Lesefortschritt extends Plugin {
-  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwuerfe: {}, entwurf: null, tiefe: 'alles', thema: '', stand: '', lehrstueck: '', zitat: true, fundstelle: 'voll', literatur: false, verschieden: [], heimat: '', pruefungen: [], ziele: [] };
+  daten: Daten = { uhr: null, buch: ALLE, mass: 'proSeite', menge: 'minuten', verlauf: 'tage', zeitraum: 'alles', ordnung: 'zuletzt', buchordner: 'Bücher', notizordner: 'Lesenotizen', entwuerfe: {}, entwurf: null, tiefe: 'alles', thema: '', stand: '', lehrstueck: '', zitat: true, fundstelle: 'voll', literatur: false, verschieden: [], heimat: '', bibel: true, spaet: false, bibelkarte: 'oft', pruefungen: [], ziele: [] };
   private speicher = new Speicher();
   /** Zuletzt gelesener oder geschriebener Inhalt von data.json */
   private geschrieben = '';
   /** Termine und Leseziele aus der Notiz „Leseplan“ */
   planung: Planung = { termine: [], ziele: [] };
-  private neuerPlan = '';
+  /** Lesungen und Pläne aus der Notiz „Bibellesen“ */
+  bibel: b.Bibel = { lesungen: [], plaene: [], fehlerhaft: [] };
+  /** Eben angelegte Notizen, deren Eigenschaften Obsidian noch nicht kennt */
+  private neueNotizen = new Map<Sondernotiz, string>();
   /** Zuletzt geladene Bücher */
   geladen: Geladen[] = [];
   /** Suche in „Notizen“ und Jahr des Rückblicks gelten nur bis zum Neustart. */
@@ -40,6 +47,10 @@ export default class Lesefortschritt extends Plugin {
   kalendermonat = '';
   kalendertag = '';
   offeneTermine = new Set<string>();
+  /** Aufgeklapptes Buch der Bibelkarte mit den gewählten Kapiteln, Jahr im Jahresblatt */
+  bibelbuch: number | null = null;
+  bibelwahl = new Set<b.Kapitel>();
+  bibeljahr = '';
   /** Karte, zu der das nächste Zeichnen rollt */
   springe = '';
   /** Solange die Uhr läuft: Lesebildschirm oder die übrige Ansicht */
@@ -60,6 +71,7 @@ export default class Lesefortschritt extends Plugin {
   private seit = Date.now();
   private gelesen = lesespeicher();
   private geleseneNotizen = jeDatei(n.parseNotizen);
+  private geleseneBibel = jeDatei(b.parseBibel);
   /** Alle vergebenen Themen, alphabetisch */
   themen: string[] = [];
   /** Stichworte aller Lesenotizen, häufigste zuerst */
@@ -75,6 +87,10 @@ export default class Lesefortschritt extends Plugin {
     this.addCommand({ id: 'neues-buch', name: 'Neues Buch anlegen', callback: () => new NeuesBuch(this.app, this).open() });
     this.addCommand({ id: 'notiz', name: 'Lesenotiz schreiben', callback: () => void this.schreibeNotiz().catch(meldung) });
     this.addCommand({ id: 'weiterlesen', name: 'Weiterlesen im zuletzt gelesenen Buch', callback: () => void this.weiterlesen().catch(meldung) });
+    this.addCommand({ id: 'bibel', name: 'Bibellesen öffnen', checkCallback: (pruefen) => {
+      if (this.daten.bibel && !pruefen) void this.oeffneBibel().catch(meldung);
+      return this.daten.bibel;
+    } });
     // Für Kurzbefehle am iPhone. Ein Link kann von überall kommen, darum startet oder öffnet er nur.
     this.registerObsidianProtocolHandler('lesefortschritt', (p) => void this.vomLink(p['aktion'] ?? '').catch(meldung));
     this.addSettingTab(new Einstellungen(this.app, this));
@@ -104,8 +120,15 @@ export default class Lesefortschritt extends Plugin {
     this.daten = this.speicher.lade(this.daten, datei, geraet);
     const { heimat } = this.daten;
     setzeHeimat(this.daten.heimat ||= geraetezone());
+    this.setzeSpaet();
     // Was zuletzt gelesen wurde, hängt an der Heimatzone.
     if (heimat !== vorher) this.gelesen = lesespeicher();
+  }
+
+  /** Der Umfang der Bibel entscheidet, was „Gen–Offb“ heißt. */
+  setzeSpaet() {
+    b.setzeSpaet(this.daten.spaet);
+    this.geleseneBibel = jeDatei(b.parseBibel);
   }
 
   async setzeHeimatzone(zone: string) {
@@ -124,7 +147,7 @@ export default class Lesefortschritt extends Plugin {
 
   private betrifft(d: TFile) {
     const f = this.app.metadataCache.getFileCache(d)?.frontmatter;
-    return this.eigene.has(d.path) || f?.['lesebuch'] === true || f?.['leseplan'] === true;
+    return this.eigene.has(d.path) || f?.['lesebuch'] === true || f?.['leseplan'] === true || f?.['bibellesen'] === true;
   }
 
   /** Einziger Weg, eine Notiz zu ändern: hält Windows-Zeilenenden ein. */
@@ -132,27 +155,32 @@ export default class Lesefortschritt extends Plugin {
 
   // ---------- Leseplan ----------
 
-  /** Nach einer Sync-Kopie können es mehrere sein, die am erwarteten Ort zuerst. */
-  private plannotizen(): TFile[] {
+  /** Notiz mit der Eigenschaft `leseplan` oder `bibellesen`. Nach einer Sync-Kopie können es mehrere sein, die am erwarteten Ort zuerst. */
+  private sondernotizen(art: Sondernotiz): TFile[] {
     const ordner = this.daten.notizordner.trim() ? normalizePath(this.daten.notizordner) : '';
-    const erwartet = [this.neuerPlan, ordner && ordner !== '/' ? `${ordner}/Leseplan.md` : 'Leseplan.md'];
+    const name = SONDERNOTIZEN[art];
+    const erwartet = [this.neueNotizen.get(art) ?? '', ordner && ordner !== '/' ? `${ordner}/${name}.md` : `${name}.md`];
     return this.app.vault.getMarkdownFiles().filter((d) => {
       const cache = this.app.metadataCache.getFileCache(d);
       // Frisch angelegt oder beim Start kennt Obsidian die Eigenschaften noch nicht.
-      return cache?.frontmatter ? cache.frontmatter['leseplan'] === true : !cache && erwartet.includes(d.path);
+      return cache?.frontmatter ? cache.frontmatter[art] === true : !cache && erwartet.includes(d.path);
     }).sort((a, b) => Number(erwartet.includes(b.path)) - Number(erwartet.includes(a.path)) || a.path.localeCompare(b.path));
   }
 
-  /** `f` läuft über jede Plannotiz; neue Einträge gehören nur in die erste. */
-  async aenderePlan(f: (text: string, erste: boolean) => string, anlegen: boolean) {
-    const dateien = this.plannotizen();
-    if (!dateien.length && anlegen) this.neuerPlan = await this.speichereDatei('Leseplan', 'md', f(PLANDATEI, true));
+  /** `f` läuft über jede Notiz dieser Art; neue Einträge gehören nur in die erste. */
+  private async aendereSondernotiz(art: Sondernotiz, vorlage: string, f: (text: string, erste: boolean) => string, anlegen: boolean) {
+    const dateien = this.sondernotizen(art);
+    if (!dateien.length && anlegen) this.neueNotizen.set(art, await this.speichereDatei(SONDERNOTIZEN[art], 'md', f(vorlage, true)));
     for (const [i, d] of dateien.entries()) await this.aendere(d, (t) => f(t, !i));
+  }
+
+  async aenderePlan(f: (text: string, erste: boolean) => string, anlegen: boolean) {
+    await this.aendereSondernotiz('leseplan', PLANDATEI, f, anlegen);
     await this.ladePlan();
   }
 
   private async ladePlan(unlesbar: string[] = []) {
-    const plaene = await Promise.all(this.plannotizen().map((d) => this.versuche(d, unlesbar, async () => parsePlan(await this.app.vault.cachedRead(d)))));
+    const plaene = await Promise.all(this.sondernotizen('leseplan').map((d) => this.versuche(d, unlesbar, async () => parsePlan(await this.app.vault.cachedRead(d)))));
     this.planung = vereinePlaene([...plaene.flatMap((p) => p ?? []), { termine: this.daten.pruefungen, ziele: this.daten.ziele }]);
   }
 
@@ -164,6 +192,32 @@ export default class Lesefortschritt extends Plugin {
     this.daten.pruefungen = [];
     this.daten.ziele = [];
     await this.sichere();
+  }
+
+  // ---------- Bibellesen ----------
+
+  private async ladeBibel(unlesbar: string[] = []) {
+    const alle = this.daten.bibel ? await Promise.all(this.sondernotizen('bibellesen').map((d) => this.versuche(d, unlesbar, async () => this.geleseneBibel.lies(d.path, await this.app.vault.cachedRead(d))))) : [];
+    this.bibel = b.vereineBibeln(alle.flatMap((x) => x ?? []));
+  }
+
+  async aendereBibel(f: (text: string, erste: boolean) => string, anlegen: boolean) {
+    await this.aendereSondernotiz('bibellesen', b.BIBELDATEI, f, anlegen);
+    this.zeichne();
+  }
+
+  /** Kapitel mit einem Tipp als heute gelesen eintragen, mit Rückgängig. */
+  async bibelGelesen(kapitel: b.Kapitel[]) {
+    const l: b.Lesung = { datum: k.lokal(new Date()).datum, stellen: b.alsStellen(kapitel), minuten: 0 };
+    await this.aendereBibel((t, erste) => (erste ? b.trageLesungEin(t, l, true) : t), true);
+    this.zuruecknehmbar(`Heute gelesen: ${b.kapitelFest(kapitel)}`, () => this.aendereBibel((t, erste) => (erste ? kapitel.reduce((x, y) => b.nimmHeraus(x, l.datum, y), t) : t), false));
+  }
+
+  async starteBibel(kapitel: b.Kapitel[]) { await this.starteUhr({ pfad: BIBEL, abschnitt: b.stellenText(b.alsStellen(kapitel)), seite: null }); }
+
+  async oeffneBibel() {
+    this.merke({ buch: BIBEL });
+    await this.oeffne();
   }
 
   // ---------- Doppelte Bücher ----------
@@ -272,8 +326,10 @@ export default class Lesefortschritt extends Plugin {
     k.gleicheSchreibweise(buecher.map((b) => b.themen)).forEach((themen, i) => { buecher[i]!.themen = themen; });
     this.themen = [...new Set(buecher.flatMap((b) => b.themen))].sort((a, b) => a.localeCompare(b, 'de'));
     this.stichworte = n.alleStichworte(buecher.flatMap((b) => b.notizen)).map((x) => x.name.replace(/_/g, ' '));
-    this.eigene = new Set([...buecher.flatMap((b) => (b.notiz ? [b.datei.path, b.notiz.path] : [b.datei.path])), ...this.plannotizen().map((d) => d.path)]);
+    this.eigene = new Set([...buecher.flatMap((b) => (b.notiz ? [b.datei.path, b.notiz.path] : [b.datei.path])), ...(['leseplan', 'bibellesen'] as const).flatMap((art) => this.sondernotizen(art)).map((d) => d.path)]);
     await this.ladePlan(unlesbar);
+    await this.ladeBibel(unlesbar);
+    this.geleseneBibel.behalte(this.eigene);
     this.gelesen.behalte(this.eigene);
     this.geleseneNotizen.behalte(this.eigene);
     for (const pfad of unlesbar) this.eigene.add(pfad);
@@ -432,10 +488,12 @@ export default class Lesefortschritt extends Plugin {
     return undefined;
   }
 
-  async starte(datei: TFile, abschnitt: string, seite: number | null) {
+  async starte(datei: TFile, abschnitt: string, seite: number | null) { await this.starteUhr({ pfad: datei.path, abschnitt, seite }); }
+
+  private async starteUhr(was: Pick<Uhr, 'pfad' | 'abschnitt' | 'seite'>) {
     if (this.daten.uhr) { new Notice('Es läuft schon eine Lesezeit. Bitte zuerst beenden.'); return; }
     // Nur der Startzeitpunkt wird gespeichert: iOS darf Obsidian inzwischen schließen.
-    this.daten.uhr = { pfad: datei.path, abschnitt, start: Date.now(), versatz: geraeteversatz(new Date()), seite };
+    this.daten.uhr = { ...was, start: Date.now(), versatz: geraeteversatz(new Date()) };
     this.lesen = true;
     await this.sichere();
     this.zeichne();
@@ -456,6 +514,7 @@ export default class Lesefortschritt extends Plugin {
 
   private async vomLink(aktion: string) {
     await new Promise<void>((fertig) => this.app.workspace.onLayoutReady(() => fertig()));
+    if (aktion === 'bibel' && this.daten.bibel) return this.oeffneBibel();
     await this.oeffne();
     // Startet Obsidian erst durch den Link, sind die Notizen eventuell noch nicht eingelesen.
     while (!(await this.ladeBuecher()).length && Date.now() - this.seit < 5000) await new Promise((fertig) => window.setTimeout(fertig, 500));
@@ -496,6 +555,7 @@ export default class Lesefortschritt extends Plugin {
   async beende() {
     const { uhr } = this.daten;
     if (!uhr) return;
+    if (uhr.pfad === BIBEL) return new BibelEintrag(this, { text: uhr.abschnitt, uhr }).open();
     const g = (await this.ladeBuecher()).find((b) => b.datei.path === uhr.pfad);
     if (g) new Eintrag(this.app, this, g, uhr.abschnitt, uhr, uhr.seite ?? null).open();
     else {

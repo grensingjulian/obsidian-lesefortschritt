@@ -44,7 +44,7 @@ export function vereinePlaene(plaene: Planung[]): Planung {
 }
 
 /** Ersetzt die erste passende Zeile und entfernt weitere. Alles andere in der Notiz bleibt stehen. */
-function ersetze(text: string, ueberschrift: string, trifft: (z: string) => boolean, neu: string | null, zusatz = (_: string) => ''): string {
+export function ersetze(text: string, ueberschrift: string, trifft: (z: string) => boolean, neu: string | null, zusatz = (_: string) => ''): string {
   const zeilen = text.split('\n');
   const i = zeilen.findIndex(trifft);
   if (i < 0) return neu ? haengeAn(text, ueberschrift, neu) : text;

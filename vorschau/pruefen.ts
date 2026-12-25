@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-import { beispiel } from './beispiel.ts';
+import { beispiel, bibelbeispiel } from './beispiel.ts';
 import { parseBuch } from '../src/kern.ts';
 const { chromium } = createRequire(import.meta.url)('playwright');
 interface Stand { texte: Record<string, string>; speicher: Record<string, string>; bilder: string[] }
@@ -627,10 +627,11 @@ const statistik = async ({ s, thema, suchen, zuBereich, zuBuch, reiter, nachtrag
   assert.match(await notiz(), /\[x\] 4\.2/);
   // Der Hinweis liegt über der Leiste: Ein Tipp geht hindurch und räumt ihn weg
   await s.locator('.notice').waitFor();
-  const tab = (await s.locator('.lf-reiter').getByText('Notizen').boundingBox())!, darueber = (await s.locator('.notice').boundingBox())!;
-  assert.ok(tab.y < darueber.y + darueber.height, 'sonst prüft das hier nichts');
-  await zuBereich('Notizen');
+  const tab = (await s.locator('.lf-reiter').getByText('Bibel').boundingBox())!, darueber = (await s.locator('.notice').boundingBox())!;
+  assert.ok(tab.y < darueber.y + darueber.height && tab.x > darueber.x && tab.x + tab.width < darueber.x + darueber.width, 'sonst prüft das hier nichts');
+  await zuBereich('Bibel');
   await s.locator('.notice').waitFor({ state: 'detached', timeout: 1000 });
+  await zuBereich('Notizen');
 };
 
 const notizen = async ({ s, thema, suchen, zuBereich, zuBuch, reiter, nachtragen, mehr, notiz, hinweis, oeffneNeues, zu, buchdienste }: Seite) => {
@@ -1168,7 +1169,7 @@ const ordnung = async ({ s, thema, breit, zuBereich }: Seite) => {
   assert.equal(await s.locator('.lf-blockfeld').count(), 4);
   assert.ok(vorne!.y === reihe!.y && reihe!.y + reihe!.height <= 844, `erste Bücherreihe endet bei ${reihe!.y + reihe!.height}`);
   const leiste = await s.locator('.lf-reiter').boundingBox();
-  for (const x of ['Planen', 'Notizen', 'Statistik', 'Bücher']) {
+  for (const x of ['Planen', 'Bibel', 'Notizen', 'Statistik', 'Bücher']) {
     await zuBereich(x);
     assert.deepEqual(await s.locator('.lf-reiter').boundingBox(), leiste, x);
   }
@@ -1205,7 +1206,7 @@ const breiten = async (h: Seite) => {
   await s.keyboard.press('Escape');
   await s.locator('.modal').waitFor({ state: 'detached' });
   await zuBereich('Bücher');
-  for (const x of ['Planen', 'Notizen', 'Statistik', 'Bücher']) { await zuBereich(x); await passt(x); }
+  for (const x of ['Planen', 'Bibel', 'Notizen', 'Statistik', 'Bücher']) { await zuBereich(x); await passt(x); }
   for (let i = 0; i < 6; i++) {
     await s.keyboard.press('Tab');
     const [was, breite] = await s.evaluate(() => { const x = document.activeElement!, c = getComputedStyle(x); return [x.className, c.outlineStyle === 'none' ? 0 : parseFloat(c.outlineWidth)]; });
@@ -1217,6 +1218,140 @@ const breiten = async (h: Seite) => {
   await s.getByText('Jahresrückblick', { exact: true }).last().click();
   await s.getByText('Meistgelesene Bücher').waitFor();
   await passt('Jahresrückblick');
+};
+
+/** Vom leeren Vault bis zum ersten Leseplan: abhaken, zurücknehmen, Bibelkarte, Uhr. */
+const bibel = async ({ s, zuBereich, notiz, hinweis, zu }: Seite) => {
+  const bibelnotiz = () => s.evaluate(() => (window as any).texte['Lesenotizen/Bibellesen.md'] as string | undefined);
+  const steht = (x: string, da = true) => s.waitForFunction(([y, z]: [string, boolean]) => ((window as any).texte['Lesenotizen/Bibellesen.md'] ?? '').includes(y) === z, [x, da] as [string, boolean]);
+  const kachel = (buch: string, stand: string) => s.getByLabel(`${buch}: ${stand} Kapiteln gelesen`);
+  const buchnotiz = await notiz();
+  await zuBereich('Bibel');
+  await kachel('1. Mose', '0 von 50').waitFor();
+  assert.equal(await bibelnotiz(), undefined, 'Ansehen legt keine Notiz an');
+  // Leseplan: erst ein unlesbarer Umfang, dann die Vorlage
+  await s.getByText('Leseplan wählen').click();
+  await s.getByLabel('Was').fill('Gen–Quatsch');
+  await s.locator('.modal').getByText('Nicht erkannt: Gen–Quatsch').waitFor();
+  await s.getByLabel('Was').fill('Gen–Offb');
+  await s.locator('.modal').getByText('24.12. Gen 1–3').waitFor();
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.getByText('Heute: Gen 1–3').waitFor();
+  await steht('- Bibel in einem Jahr | 2026-12-24 bis 2027-12-23 | Gen–Offb');
+  // Ein Kapitel abhaken, den Haken zurücknehmen, dann den ganzen Tag
+  await s.getByLabel('Gen 1: offen').click();
+  await s.getByText('Heute: Gen 2–3').waitFor();
+  await s.getByLabel('Gen 1: gelesen').click();
+  await s.getByText('Heute: Gen 1–3').waitFor();
+  await steht('| Gen 1', false);
+  await s.getByText('Alles gelesen', { exact: true }).click();
+  await s.getByText('Heute geschafft').waitFor();
+  await steht('- 2026-12-24 | Gen 1–3');
+  await kachel('1. Mose', '3 von 50').waitFor();
+  await s.getByText('Rückgängig', { exact: true }).last().click();
+  await s.getByText('Heute: Gen 1–3').waitFor();
+  await kachel('1. Mose', '0 von 50').waitFor();
+  // Zweimal am selben Tag sind zwei Einträge, Rückgängig nimmt nur den zweiten
+  await s.getByLabel('Gen 1: offen').click();
+  await s.getByText('Heute: Gen 2–3').waitFor();
+  await kachel('1. Mose', '1 von 50').click();
+  for (const x of [1, 2]) await s.getByLabel(new RegExp(`^Gen ${x}: .*(gelesen|zuletzt)`)).last().click();
+  await s.getByText('Gen 1–2 gewählt').waitFor();
+  await s.locator('.lf-bibelbuch').getByText('Heute gelesen').click();
+  await s.getByText('Heute: Gen 3').waitFor();
+  await s.getByText('Rückgängig', { exact: true }).last().click();
+  await s.getByText('Heute: Gen 2–3').waitFor();
+  await s.getByLabel('Gen 1: gelesen').first().click();
+  await s.getByText('Heute: Gen 1–3').waitFor();
+  // Kapitel auf der Karte wählen und mit der Uhr lesen
+  await kachel('Ruth', '0 von 4').click();
+  await s.getByText('Ganzes Buch wählen').click();
+  await s.getByText('Rut gewählt').waitFor();
+  await s.getByLabel(/^Rut 4:/).click();
+  await s.getByText('Rut 1–3 gewählt').waitFor();
+  await s.locator('.lf-bibelbuch').getByText('Mit Uhr lesen').click();
+  await s.locator('.lf-bibellesen').getByText('Rut 1–3').waitFor();
+  assert.equal(await s.locator('.lf-reiter').count(), 0, 'beim Lesen nichts anderes');
+  await s.clock.fastForward(12 * 60000);
+  await s.getByText('Beenden', { exact: true }).click();
+  assert.equal(await s.getByLabel('Was').inputValue(), 'Rut 1–3');
+  assert.equal(await s.getByLabel('Minuten').inputValue(), '12');
+  await s.getByLabel('Was').fill('Rut 1-3; Ps 23; Joh 1,1-18');
+  await s.locator('.modal').getByText('Rut 1–3; Ps 23; Joh 1,1–18').waitFor();
+  await s.getByText('Speichern', { exact: true }).click();
+  await steht('- 2026-12-24 | Rut 1–3; Ps 23; Joh 1,1–18 | 12 min');
+  await zuBereich('Bibel');
+  await kachel('Ruth', '3 von 4').waitFor();
+  await kachel('Johannes', '0 von 21').waitFor(); // 18 von 51 Versen sind nur angelesen
+  // Im Protokoll ändern und löschen
+  await s.locator('summary', { hasText: 'Leseprotokoll (1)' }).click();
+  await s.getByLabel(/^Rut 1–3; Ps 23.* ändern$/).click();
+  await s.getByLabel('Minuten').fill('');
+  await s.getByLabel('Was').fill('Rut');
+  await s.getByText('Speichern', { exact: true }).click();
+  await kachel('Ruth', '4 von 4').waitFor();
+  await steht('12 min', false);
+  await s.getByLabel(/^Rut .*ändern$/).click();
+  await s.locator('.modal').getByText('Löschen', { exact: true }).click();
+  await s.locator('.modal').getByText('Wirklich löschen?').click();
+  await kachel('Ruth', '0 von 4').waitFor();
+  // In der Zukunft gelesen gibt es nicht
+  await s.getByText('Gelesenes eintragen').click();
+  await s.getByLabel('Was').fill('Ps 1');
+  await s.getByLabel('Datum').fill('2026-12-25');
+  await s.getByText('Speichern', { exact: true }).click();
+  await hinweis('Zukunft');
+  await zu();
+  assert.equal(await notiz(), buchnotiz, 'Bücher bleiben unberührt');
+};
+
+/** Ein Jahr mit Rückstand: Tagesblatt, neu verteilen, Farben der Karte, Lesenotizen, Startseite, Einstellung. */
+const bibeljahr = async ({ s, thema, zuBereich, breit }: Seite) => {
+  const bibelnotiz = () => s.evaluate(() => (window as any).texte['Lesenotizen/Bibellesen.md'] as string);
+  await s.locator('.lf-start, .lf-reiter').first().waitFor();
+  await s.getByText('heute, 2\u00a0Tage offen').click(); // Feld auf der Startseite
+  await s.locator('.lf-reiter [aria-current=true]', { hasText: 'Bibel' }).waitFor();
+  assert.equal(await breit(), 390, 'kein Querscrollen');
+  await s.screenshot({ path: `vorschau/bibel-${thema}.png`, fullPage: true });
+  // Ein Tag im Plan nennt sein Pensum, auch mit der Tastatur
+  const offen = s.locator('.lf-bibelplan .lf-zelle.lf-plan-offen');
+  assert.equal(await offen.count(), 2);
+  await offen.first().click();
+  await s.locator('.lf-bibelplan .lf-ablesung').getByText(/^19\.12\.2026: .*, offen$/).waitFor();
+  await s.keyboard.press('ArrowRight');
+  await s.locator('.lf-bibelplan .lf-ablesung').getByText(/^20\.12\.2026: .*, gelesen$/).waitFor();
+  // Neu verteilen: Der Rückstand verschwindet, gelesen bleibt gelesen
+  const vorher = await s.getByText(/^Tag 85 von 365/).innerText();
+  await s.locator('summary', { hasText: 'Rückstand: 6' }).click();
+  await s.getByText('Rest neu verteilen').click();
+  await s.locator('.lf-rueckstand').waitFor({ state: 'detached' });
+  assert.match(await bibelnotiz(), /neu verteilt ab 2026-12-24/);
+  assert.equal(await s.getByText(/^Tag 85 von 365/).innerText(), vorher);
+  // Farben der Karte
+  const karte = s.getByLabel('Farbe der Bibelkarte');
+  await karte.selectOption('frisch');
+  await s.getByText(/^Am längsten her: /).waitFor();
+  await karte.selectOption('jahr');
+  await s.getByText(/^2026: \d+ von/).waitFor();
+  await karte.selectOption('notizen');
+  await s.getByText('am häufigsten Röm 3 (2×)').waitFor();
+  assert.match(await s.evaluate(() => localStorage.getItem('v-lesefortschritt-geraet')!), /"bibelkarte":"notizen"/);
+  // Von einem Kapitel zu seinen Lesenotizen
+  await s.getByLabel('Römer: 1 von 16 Kapiteln mit Lesenotizen').click();
+  await s.getByLabel(/^Röm 3: /).click();
+  await s.getByText('2 Lesenotizen', { exact: true }).click();
+  await s.locator('.lf-reiter [aria-current=true]', { hasText: 'Notizen' }).waitFor();
+  await s.getByText('Text zu Röm 3,28').waitFor();
+  assert.equal(await s.getByText('Text zu Joh 1,14').count(), 0);
+  await zuBereich('Bibel');
+  // Im Vorjahr
+  await s.getByLabel('Jahr', { exact: true }).selectOption('2025');
+  await s.getByText(/^2025: \d+\sKapitel an/).waitFor();
+  // Ausgeschaltet ist der Bereich weg, die Notiz bleibt
+  const text = await bibelnotiz();
+  await s.evaluate(() => (window as any).plugin.merke({ bibel: false }));
+  await s.locator('.lf-reiter').getByText('Bibel', { exact: true }).waitFor({ state: 'detached' });
+  assert.equal(await bibelnotiz(), text);
 };
 
 /** Wann die Uhr genau startete, hängt davon ab, wie schnell der Rechner war. */
@@ -1260,6 +1395,10 @@ async function eingefuegt({ s }: Seite) {
   assert.match(await datei(), /- \[ \] Krise/);
 }
 
+const BIBELJAHR: Stand = { ...ANFANG, texte: {
+  'Beispiel-Dogmatik.md': text.replace('lesebuch: true', 'lesebuch: true\nlesenotizen: "[[Notizen Dogmatik]]"'), 'Lesenotizen/Bibellesen.md': bibelbeispiel('2026-12-24'),
+  'Notizen Dogmatik.md': `---\nbuch: "[[Beispiel-Dogmatik]]"\n---\n${['Röm 3,28', 'Röm 3,21', 'Joh 1,14'].map((x, i) => `## S. ${300 + i} · Gedanke\n\nText zu ${x}\n\n*2026-12-0${1 + i}* · ${x}\n`).join('\n')}` } };
+
 if (NEU) {
   for (const [name, pruefe] of abschnitte) { await pruefe('light'); console.log(name); }
   writeFileSync(STAENDE, `${JSON.stringify(staende, null, 1)}\n`);
@@ -1267,7 +1406,7 @@ if (NEU) {
   const viele: Stand = { ...staende.notizen!, texte: { ...staende.notizen!.texte, 'Lesenotizen/Leseplan.md': '---\nleseplan: true\n---\n## Termine\n\n- 2026-12-31 | #termin/Dogmatik_II\n\n## Leseziele\n\n- Theologie | 3000 min | Woche\n- Alle Bücher | 45 min | Tag\n' } };
   viele.speicher = { d: JSON.stringify({ ...JSON.parse(viele.speicher.d!), buch: '', uhr: null, verschieden: [['Bücher/Einführung Theologie.md', 'Bücher/Ethik neu.md']] }) };
   for (let i = 1; i <= 33; i++) viele.texte[`Band ${i}.md`] = `---\nlesebuch: true\nautor: "Muster, Eva"\nseiten: 300\nthemen: ["${['Theologie', 'Exegese', 'Philosophie', 'Roman'][i % 4]}"]\n---\n- [ ] Erstes Kapitel (ab S. 1)\n- [ ] Zweites (ab S. ${150 + i})\n\n## Leseprotokoll\n\n- 2026-${String(1 + i % 12).padStart(2, '0')}-${String(1 + i % 23).padStart(2, '0')} 19:30 | ${20 + i} min | S. 1–${9 + i} | Erstes Kapitel\n`;
-  abschnitte.push(allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
+  abschnitte.push(allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('bibel', bibel), allein('bibeljahr', bibeljahr, BIBELJAHR), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
   const offen = abschnitte.flatMap(([name, pruefe]) => ['light', 'dark'].map((thema) => async () => {
     const beginn = Date.now();
     try { await pruefe(thema); } catch (e) { process.exitCode = 1; console.error(`${name} ${thema}: FEHLER\n`, e); return; }
