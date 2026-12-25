@@ -184,6 +184,9 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-quellenfelder { margin: 8px 0; }
 .lf-quellenfelder summary { padding: 8px 0; cursor: pointer; }
 .lf-quelle { overflow-wrap: anywhere; user-select: text; }
+.lf-isbnwahl:empty { display: none; }
+.lf-isbnwahl { margin: 4px 0 12px; }
+.lf-isbnwahl button { display: block; width: 100%; height: auto; min-height: 44px; margin-top: 8px; padding: 8px 12px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .lf-weitergeben { margin: 8px 0; }
 .lf-hinweis:empty { display: none; }
 /* Am Handy ordnet Obsidian Dialoge als Spalte an und drückte Textfelder sonst auf eine Zeile zusammen. */

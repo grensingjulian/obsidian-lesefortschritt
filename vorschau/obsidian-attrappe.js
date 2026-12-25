@@ -49,6 +49,7 @@ export class PluginSettingTab { constructor(app) { this.app = app; this.containe
 export class Modal {
   constructor(app) { this.app = app; }
   open() {
+    window.offenerDialog = this;
     this.containerEl = document.body.createDiv({ cls: 'modal-container' });
     this.containerEl.createDiv({ cls: 'modal-bg' }).addEventListener('click', () => this.close());
     this.m = this.containerEl.createDiv({ cls: 'modal' });

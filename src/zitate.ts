@@ -1,6 +1,6 @@
 // Zitate mit Fundstelle für Hausarbeit, Predigt oder Aufsatz, reine Logik.
 import { ort, type Einheit } from './kern.ts';
-import { nachname, personen, zitation, type Quelle } from './quelle.ts';
+import { mitWeiteren, nachname, personen, umgedreht, zitation, type Quelle } from './quelle.ts';
 
 export type Fundstelle = 'voll' | 'kurz';
 export interface Zitatstelle { text: string; seite: number | null; einheit: Einheit; quelle: Quelle }
@@ -8,25 +8,53 @@ export interface Zitatstelle { text: string; seite: number | null; einheit: Einh
 /** voll: „Muster, Eva: Grundriss, Tübingen: Mohr 2005, S. 357“, kurz: „Muster, Grundriss, S. 357“ */
 export function fundstelle(z: Zitatstelle, form: Fundstelle): string {
   const namen = personen(z.quelle.autor).map(nachname);
-  const wer = namen.length > 3 ? `${namen[0]} u. a.` : namen.join('/');
+  const wer = namen.length > 3 || (namen.length && mitWeiteren(z.quelle.autor)) ? `${namen[0]} u. a.` : namen.join('/');
   const buch = form === 'voll' ? zitation(z.quelle) : [wer, z.quelle.titel].filter(Boolean).join(', ');
   return [buch, z.seite ? ort(z.seite, z.einheit) : ''].filter(Boolean).join(', ');
 }
 
+/** Wie der Text gelesen aussieht: ohne Links, Hervorhebungen, Fußnotenzeichen und eingebettete Bilder. Zeilen bleiben. */
+export function ohneMarkdown(text: string): string {
+  // Ohne Lookbehind, den kennen ältere iPhones nicht. „2*3*4“ und „a_b_c“ sind keine Hervorhebungen.
+  const paar = (t: string, z: string) => t.replace(new RegExp(`(^|[^\\p{L}\\p{N}${z}])[${z}]([^\\s${z}](?:[^${z}\\n]*[^\\s${z}])?)[${z}](?![\\p{L}\\p{N}${z}])`, 'gu'), '$1$2');
+  const t = text.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[\^[^\]\s]+\]/g, '').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+    .replace(/<\/?(?:b|i|u|s|em|strong|mark|sup|sub)>/gi, '')
+    .replace(/==(\S(?:.*?\S)?)==/g, '$1').replace(/~~(\S(?:.*?\S)?)~~/g, '$1').replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '$1');
+  return paar(paar(paar(t, '_'), '_'), '*');
+}
+
+/** Außen stehende Anführungszeichen weg, aber nur, wenn sie zusammengehören: nicht bei „Ja“ und „Nein“. */
+function ohneAeussere(s: string): string {
+  const zu = { '„': '“”', '»': '«', '«': '»', '“': '”', '"': '"' }[s[0] ?? ''];
+  if (!zu || s.length < 2 || !zu.includes(s.at(-1)!)) return s;
+  const innen = s.slice(1, -1);
+  if (s[0] === '"' || s[0] === '“') return /["„“”]/.test(innen) ? s : innen;
+  let tiefe = 0;
+  for (const c of innen) {
+    if (c === s[0]) tiefe++;
+    else if (zu.includes(c) && --tiefe < 0) return s;
+  }
+  return tiefe ? s : innen;
+}
+
 /** Ein Absatz ohne Markdown. Anführungszeichen im Zitat werden zu halben, weil außen ganze stehen. */
 export function zitattext(text: string): string {
-  const glatt = text.replace(/!?\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/==([^=]+)==/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\s+/g, ' ').trim()
-    // Wer das Zitat schon mit Anführungszeichen notiert hat, bekommt keine doppelten.
-    .replace(/^„([^„“”]*)[“”]$|^"([^"]*)"$|^“([^“”]*)”$|^»([^»«]*)«$|^«([^»«]*)»$/, (_, ...x: (string | undefined)[]) => x.slice(0, 5).find((y) => y !== undefined) ?? '');
-  const innen = glatt.replace(/„([^„“”]*)[“”]/g, '‚$1‘').replace(/“([^“”]*)”/g, '‚$1‘').replace(/"([^"]*)"/g, '‚$1‘').replace(/»([^»«]*)«/g, '›$1‹').replace(/«([^»«]*)»/g, '‹$1›');
+  // Wer das Zitat schon mit Anführungszeichen notiert hat, bekommt keine doppelten.
+  let innen = ohneAeussere(ohneMarkdown(text).replace(/\s+/g, ' ').trim());
+  for (let vorher = ''; vorher !== innen;) { vorher = innen; innen = innen.replace(/„([^„“”]*)[“”]/g, '‚$1‘'); }
+  // Nach einer Ziffer ist " ein Zoll.
+  innen = innen.replace(/“([^“”]*)”/g, '‚$1‘').replace(/(^|[^\p{L}\p{N}])"([^"]*)"/gu, '$1‚$2‘').replace(/»([^»«]*)«/g, '›$1‹').replace(/«([^»«]*)»/g, '‹$1›');
   return `„${innen}“`;
 }
 
 export const mitFundstelle = (z: Zitatstelle, form: Fundstelle) => `${zitattext(z.text)} (${fundstelle(z, form)})`;
 
-/** Jedes Buch einmal, alphabetisch */
-export const literatur = (quellen: Quelle[]) => [...new Set(quellen.map(zitation))].sort((a, b) => a.localeCompare(b, 'de')).join('\n');
+/** Jedes Buch einmal, alphabetisch nach Nachnamen, auch wenn jemand „N. T. Wright“ eingetragen hat */
+export function literatur(quellen: Quelle[]): string {
+  const name = (q: Quelle) => { const [erster] = personen(q.autor); return erster ? umgedreht(erster) : ''; };
+  const je = new Map(quellen.map((q) => [zitation(q), `${name(q)} ${zitation(q)}`.trim()]));
+  return [...je].sort((a, b) => a[1].localeCompare(b[1], 'de')).map(([z]) => z).join('\n');
+}
 
 export const zitatblatt = (zitate: Zitatstelle[], form: Fundstelle, mitLiteratur: boolean) =>
   zitate.map((z) => mitFundstelle(z, form)).join('\n\n') + (mitLiteratur && zitate.length ? `\n\nLiteratur\n\n${literatur(zitate.map((z) => z.quelle))}` : '');

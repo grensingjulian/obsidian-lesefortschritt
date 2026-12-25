@@ -92,11 +92,11 @@ Antworte nur mit dem Text, ohne Einleitung, Anführungszeichen und Erklärung.`;
 
 export async function schreibAb(schluessel: string, bilder: string[], abbruch: AbortSignal): Promise<string> {
   const text = await frage(schluessel, bilder, ABSCHRIFT, abbruch, () => {});
-  if (!text || text === KEIN_TEXT) throw new Error('Auf dem Foto war kein Text zu erkennen.');
+  if (!text || /^KEIN TEXT\.?$/.test(text)) throw new Error('Auf dem Foto war kein Text zu erkennen.');
   return text;
 }
 
-/** Trennt die Seitenzahl in der letzten Zeile ab. */
+/** Trennt die Seitenzahl in der letzten Zeile ab. Nur für Abschriften, in eigenem Text gehört die Zeile dazu. */
 export function liesAbschrift(text: string): { text: string; seite: string } {
   const m = /\n\s*Seite (\d{1,4}|[ivxlcd]+)\s*$/i.exec(text);
   return m ? { text: text.slice(0, m.index).trim(), seite: m[1]!.toUpperCase() } : { text, seite: '' };

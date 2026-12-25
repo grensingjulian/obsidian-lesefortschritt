@@ -237,7 +237,7 @@ export function haengeAn(text: string, ueberschrift: string, eintrag: string): s
   return neu.endsWith('\n') ? neu : `${neu}\n`;
 }
 
-export interface Buchdaten { autor?: string; isbn?: string; seiten?: number | null; titelbild?: string; themen?: string[]; format?: Format; auflage?: string; ort?: string; verlag?: string; jahr?: string }
+export interface Buchdaten { titel?: string; untertitel?: string; autor?: string; isbn?: string; seiten?: number | null; titelbild?: string; themen?: string[]; format?: Format; auflage?: string; ort?: string; verlag?: string; jahr?: string }
 
 export function neueNotiz(gliederung: string, daten: Buchdaten = {}): string {
   const { format, seiten } = daten;
