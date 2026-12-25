@@ -190,3 +190,14 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 textarea.lf-gliederung, button:has(+ textarea.lf-gliederung), .modal-content > .lf-karte, .lf-wahlliste, .lf-vorschau { flex-shrink: 0; }
 /* Uhrzeitfelder gestaltet Obsidian nicht mit. */
 .lf-dialog input[type="time"] { min-height: var(--input-height, 30px); padding: 4px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--input-radius, 5px); background: var(--background-modifier-form-field, transparent); color: var(--text-normal); font: inherit; }
+
+/* Weitergeben */
+.lf-weitergeben > * { flex-shrink: 0; }
+.lf-weitergeben .setting-item-control { flex-wrap: wrap; }
+.is-phone .lf-weitergeben .setting-item-control button { flex: 1 1 auto; width: auto; }
+.lf-weitergeben button:disabled { opacity: .45; }
+.lf-quellen-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.lf-quellen { flex-shrink: 0; max-height: 38vh; overflow-y: auto; margin-bottom: 10px; border-block: 1px solid var(--background-modifier-border); }
+.lf-quellen label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 2px; box-sizing: border-box; }
+.lf-quellen label + label { border-top: 1px solid var(--background-modifier-border); }
+.lf-quellen input { flex: none; margin: 0; }

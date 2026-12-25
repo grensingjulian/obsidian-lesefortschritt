@@ -7,6 +7,8 @@ P.empty = function () { this.replaceChildren(); };
 P.addClass = function (c) { this.classList.add(c); };
 P.setText = function (t) { this.textContent = t; };
 export class TFile { constructor(p) { this.path = p; this.basename = p.split('/').pop().replace(/\.md$/, ''); this.stat = { mtime: Date.now() }; } }
+navigator.share = async (d) => { window.geteilt = d; }; // wie am iPhone
+window.createSpan = (o) => document.createElement('div').createSpan(o);
 window.createFragment = (f) => { const x = document.createDocumentFragment(); f(x); return x; };
 export class Notice { constructor(t) { (window.hinweise ??= []).push(typeof t === 'string' ? t : t.textContent); if (typeof t !== 'string') { this.e = document.body.createDiv({ cls: 'notice' }); this.e.append(t); } } hide() { this.e?.remove(); } }
 export const debounce = (f, ms) => { let t; return () => { clearTimeout(t); t = setTimeout(f, ms); }; };
@@ -32,7 +34,7 @@ export class Setting {
   setDesc() { return this; }
   addText(f) { const i = this.el.createEl('input', { attr: { 'aria-label': this.n } }); const t = { inputEl: i, setPlaceholder(p) { i.placeholder = p; return t; }, setValue(v) { i.value = v; return t; }, onChange(g) { i.addEventListener('input', () => g(i.value)); return t; } }; f(t); return this; }
   addDropdown(f) { const s = this.el.createEl('select', { attr: { 'aria-label': this.n } }); const t = { addOptions(o) { for (const [v, x] of Object.entries(o)) s.createEl('option', { value: v, text: x }); return t; }, setValue(v) { s.value = v; return t; }, onChange(g) { s.addEventListener('change', () => g(s.value)); return t; } }; f(t); return this; }
-  addButton(f) { const e = this.el.createEl('button'); const b = { setButtonText(t) { e.textContent = t; return b; }, setCta() { e.className = 'mod-cta'; return b; }, onClick(g) { e.addEventListener('click', g); return b; } }; f(b); return this; }
+  addButton(f) { const e = this.el.createEl('button'); const b = { buttonEl: e, setButtonText(t) { e.textContent = t; return b; }, setCta() { e.className = 'mod-cta'; return b; }, onClick(g) { e.addEventListener('click', g); return b; } }; f(b); return this; }
 }
 export const requestUrl = async ({ url }) => {
   (window.anfragen ??= []).push(url);

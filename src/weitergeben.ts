@@ -19,7 +19,7 @@ export class Weitergeben extends Modal {
   override onOpen() {
     const { auswahl, contentEl: el } = this;
     this.titleEl.setText('Weitergeben');
-    const quellen = auswahl.map(({ g }) => g.quelle);
+    el.addClass('lf-weitergeben');
     const buecher = auswahl.map(({ g, notizen }): aus.Buchnotizen => ({ titel: g.datei.basename, quelle: zitation(g.quelle), fazit: g.fazit, bewertung: g.bewertung, einheit: g.buch.einheit, notizen }));
     const alle = auswahl.flatMap((x) => x.notizen);
 
@@ -42,12 +42,7 @@ export class Weitergeben extends Modal {
       this.wege(el, 'Zusammenfassung', 'md', () => text(), () => text(true), 'Als Notiz speichern');
     }
 
-    el.createEl('h3', { text: quellen.length === 1 ? 'Quellenangabe' : `Quellenangaben (${quellen.length})` });
-    if (quellen.length === 1) el.createEl('p', { cls: 'lf-quelle', text: zitation(quellen[0]!) });
-    if (quellen.some((q) => !q.verlag && !q.jahr)) el.createEl('p', { cls: 'lf-leise', text: `${quellen.length === 1 ? 'Verlag und Jahr fehlen' : 'Bei manchen Büchern fehlen Verlag und Jahr'}. Trag sie unter „Bearbeiten“ ein oder such dort noch einmal nach der ISBN.` });
-    const reihe = new Setting(el);
-    reihe.addButton((b) => b.setButtonText(quellen.length === 1 ? 'Angabe kopieren' : 'Angaben kopieren').onClick(() => this.kopiere(quellen.map(zitation).sort((a, b) => a.localeCompare(b, 'de')).join('\n'))));
-    this.wege(el, 'Literatur', 'bib', () => bibtex(quellen), () => bibtex(quellen), 'BibTeX speichern', 'BibTeX kopieren', 'BibTeX teilen');
+    if (auswahl.length) this.quellen(el, auswahl.map(({ g }) => g));
 
     if (alle.length) {
       const k = aus.karten(buecher);
@@ -61,9 +56,56 @@ export class Weitergeben extends Modal {
     if (this.zeiten && anzahl) {
       const csv = () => aus.lesezeiten(auswahl.map(({ g }) => ({ titel: g.datei.basename, autor: g.autor, themen: g.themen, buch: g.buch })));
       el.createEl('h3', { text: `Lesezeiten (${anzahl})` });
-      el.createEl('p', { cls: 'lf-leise', text: 'Als CSV-Tabelle, zum Beispiel für Excel, Numbers oder als Sicherung.' });
+      el.createEl('p', { cls: 'lf-leise', text: `${auswahl.length === 1 ? 'Als' : 'Alle gezeigten Bücher als'} CSV-Tabelle, zum Beispiel für Excel, Numbers oder als Sicherung.` });
       this.wege(el, 'Lesezeiten', 'csv', csv, csv, 'CSV speichern', '', 'CSV teilen');
     }
+  }
+
+  /** Bei mehreren Büchern wählt man die zitierten aus. Zu gefilterten Notizen sind sie schon angehakt. */
+  private quellen(el: HTMLElement, buecher: Geladen[]) {
+    const eines = buecher.length === 1;
+    const fehlt = (g: Geladen) => !g.quelle.verlag && !g.quelle.jahr;
+    const gewaehlt = new Set(eines || !this.zeiten ? buecher : []);
+    const quellen = () => buecher.filter((g) => gewaehlt.has(g)).map((g) => g.quelle);
+    el.createEl('h3', { text: eines ? 'Quellenangabe' : 'Quellenangaben' });
+    const haken: [HTMLInputElement, Geladen][] = [];
+    const alle = eines ? null : knopf(el.createDiv({ cls: 'lf-quellen-kopf' }), '', () => {
+      const an = gewaehlt.size < buecher.length;
+      for (const [h, g] of haken) { h.checked = an; if (an) gewaehlt.add(g); else gewaehlt.delete(g); }
+      zeige();
+    });
+    if (eines) el.createEl('p', { cls: 'lf-quelle', text: zitation(buecher[0]!.quelle) });
+    else {
+      alle!.parentElement!.prepend(createSpan({ cls: 'lf-leise', text: 'Welche Bücher zitierst du?' }));
+      const liste = el.createDiv({ cls: 'lf-quellen', attr: { role: 'group', 'aria-label': 'Bücher für die Quellenangaben' } });
+      for (const g of [...buecher].sort((a, b) => a.datei.basename.localeCompare(b.datei.basename, 'de'))) {
+        const zeile = liste.createEl('label');
+        const h = zeile.createEl('input', { attr: { type: 'checkbox' } });
+        h.checked = gewaehlt.has(g);
+        h.addEventListener('change', () => { if (h.checked) gewaehlt.add(g); else gewaehlt.delete(g); zeige(); });
+        haken.push([h, g]);
+        const rechts = zeile.createDiv();
+        rechts.createDiv({ text: g.datei.basename });
+        const klein = [g.autor, fehlt(g) ? 'Verlag und Jahr fehlen' : ''].filter(Boolean).join(' · ');
+        if (klein) rechts.createDiv({ cls: 'lf-leise', text: klein });
+      }
+    }
+    const hinweis = el.createEl('p', { cls: 'lf-leise' });
+    const knoepfe = el.createDiv();
+    let kopieren!: HTMLButtonElement;
+    new Setting(knoepfe).addButton((b) => { kopieren = b.buttonEl; b.onClick(() => this.kopiere(quellen().map(zitation).sort((a, b) => a.localeCompare(b, 'de')).join('\n'))); });
+    knoepfe.createEl('p', { cls: 'lf-leise', text: 'BibTeX ist für Programme wie Zotero, Citavi oder LaTeX.' });
+    const bib = () => bibtex(quellen());
+    this.wege(knoepfe, 'Literatur', 'bib', bib, bib, 'BibTeX speichern', 'BibTeX kopieren', 'BibTeX teilen');
+    const zeige = () => {
+      const n = gewaehlt.size;
+      kopieren.setText(n === 1 ? 'Angabe kopieren' : n ? `${n} Angaben kopieren` : 'Angaben kopieren');
+      alle?.setText(n < buecher.length ? 'Alle' : 'Keine');
+      hinweis.setText([...gewaehlt].some(fehlt) ? `${eines ? 'Verlag und Jahr fehlen' : 'Bei manchen gewählten Büchern fehlen Verlag und Jahr'}. Trag sie im Buch unter „Bearbeiten“ ein oder such dort noch einmal nach der ISBN.` : '');
+      hinweis.hidden = !hinweis.textContent;
+      knoepfe.querySelectorAll('button').forEach((b) => { b.disabled = !n; });
+    };
+    zeige();
   }
 
   private kopiere(text: string) { void navigator.clipboard.writeText(text).then(() => new Notice('Kopiert.')).catch(meldung); }

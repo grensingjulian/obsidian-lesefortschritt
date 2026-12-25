@@ -63,7 +63,7 @@ Fragt nur nach Tippen auf „Suchen“ die Deutsche Nationalbibliothek und Open 
 - Arten: Gedanke, Zitat, Frage, These, Definition. Bei einer Definition steht der Begriff in der ersten Zeile, die Erklärung darunter.
 - „Bild anhängen“ speichert Bilder als JPEG dort, wo Obsidian Anhänge ablegt.
 - „Weitergeben“ (im Buch und in der Notizansicht, dort für die gefilterten Notizen): Zusammenfassung als Markdown, Quellenangabe, BibTeX und Karteikarten für Anki. Karten entstehen aus Definitionen und aus abgehakten Fragen mit einer Antwort darunter. Dateien landen im Ordner der Lesenotizen und überschreiben nie eine vorhandene.
-- „Quellen und Lesezeiten“ unter den Büchern gibt Quellenangaben und alle Lesezeiten (CSV) der gezeigten Bücher aus.
+- „Quellen und Lesezeiten“ unter den Büchern gibt Quellenangaben oder BibTeX für die angehakten Bücher aus, etwa die zitierten einer Arbeit, und die Lesezeiten aller gezeigten Bücher (CSV).
 
 ## Fotos scannen
 
