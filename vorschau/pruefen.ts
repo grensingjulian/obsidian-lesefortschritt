@@ -20,9 +20,10 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.evaluate(async (t: string) => { const w = window as any; w.setze('Beispiel-Dogmatik.md', t); localStorage.setItem('d', JSON.stringify({ pruefungen: [{ marke: 'prüfung/Früher', datum: '2027-05-05' }] })); await w.starte(); }, text);
   /** Zurück zur Übersicht, egal wo man ist, dann in den Bereich */
   const zuBereich = async (name: string) => {
-    for (const x of ['Übersicht', 'Meine Bücher']) {
-      const b = s.locator('.lf-zurueck').getByText(x, { exact: true });
-      if (await b.count()) { await b.click(); await b.waitFor({ state: 'detached' }); }
+    while (await s.locator('.lf-zurueck').count()) {
+      const wohin = await s.locator('.lf-zurueck').textContent();
+      await s.locator('.lf-zurueck').click();
+      await s.waitForFunction((x: string) => document.querySelector('.lf-zurueck')?.textContent !== x, wohin);
     }
     await s.locator('.lf-reiter').getByText(name, { exact: true }).click();
     await s.locator('.lf-reiter [aria-current=true]', { hasText: name }).waitFor();
@@ -38,7 +39,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   };
   const nachtragen = async (kapitel: string) => {
     await s.locator('.lf-kapitel', { hasText: kapitel }).click();
-    await s.getByText('Lesezeit nachtragen', { exact: true }).locator('visible=true').click();
+    await s.locator('.lf-mehr').getByText('Lesezeit nachtragen', { exact: true }).locator('visible=true').click();
   };
   const mehr = () => s.locator('summary', { hasText: 'Mehr angeben' }).click();
   await s.locator('.lf-reiter').waitFor();
@@ -53,17 +54,21 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   const f = (await s.locator('.lf-karte-flaeche').boundingBox())!;
   await s.mouse.click(f.x + f.width * (355.5 / 710), f.y + 20);
   assert.equal(await s.locator('.lf-legende').count(), 0, 'über den Kapiteln nur der Streifen');
-  assert.match(await s.locator('.lf-ablesung').first().innerText(), /^S\. 35[567], 4\.2 Zwei-Naturen-Lehre: \d/);
+  assert.match(await s.locator('.lf-ablesung').first().innerText(), /^S\.\s35[567], 4\.2 Zwei-Naturen-Lehre: \d/);
   await s.keyboard.press('PageDown');
-  assert.match(await s.locator('.lf-ablesung').first().innerText(), /^S\. 36[567], 4\.2/);
+  assert.match(await s.locator('.lf-ablesung').first().innerText(), /^S\.\s36[567], 4\.2/);
   // Weiterlesen über eine Kapitelgrenze (6.3 endet auf S. 640)
   await s.getByText('Ab S. 613 lesen').click();
   await s.getByText('6.3 Abendmahl · ab S. 613').waitFor();
   assert.equal(await s.locator('.lf-reiter').count(), 0, 'beim Lesen nichts anderes');
   await s.screenshot({ path: `vorschau/lesen-${thema}.png` });
-  await s.getByText('Fertig', { exact: true }).click();
+  await s.getByText('Beenden', { exact: true }).click();
   assert.equal(await s.getByLabel('Bis Seite').evaluate((x: Element) => x === document.activeElement), true);
   assert.equal(await s.getByLabel('Datum').isVisible(), false);
+  // Gerade erst gestartet: Verwerfen ist der Vorschlag, und nichts sieht schon ausgefüllt aus
+  await s.getByText('Das war weniger als eine Minute').waitFor();
+  assert.equal(await s.locator('.modal .mod-cta').innerText(), 'Verwerfen');
+  assert.equal(await s.getByLabel('Bis Seite').getAttribute('placeholder'), 'zuletzt gelesen');
   await mehr();
   assert.equal(await s.getByLabel('Von Seite').inputValue(), '613');
   await s.evaluate(() => document.querySelector('.modal')!.remove());
@@ -111,11 +116,11 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.equal((await s.evaluate(() => (window as any).geoeffnet))[1].eState.line, nt.split('\n').findIndex((z: string) => z.startsWith('## S. 357')));
   await s.screenshot({ path: `vorschau/buch-${thema}.png`, fullPage: true });
   await s.locator('.lf-uhr').click();
-  await s.getByText('Fertig', { exact: true }).click();
+  await s.getByText('Beenden', { exact: true }).click();
   await mehr();
   await s.getByLabel('Minuten', { exact: true }).fill('38');
   await s.getByLabel('Bis Seite').fill('650');
-  assert.match(await s.locator('.lf-verteilung').innerText(), /6\.3 Abendmahl: 28 Seiten, 28 min\s+7\.1 Tod und Auferstehung: 10 Seiten, 10 min/);
+  assert.match(await s.locator('.lf-verteilung').innerText(), /6\.3 Abendmahl: 28\sSeiten, 28\smin\s+7\.1 Tod und Auferstehung: 10\sSeiten, 10\smin/);
   if (thema === 'light') await s.screenshot({ path: 'vorschau/dialog.png' });
   await s.getByText('Speichern').click();
   await s.getByText('Ab S. 651 lesen').waitFor();
@@ -142,7 +147,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.locator('.lf-lesen').waitFor();
   await s.evaluate(async () => { const d = JSON.parse(localStorage.getItem('d')!); d.uhr.start -= 42 * 60000; localStorage.setItem('d', JSON.stringify(d)); await (window as any).plugin.onExternalSettingsChange(); });
   await s.waitForFunction(() => document.querySelector('.lf-uhr-zeit')?.textContent?.startsWith('42:'));
-  await s.getByText('Fertig', { exact: true }).click();
+  await s.getByText('Beenden', { exact: true }).click();
   await mehr();
   assert.equal(await s.getByLabel('Minuten', { exact: true }).inputValue(), '42');
   await s.getByLabel('Von Seite').fill('280'); await s.getByLabel('Bis Seite').fill('270');
@@ -158,8 +163,8 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await reiter('Verlauf');
   await s.getByText('gelesen an 18 Tagen').waitFor();
   await s.getByLabel('Menge').selectOption('seiten');
-  await s.getByText(/30 Tage: \d+ Seiten/).waitFor();
-  const oeffneNeues = async () => { await zuBereich('Bücher'); await s.getByText('Neues Buch', { exact: true }).click(); };
+  await s.getByText(/30 Tage: \d+\sSeiten/).waitFor();
+  const oeffneNeues = async () => { await zuBereich('Bücher'); await s.getByLabel('Neues Buch anlegen').click(); };
   // Falsche ISBN, Buchdienste offline, dann Treffer mit Titelbild
   await oeffneNeues();
   await s.getByLabel('ISBN').fill('978-3-16-148410-1');
@@ -319,7 +324,12 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Bearbeiten: umbenennen, löschen, hinzufügen, ISBN; Lesezeit und laufende Uhr ziehen mit
   await nachtragen('Gotteslehre');
   await s.getByLabel('Minuten', { exact: true }).fill('20');
+  // Ohne Seite erst beim zweiten Tipp
   await s.getByText('Speichern', { exact: true }).click();
+  await hinweis('Bis zu welcher Seite');
+  assert.doesNotMatch(await s.evaluate(() => (window as any).texte['Bücher/Ethik Band 1.md']), /20 min/);
+  assert.equal(await s.getByLabel('Bis Seite').evaluate((x: Element) => x === document.activeElement), true);
+  await s.getByText('Ohne Seite speichern', { exact: true }).click();
   await s.locator('.modal').waitFor({ state: 'detached' });
   await s.getByText('20 min', { exact: true }).waitFor();
   await s.getByLabel('Lesezeit für Gotteslehre starten').click();
@@ -374,8 +384,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Nein, beenden').click();
   await s.getByText('Die Uhr lief 8 h 30 min').waitFor();
   assert.equal(await s.getByLabel('Minuten', { exact: true }).inputValue(), '');
-  await mehr();
-  await s.getByText('Lesezeit verwerfen').click();
+  await s.getByText('Verwerfen', { exact: true }).click();
   await s.getByText('Wirklich verwerfen?').click();
   await s.locator('.lf-lesen').waitFor({ state: 'detached' });
   // Statistik über alle Bücher
@@ -407,12 +416,20 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Themen im Verlauf').waitFor();
   const rang = (karte: string) => s.locator('.lf-karte', { hasText: karte }).locator('.lf-rang').allInnerTexts();
   assert.deepEqual((await rang('Lesezeit je Thema')).map((x: string) => x.replace(/\s+/g, ' ').trim()), ['Theologie 17 h 25 min', 'Biografie 2 h', 'Ethik 20 min']);
-  await s.getByLabel('Biografie, 10/2026: 1 h 30 min').click();
-  await s.locator('.lf-ablesung', { hasText: 'Biografie, 10/2026' }).waitFor();
+  await s.getByText('Themen im Verlauf').click();
+  await s.locator('.lf-themenraster .lf-zelle').nth(12 + 9).click(); // zweite Zeile, Oktober
+  await s.getByText('Biografie, 10/2026: 1 h 30 min', { exact: true }).waitFor();
+  // Mit der Tastatur ist das Diagramm ein einziger Halt
+  await s.getByLabel('Lesezeit je Thema und Monat').focus();
+  await s.keyboard.press('ArrowRight');
+  await s.getByText('Biografie, 11/2026: 0 min', { exact: true }).waitFor();
+  await s.keyboard.press('ArrowUp');
+  await s.getByText(/^Theologie, 11\/2026: /).waitFor();
+  assert.equal(await s.locator('.lf-themenraster [tabindex]').count(), 0);
   assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
   await s.screenshot({ path: `vorschau/themen-${thema}.png`, fullPage: true });
   await s.locator('.lf-rang', { hasText: 'Biografie' }).click();
-  await s.waitForFunction(() => /0 von 1[\s\S]*Lesezeit gesamt\s+2 h\s/.test((document.querySelector('.lf-kacheln') as HTMLElement)?.innerText));
+  await s.waitForFunction(() => /Lesezeit gesamt\s+2\sh\s[\s\S]*Bücher fertig\s+0\s+von 1\s/.test((document.querySelector('.lf-kacheln') as HTMLElement)?.innerText));
   assert.equal((await rang('Lesezeit je Buch')).length, 1);
   assert.equal((await rang('Lesezeit je Thema')).length, 3);
   await zuBereich('Bücher');
@@ -425,7 +442,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Meine Bücher (5)').waitFor();
   await zuBereich('Statistik');
   await s.getByText('Lesezeit je Buch').waitFor();
-  assert.match(await s.locator('.lf-kacheln').innerText(), /0 von 5[\s\S]*Lesezeit gesamt\s+17 h 25 min/);
+  assert.match(await s.locator('.lf-kacheln').innerText(), /Lesezeit gesamt\s+17\sh\s25\smin[\s\S]*Bücher fertig\s+0\s+von 5\s/);
   assert.deepEqual(await s.locator('.lf-karte', { hasText: 'Lesezeit je Buch' }).locator('.lf-rang-name').allInnerTexts(), ['Beispiel-Dogmatik', 'Ethik neu']);
   await s.getByLabel('Verlauf').selectOption('monate');
   await s.getByText(/12 Monate: /).last().waitFor();
@@ -462,11 +479,11 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.match(await ethik(), /lesestatus: "Fertig"\nfertig: "2026-12-23"\nbewertung: 4\nfazit: "Klar: gut lesbar\."/);
   await s.screenshot({ path: `vorschau/stand-${thema}.png`, fullPage: true });
   await reiter('Verlauf');
-  await s.getByText(/Leseprotokoll \(/).click();
+  // Was aufgeklappt war, bleibt es
   await s.getByLabel(/Lesezeit vom .* ändern/).first().click();
   await s.getByText('Löschen', { exact: true }).click();
   await s.getByText('Wirklich löschen?').click();
-  await s.getByText(/^Ab S\. \d+ lesen/).waitFor();
+  await s.getByText(/^Ab S\.\s\d+ lesen/).waitFor();
   assert.doesNotMatch(await ethik(), /25 min/);
   assert.match(await ethik(), /- \[ \] Von Gott/);
   // E-Book in Prozent
@@ -479,7 +496,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Nachwort: ohne Angabe').waitFor();
   await s.getByText('Anlegen').click();
   await s.getByText('Ab 1 % lesen').waitFor();
-  await s.getByLabel('Weiterlesen nachtragen').click();
+  await s.getByText('Lesezeit nachtragen', { exact: true }).first().click();
   await s.getByLabel('Minuten', { exact: true }).fill('30');
   await s.getByLabel('Bis Prozent').fill('101');
   await s.getByText('Speichern', { exact: true }).click();
@@ -508,7 +525,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
   await s.screenshot({ path: `vorschau/katalog-${thema}.png` });
   await s.getByLabel('Reihenfolge').selectOption('titel');
-  await s.locator('.lf-buch', { hasText: 'Einführung' }).getByLabel(/Anfangen ab S\. 1/).click();
+  await s.locator('.lf-buch', { hasText: 'Einführung' }).getByLabel(/Anfangen ab S\.\s1/).click();
   await s.locator('.lf-lesen').waitFor();
   await zuBereich('Bücher');
   await s.getByText('Lesezeit läuft').waitFor();
@@ -529,7 +546,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   if (thema === 'light') await s.screenshot({ path: 'vorschau/pruefung.png' });
   await s.getByText('Speichern', { exact: true }).click();
   await s.getByText('31.12.2026, noch 7 Tage').waitFor();
-  await s.getByText(/^Heute: \d+ von \d+ Seiten|^Heute geschafft/).waitFor();
+  await s.getByText(/^Heute: \d+ von \d+\sSeiten|^Heute geschafft/).waitFor();
   assert.match(await notiz(), /3\.2 Sünde.* #termin\/Dogmatik_I\n/);
   // Alle Kapitel des Termins sind da, das nächste ist gekennzeichnet
   const termin = s.locator('.lf-pruefung', { hasText: 'Dogmatik I' });
@@ -572,7 +589,10 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('1 Notiz', { exact: true }).waitFor();
   assert.equal(await s.getByLabel('Notizen durchsuchen').inputValue(), 'wahrer dogmatik');
   await s.getByLabel('Notizen durchsuchen').fill('');
+  assert.equal(await s.getByLabel('Art', { exact: true }).count(), 0, 'Filter sind eingeklappt');
+  await s.getByText('Filter', { exact: true }).click();
   await s.getByLabel('Art', { exact: true }).selectOption('offen');
+  await s.getByText('Filter: Offene Fragen').waitFor();
   await s.getByText('1 Notiz', { exact: true }).waitFor();
   await s.getByText('Wie verhält sich das zu Luther?').waitFor();
   await s.getByLabel('Art', { exact: true }).selectOption('');
@@ -663,7 +683,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Nr. 9–69').waitFor();
   await neuesBuch('Mit Vorwort', 'Buch', '40', 'Vorwort IX–XVIII\nAnfang 1');
   await s.getByText('Ab S. IX lesen').waitFor();
-  await s.getByLabel('Weiterlesen nachtragen').click();
+  await s.getByText('Lesezeit nachtragen', { exact: true }).first().click();
   await s.getByLabel('Minuten', { exact: true }).fill('30');
   await s.getByLabel('Bis Seite').fill('5');
   await s.getByText('Speichern', { exact: true }).click();
@@ -743,26 +763,31 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Am meisten: ').waitFor();
   assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
   await s.screenshot({ path: `vorschau/jahr-${thema}.png`, fullPage: true });
+  await s.locator('.lf-zurueck').getByText('Statistik').click();
+  await s.getByText('Neues Ziel').waitFor();
   await zuBereich('Bücher');
-  await s.locator('.lf-zielzeile').nth(1).waitFor();
-  await s.getByText(/^Heute .* von 45 min$/).waitFor();
-  // Lesetage in Folge, nächster Termin und Jahresrückblick führen weiter
-  await s.locator('.lf-hinweiszeile', { hasText: /^\S*\d+ Tage in Folge/ }).click();
+  const feld = (text: string) => s.locator('.lf-blockfeld', { hasText: text });
+  await feld('von 45 min').getByText('heute', { exact: true }).waitFor();
+  await feld('Theologie diese Woche').waitFor();
+  assert.equal(await s.getByText('Mein Lesejahr').count(), 0, 'der Jahresrückblick steht nur in der Statistik');
+  // Lesetage in Folge, nächster Termin und Ziele führen weiter
+  await feld('Tage in Folge').click();
   await kal.getByText('Dezember 2026').waitFor();
   assert.equal(await kal.locator('.lf-kalendertag').isVisible(), false);
   await zuBereich('Bücher');
-  await s.locator('.lf-hinweiszeile', { hasText: 'Dogmatik II' }).getByText(/^noch 7 Tage/).click();
+  await feld('Dogmatik II').getByText(/^noch 7\sTage/).click();
   await s.getByText('Neuer Termin').waitFor();
   await zuBereich('Bücher');
-  await s.locator('.lf-hinweiszeile', { hasText: 'Mein Lesejahr 2026' }).click();
-  await s.getByText('Meistgelesene Bücher').waitFor();
+  await feld('von 45 min').click();
+  await s.getByText('Alle Bücher: 45 min am Tag').waitFor();
   await zuBereich('Bücher');
   // Suche ab acht Büchern, ohne dass das Feld den Fokus verliert
   const viele = (an: boolean) => s.evaluate((ein: boolean) => { for (const x of ['Eins', 'Zwei', 'Drei']) (window as any).setze(`Regal ${x}.md`, ein ? `---\nlesebuch: true\nautor: "Zufall, Zoe"\n---\n- [ ] A (ab S. 1)` : ''); }, an);
   await viele(true);
   await s.getByLabel('Bücher durchsuchen').pressSequentially('zufall eins');
   await s.getByText('Meine Bücher (1)').waitFor();
-  assert.deepEqual(await s.locator('.lf-buch:visible .lf-buch-name').allInnerTexts(), ['Regal Eins', 'Neues Buch']);
+  assert.deepEqual(await s.locator('.lf-buch:visible .lf-buch-name').allInnerTexts(), ['Regal Eins']);
+  assert.equal(await s.getByLabel('Neues Buch anlegen').isVisible(), true, 'ohne Rollen erreichbar');
   await s.evaluate(() => (window as any).plugin.zeichne());
   await s.waitForTimeout(100);
   assert.equal(await s.evaluate(() => (document.activeElement as HTMLInputElement).value), 'zufall eins', 'Neuzeichnen lässt Suche und Fokus stehen');
@@ -821,7 +846,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await link('weiterlesen');
   await s.locator('.lf-lesen').waitFor();
   assert.equal(await s.evaluate(() => (window as any).plugin.daten.uhr.start), start, 'laufende Uhr bleibt');
-  await s.getByText(/^noch \d+ min bis zum Tagesziel$|^Tagesziel geschafft$/).waitFor();
+  await s.getByText(/^noch \d+\smin bis zum Tagesziel$|^Tagesziel geschafft$/).waitFor();
   await link('notiz');
   await s.getByLabel('Notiz', { exact: true }).waitFor();
   await zu();
