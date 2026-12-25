@@ -46,7 +46,7 @@ export function lokal(d: Date, zone = geraeteversatz(d)): { datum: string; zeit:
 }
 
 const VERMERK = / \| UTC([+-])(\d{2}):(\d{2})$/;
-/** „Kapitel | UTC-05:00“. Hinten beim Kapitel, damit Versionen vor 0.16 die Zeile weiter als Lesezeit erkennen. */
+/** „Kapitel | UTC-05:00“. Hinten beim Kapitel, damit Versionen vor 0.17 die Zeile weiter als Lesezeit erkennen. */
 export function trenneZone(kapitel: string): { kapitel: string; zone?: number } {
   const m = VERMERK.exec(kapitel);
   return m ? { kapitel: kapitel.slice(0, m.index).trimEnd(), zone: (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) } : { kapitel };

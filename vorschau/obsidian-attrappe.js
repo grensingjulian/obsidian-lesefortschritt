@@ -1,7 +1,7 @@
 // Minimale Nachbildung der Obsidian-API, nur für den Test im Browser. Das Aussehen steht in obsidian.css.
 import {
   Calendar, CalendarCheck, Camera, ChartColumn, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, CircleDot, CircleHelp, Copy, FileText, Flame, Library, Lightbulb, List,
-  Pause, Pencil, Play, Plus, Quote, RotateCcw, Settings2, Share, SlidersHorizontal, Sparkles, StickyNote, Timer, Trash2, Undo2, X, createElement,
+  Pause, Pencil, Play, Plus, Quote, RotateCcw, Settings2, Share, SlidersHorizontal, Sparkles, StickyNote, Target, Timer, Trash2, Undo2, X, createElement,
 } from 'lucide';
 const P = Node.prototype; // auch für Fragmente
 P.createEl = function (t, o = {}) { const e = document.createElement(t); if (o.cls) e.className = o.cls; if (o.text != null) e.textContent = o.text; if (o.value != null) e.value = o.value; for (const [k, v] of Object.entries(o.attr ?? {})) e.setAttribute(k, v); this.append(e); return e; };
@@ -31,14 +31,14 @@ const SYMBOLE = {
   calendar: Calendar, 'calendar-check': CalendarCheck, camera: Camera, 'chart-column': ChartColumn, check: Check, 'chevron-left': ChevronLeft, 'chevron-right': ChevronRight, circle: Circle,
   'circle-check': CircleCheck, 'circle-dot': CircleDot, 'circle-help': CircleHelp, copy: Copy, 'file-text': FileText, flame: Flame, library: Library, lightbulb: Lightbulb, list: List, pause: Pause,
   pencil: Pencil, play: Play, plus: Plus, quote: Quote, 'rotate-ccw': RotateCcw, 'settings-2': Settings2, share: Share, 'sliders-horizontal': SlidersHorizontal, sparkles: Sparkles,
-  'sticky-note': StickyNote, timer: Timer, 'trash-2': Trash2, 'undo-2': Undo2, x: X,
+  'sticky-note': StickyNote, target: Target, timer: Timer, 'trash-2': Trash2, 'undo-2': Undo2, x: X,
 };
 export const setIcon = (e, n) => {
   // Obsidian zeigt bei einem falschen Namen einfach nichts, hier soll es auffallen.
   if (!SYMBOLE[n]) throw new Error(`Symbol „${n}“ fehlt in der Attrappe`);
   e.replaceChildren(createElement(SYMBOLE[n], { class: `svg-icon lucide-${n}` }));
 };
-export class ItemView { constructor(l) { this.leaf = l; this.app = window.app; this.contentEl = l.el; } registerInterval() {} }
+export class ItemView { constructor(l) { this.leaf = l; this.app = window.app; this.contentEl = l.el; } registerInterval() {} registerDomEvent(e, n, f, o) { e.addEventListener(n, f, o); } }
 export class Plugin {
   constructor(app) { this.app = app; }
   async loadData() { return JSON.parse(localStorage.getItem('d') ?? 'null'); }
@@ -78,7 +78,7 @@ export class Setting {
   setDesc(t) { this.descEl.textContent = t; return this; }
   addText(f) { const i = this.controlEl.createEl('input', { attr: { type: 'text', 'aria-label': this.n } }); const t = { inputEl: i, setPlaceholder(p) { i.placeholder = p; return t; }, setValue(v) { i.value = v; return t; }, onChange(g) { i.addEventListener('input', () => g(i.value)); return t; } }; f(t); return this; }
   addDropdown(f) { const s = this.controlEl.createEl('select', { cls: 'dropdown', attr: { 'aria-label': this.n } }); const t = { addOptions(o) { for (const [v, x] of Object.entries(o)) s.createEl('option', { value: v, text: x }); return t; }, setValue(v) { s.value = v; return t; }, onChange(g) { s.addEventListener('change', () => g(s.value)); return t; } }; f(t); return this; }
-  addButton(f) { const e = this.controlEl.createEl('button'); const b = { buttonEl: e, setButtonText(t) { e.textContent = t; return b; }, setCta() { e.className = 'mod-cta'; return b; }, onClick(g) { e.addEventListener('click', g); return b; } }; f(b); return this; }
+  addButton(f) { const e = this.controlEl.createEl('button'); const b = { buttonEl: e, setButtonText(t) { e.textContent = t; return b; }, setCta() { e.className = 'mod-cta'; return b; }, setDisabled(v) { e.disabled = v; return b; }, setWarning() { e.className = 'mod-warning'; return b; }, onClick(g) { e.addEventListener('click', g); return b; } }; f(b); return this; }
   addToggle(f) { this.settingEl.addClass('mod-toggle'); const e = this.controlEl.createDiv({ cls: 'checkbox-container' }); const t = { setValue(v) { e.classList.toggle('is-enabled', v); return t; }, onChange(g) { e.addEventListener('click', () => g(e.classList.toggle('is-enabled'))); return t; } }; f(t); return this; }
 }
 export const requestUrl = async ({ url, headers }) => {
@@ -89,7 +89,7 @@ export const requestUrl = async ({ url, headers }) => {
   if (a === 'aus') throw new Error('offline');
   return { status: 200, text: typeof a === 'string' ? a : JSON.stringify(a), json: a, arrayBuffer: a.bild ? Uint8Array.from(atob(a.bild), (c) => c.charCodeAt(0)).buffer : new ArrayBuffer(0) };
 };
-const bilder = {};
+const bilder = (window.bilder = {});
 const texte = (window.texte = {}), dateien = {};
 const horcher = [], umbenannt = [];
 const kopfdaten = (t) => {

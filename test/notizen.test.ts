@@ -34,6 +34,12 @@ test('Buch nur mit Titel lässt sich lesen und ist nach der ersten Lesezeit nich
   }
 });
 
+test('Geschützte Leerzeichen nur in der Anzeige, nie in der Notiz', () => {
+  const s = { datum: '2026-12-01', zeit: '10:00', minuten: 75, seiten: { von: 1, bis: 25 }, abschnitt: 'Ganzes Buch' };
+  assert.deepEqual([k.ortFest(9), k.seitenFest(s.seiten), k.dauer(75)], ['S.\u00a09', 'S.\u00a01–25', '1\u00a0h\u00a015\u00a0min']);
+  assert.doesNotMatch(k.bucheSitzung(k.neueNotiz('A 1\nB 10', { seiten: 20 }), s, null), /\u00a0/);
+});
+
 test('Kapitel nachträglich ergänzen', () => {
   const t = k.neueNotiz('# Teil 1\nA 1\n# Teil 2\nB 100', { seiten: 200 });
   const neu = k.ergaenzeKapitel(t, 'A.2 50\nB 100\nC 150');

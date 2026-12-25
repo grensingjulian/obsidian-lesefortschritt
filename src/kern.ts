@@ -131,6 +131,10 @@ export const seitenzahl = (s: Seiten | null) => (s ? s.bis - s.von + 1 : 0);
 const mitEinheit = (s: string, e: Einheit) => (e === '%' ? `${s} %` : `${e || 'S.'} ${s}`);
 /** „S. 9“, „9 %“ oder „Nr. 9“ */
 export const ort = (n: number, einheit: Einheit = '') => mitEinheit(zahlText(n), einheit);
+/** Nur für die Anzeige: Zahl und Einheit trennen sich nicht am Zeilenende. In die Notiz gehören gewöhnliche Leerzeichen. */
+const fest = (s: string) => s.replace(/ /g, '\u00a0');
+export const ortFest = (n: number, einheit: Einheit = '') => fest(ort(n, einheit));
+export const seitenFest = (s: Seiten | null) => fest(seitenText(s));
 const spanne = (von: number, bis: number, einheit: Einheit) => mitEinheit(von === bis ? zahlText(von) : `${zahlText(von)}–${zahlText(bis)}`, einheit);
 export const seitenText = (s: Seiten | null) => (s ? spanne(s.von, s.bis, s.einheit ?? '') : '–');
 
@@ -987,8 +991,8 @@ export function jeMonat(tage: Map<string, number>): Map<string, number> {
 export const summe = (m: Map<string, number>, tage: string[]) => tage.reduce((n, t) => n + (m.get(t) ?? 0), 0);
 export function dauer(minuten: number): string {
   const m = Math.round(minuten);
-  if (m < 60) return `${m} min`;
-  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+  if (m < 60) return fest(`${m} min`);
+  return fest(`${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 }
 /** Stand der Uhr: „24:18“, ab einer Stunde „1:24:18“. */
 export function uhrzeit(ms: number): string {
