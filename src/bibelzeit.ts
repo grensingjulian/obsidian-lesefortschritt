@@ -38,7 +38,7 @@ const ZEITEN: Record<string, Buchzeit> = {
   Koh: { wer: 'Salomo', schrift: [-940, -931] }, Hld: { wer: 'Salomo', schrift: [-971, -965] },
   Weish: { wer: 'Salomo', schrift: [-100, -30], vage: true }, Sir: { wer: 'Jesus Sirach', schrift: [-190, -175] },
   Jes: { wer: 'Jesaja', schrift: [-740, -681] }, Jer: { wer: 'Jeremia', schrift: [-627, -570] }, Klgl: { wer: 'Jeremia', schrift: [-586, -586] },
-  Bar: { wer: 'Baruch', schrift: [-582, -570], vage: true, dazu: 'die New American Bible setzt die Endfassung erst im 2. oder 1. Jahrhundert v.\u00a0Chr. an' }, Ez: { wer: 'Ezechiel', schrift: [-593, -571] }, Dan: { wer: 'Daniel', inhalt: [-605, -535], schrift: [-605, -530] },
+  Bar: { wer: 'Baruch', schrift: [-582, -570], vage: true, dazu: 'die New American Bible setzt die Endfassung erst im 2. oder 1. Jahrhundert v.\u00a0Chr. an' }, Ez: { wer: 'Hesekiel', schrift: [-593, -571] }, Dan: { wer: 'Daniel', inhalt: [-605, -535], schrift: [-605, -530] },
   Hos: { wer: 'Hosea', schrift: [-755, -710] }, Joel: { wer: 'Joel', schrift: [-835, -796], vage: true }, Am: { wer: 'Amos', schrift: [-760, -750] },
   Obd: { wer: 'Obadja', schrift: [-850, -840], vage: true, dazu: 'andere setzen ihn kurz nach 586 v. Chr. an' }, Jona: { wer: 'Jona', schrift: [-785, -760] },
   Mi: { wer: 'Micha', schrift: [-742, -710] }, Nah: { wer: 'Nahum', schrift: [-660, -630] }, Hab: { wer: 'Habakuk', schrift: [-615, -605] }, Zef: { wer: 'Zefanja', schrift: [-640, -609] },

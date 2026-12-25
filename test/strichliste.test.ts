@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as b from '../src/bibellesen.ts';
-import { BUCHZAHL, buchKurz, buchName } from '../src/bibel.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { BUCHZAHL, buchKurz, buchName, buchZu } from '../src/bibel.ts';
 import * as z from '../src/bibelzeit.ts';
 import { liesStrichliste } from '../src/strichliste.ts';
 
@@ -54,7 +55,7 @@ test('Zeittafel: jedes Buch hat eine Zeit, nichts überschneidet sich', () => {
   for (let i = 0; i < BUCHZAHL; i++) {
     const x = z.buchzeit(i);
     assert.ok(x, buchKurz(i));
-    assert.ok(buchName(i).length >= 4 && buchName(i).length >= buchKurz(i).length, buchName(i));
+    assert.ok(buchName(i).length >= buchKurz(i).length, buchName(i));
     for (const [a, e] of [x.schrift, ...(x.inhalt ? [x.inhalt] : [])]) assert.ok(a <= e && a !== 0, buchKurz(i));
   }
   b.setzeSpaet(true);
@@ -70,4 +71,14 @@ test('Zeittafel: jedes Buch hat eine Zeit, nichts überschneidet sich', () => {
   } finally { b.setzeSpaet(false); }
   assert.deepEqual([z.stelle(z.AT, -2200), z.stelle(z.AT, -1460), z.stelle(z.AT, -400), z.stelle(z.NT, 45)], [0, 190, 1300, 470]);
   assert.deepEqual([[-1010, -970], [57, 57], [-5, 30], [30, 62]].map((x) => z.spanneText(x as z.Spanne).replace(/\u00a0/g, ' ')), ['1010–970 v. Chr.', 'um 57 n. Chr.', '5 v. Chr. – 30 n. Chr.', '30–62 n. Chr.']);
+});
+
+test('Buchnamen wie in der Elberfelder, alle Schreibweisen werden gelesen', () => {
+  assert.deepEqual(['Koh', 'Ez', 'Hld', 'Rut', 'Esra', 'Jona', '1 Sam', 'Gen', 'Ps'].map((x) => buchName(buchZu(x)!)), ['Prediger', 'Hesekiel', 'Lied der Lieder', 'Rut', 'Esra', 'Jona', '1. Samuel', '1. Mose', 'Psalmen']);
+  for (let i = 0; i < BUCHZAHL; i++) assert.deepEqual(liesStrichliste(`${buchName(i)}: 3x`), liesStrichliste(`${buchKurz(i)} 3×`), buchName(i));
+  for (const x of ['Hoheslied', 'Hohelied', 'Lied der Lieder']) assert.equal(liesStrichliste(`${x}: 2`).striche[0]!.stellen[0]!.buch, buchZu('Hld'), x);
+});
+
+test('Kein Lookbehind: iOS vor 16.4 lädt das Plugin sonst nicht', () => {
+  for (const x of readdirSync('src').filter((y) => y.endsWith('.ts'))) assert.ok(!/\(\?<[!=]/.test(readFileSync(`src/${x}`, 'utf8')), x);
 });

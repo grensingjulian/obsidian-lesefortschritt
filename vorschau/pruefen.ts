@@ -1264,7 +1264,7 @@ const bibel = async ({ s, zuBereich, notiz, hinweis, zu }: Seite) => {
   await s.getByLabel('Gen 1: gelesen').first().click();
   await s.getByText('Heute: Gen 1–3').waitFor();
   // Kapitel auf der Karte wählen und mit der Uhr lesen
-  await kachel('Ruth', '0 von 4').click();
+  await kachel('Rut', '0 von 4').click();
   await s.getByText('Ganzes Buch wählen').click();
   await s.getByText('Rut gewählt').waitFor();
   await s.getByLabel(/^Rut 4:/).click();
@@ -1281,7 +1281,7 @@ const bibel = async ({ s, zuBereich, notiz, hinweis, zu }: Seite) => {
   await s.getByText('Speichern', { exact: true }).click();
   await steht('- 2026-12-24 | Rut 1–3; Ps 23; Joh 1,1–18 | 12 min');
   await zuBereich('Bibel');
-  await kachel('Ruth', '3 von 4').waitFor();
+  await kachel('Rut', '3 von 4').waitFor();
   await kachel('Johannes', '0 von 21').waitFor(); // 18 von 51 Versen sind nur angelesen
   // Im Protokoll ändern und löschen
   await s.locator('summary', { hasText: 'Leseprotokoll (1)' }).click();
@@ -1289,12 +1289,12 @@ const bibel = async ({ s, zuBereich, notiz, hinweis, zu }: Seite) => {
   await s.getByLabel('Minuten').fill('');
   await s.getByLabel('Was').fill('Rut');
   await s.getByText('Speichern', { exact: true }).click();
-  await kachel('Ruth', '4 von 4').waitFor();
+  await kachel('Rut', '4 von 4').waitFor();
   await steht('12 min', false);
   await s.getByLabel(/^Rut .*ändern$/).click();
   await s.locator('.modal').getByText('Löschen', { exact: true }).click();
   await s.locator('.modal').getByText('Wirklich löschen?').click();
-  await kachel('Ruth', '0 von 4').waitFor();
+  await kachel('Rut', '0 von 4').waitFor();
   // Strichliste: einfügen, Unklares bleibt stehen, noch einmal eingefügt ersetzt die Zahl
   await s.locator('summary', { hasText: /^Strichliste$/ }).click();
   await s.getByText('Eintragen oder einfügen').click();
@@ -1388,7 +1388,7 @@ const bibeljahr = async ({ s, thema, zuBereich, breit }: Seite) => {
   await s.getByText('In der Bibelkarte zeigen').click();
   await s.locator('.lf-bibelbuch').getByText('Jesaja').waitFor();
   const breite = (x: RegExp) => s.getByLabel(x).evaluate((e: HTMLElement) => e.offsetWidth);
-  assert.ok(await breite(/^2 Könige, erzählt/) > 200);
+  assert.ok(await breite(/^2\. Könige, erzählt/) > 200);
   // Balken und ausgeschriebene Namen überdecken einander nicht und ragen nicht hinaus
   const frei = async () => assert.deepEqual(await s.locator('.lf-zeittafel').evaluate((t: HTMLElement) => {
     const rand = t.getBoundingClientRect(), felder = [...t.querySelectorAll('.lf-zeitbalken')].map((k) => {
@@ -1398,10 +1398,10 @@ const bibeljahr = async ({ s, thema, zuBereich, breit }: Seite) => {
     return [...felder.filter((x) => x.von < rand.left || x.bis > rand.right).map((x) => x.name),
       ...felder.flatMap((x, i) => felder.slice(i + 1).filter((y) => x.bahn === y.bahn && x.oben === y.oben && x.von < y.bis && y.von < x.bis).map((y) => `${x.name} auf ${y.name}`))];
   }), []);
-  await s.locator('.lf-zeitbalken').getByText('Hoheslied', { exact: true }).waitFor();
+  await s.locator('.lf-zeitbalken').getByText('Lied der Lieder', { exact: true }).waitFor();
   await frei();
   await s.getByLabel('Zeit der Balken').selectOption('schrift');
-  await s.waitForFunction(() => (document.querySelector('.lf-zeitbalken[aria-label^="2 Könige"]') as HTMLElement).offsetWidth < 50);
+  await s.waitForFunction(() => (document.querySelector('.lf-zeitbalken[aria-label^="2. Könige"]') as HTMLElement).offsetWidth < 50);
   await frei();
   await s.getByLabel('Testament', { exact: true }).selectOption('nt');
   await frei();

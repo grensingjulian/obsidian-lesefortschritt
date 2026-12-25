@@ -6,7 +6,7 @@ import { buchKurz } from './bibel.ts';
 const SAMMEL: Record<string, string> = { at: 'Gen–Mal', 'altes testament': 'Gen–Mal', nt: 'Mt–Offb', 'neues testament': 'Mt–Offb', bibel: 'Gen–Offb', 'ganze bibel': 'Gen–Offb', 'die ganze bibel': 'Gen–Offb',
   evangelien: 'Mt–Joh', paulusbriefe: 'Röm–Phlm', 'mosebücher': 'Gen–Dtn', 'bücher mose': 'Gen–Dtn', 'fünf bücher mose': 'Gen–Dtn', tora: 'Gen–Dtn', pentateuch: 'Gen–Dtn' };
 const VORNE = /^(\d{1,3})\s*(?:×|x|mal)\s+(.+)$/i;
-const HINTEN = /^(.+?)\s*[:=|;,→–-]?\s*(?<!\d)(\d{1,3})\s*(?:×|x|mal)\.?$/i;
+const HINTEN = /^(.*?\D)(\d{1,3})\s*(?:×|x|mal)\.?$/i;
 const STRICHE = /^(.+?)(?:\s+\|\s+|\s*[:=]\s*|\s+)((?:[I|/✓✔☑x×+l]\s*)+)$/i;
 const ZAHL = /^(.+?)(\s*[:=|→\t]\s*|;|\s+[–—-]\s+)(\d{1,3})$/;
 
@@ -15,7 +15,7 @@ function trenne(z: string): { was: string; mal: number } | null {
   if (/[:=|]\s*$/.test(z) && !/\s\|+$/.test(z)) return null;
   let m = VORNE.exec(z);
   if (m) return { was: m[2]!, mal: Number(m[1]) };
-  if ((m = HINTEN.exec(z))) return { was: m[1]!, mal: Number(m[2]) };
+  if ((m = HINTEN.exec(z))) return { was: m[1]!.replace(/\s*[:=|;,→–-]?\s*$/, ''), mal: Number(m[2]) };
   if ((m = STRICHE.exec(z))) return { was: m[1]!, mal: m[2]!.replace(/\s/g, '').length };
   // „Joh 3:16“ und „Röm 3 – 5“ sind Stellen, „Joh: 3“ und „Röm – 5“ sind Zahlen dazu.
   if ((m = ZAHL.exec(z)) && !(/\d$/.test(m[1]!) && (m[2] === ':' || /[–—-]/.test(m[2]!)))) return { was: m[1]!, mal: Number(m[3]) };

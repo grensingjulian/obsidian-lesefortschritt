@@ -7,8 +7,8 @@ const BUECHER: [string, ...string[]][] = [
   ['Jos', 'Josua'], ['Ri', 'Richter'], ['Rut', 'Ruth'], ['1 Sam', '1 Samuel'], ['2 Sam', '2 Samuel'], ['1 Kön', '1 Könige'], ['2 Kön', '2 Könige'],
   ['1 Chr', '1 Chronik'], ['2 Chr', '2 Chronik'], ['Esra', 'Esr'], ['Neh', 'Nehemia'], ['Tob', 'Tobit', 'Tobias'], ['Jdt', 'Judit', 'Judith'], ['Est', 'Ester', 'Esther'],
   ['1 Makk', '1 Makkabäer'], ['2 Makk', '2 Makkabäer'], ['Ijob', 'Hiob', 'Hi', 'Job'], ['Ps', 'Psalm', 'Psalmen', 'Pss'], ['Spr', 'Sprüche', 'Sprichwörter', 'Prov'],
-  ['Koh', 'Kohelet', 'Prediger', 'Pred', 'Qoh'], ['Hld', 'Hoheslied', 'Hohelied'], ['Weish', 'Weisheit', 'SapSal'], ['Sir', 'Jesus Sirach', 'Sirach'],
-  ['Jes', 'Jesaja'], ['Jer', 'Jeremia'], ['Klgl', 'Klagelieder', 'Klag'], ['Bar', 'Baruch'], ['Ez', 'Ezechiel', 'Hesekiel', 'Hes'], ['Dan', 'Daniel'],
+  ['Koh', 'Prediger', 'Kohelet', 'Pred', 'Qoh'], ['Hld', 'Lied der Lieder', 'Hoheslied', 'Hohelied'], ['Weish', 'Weisheit', 'SapSal'], ['Sir', 'Jesus Sirach', 'Sirach'],
+  ['Jes', 'Jesaja'], ['Jer', 'Jeremia'], ['Klgl', 'Klagelieder', 'Klag'], ['Bar', 'Baruch'], ['Ez', 'Hesekiel', 'Ezechiel', 'Hes'], ['Dan', 'Daniel'],
   ['Hos', 'Hosea'], ['Joel'], ['Am', 'Amos'], ['Obd', 'Obadja'], ['Jona', 'Jon'], ['Mi', 'Micha'], ['Nah', 'Nahum'], ['Hab', 'Habakuk'], ['Zef', 'Zefanja', 'Zephanja', 'Zeph'],
   ['Hag', 'Haggai'], ['Sach', 'Sacharja'], ['Mal', 'Maleachi'],
   ['Mt', 'Matthäus', 'Matth'], ['Mk', 'Markus'], ['Lk', 'Lukas', 'Luk'], ['Joh', 'Johannes'], ['Apg', 'Apostelgeschichte', 'Act'], ['Röm', 'Römer', 'Römerbrief'],
@@ -99,8 +99,8 @@ export const BUCHZAHL = BUECHER.length;
 export const buchZu = (name: string) => NACH.get(klein(name));
 /** „Röm“ */
 export const buchKurz = (buch: number) => BUECHER[buch]![0];
-/** „Römer“. Esra, Joel und Jona sind schon ausgeschrieben. */
-export const buchName = (buch: number) => (['Esra', 'Joel', 'Jona'].includes(buchKurz(buch)) ? buchKurz(buch) : buchKurz(buch) === 'Ps' ? 'Psalmen' : BUECHER[buch]![1]!);
+/** „Römer“, „1. Samuel“: Namen wie in der Elberfelder. Bei manchen ist schon die Abkürzung der Name. */
+export const buchName = (buch: number) => (['Rut', 'Esra', 'Joel', 'Jona'].includes(buchKurz(buch)) ? buchKurz(buch) : buchKurz(buch) === 'Ps' ? 'Psalmen' : BUECHER[buch]![1]!.replace(/^(\d) /, '$1. '));
 export const kapitelzahl = (buch: number) => KAPITEL[buch]!;
 
 /** Wie viele Notizen ein Kapitel nennen. Schlüssel ist Buch × 1000 + Kapitel. */
