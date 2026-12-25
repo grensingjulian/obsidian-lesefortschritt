@@ -107,7 +107,7 @@ function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k
 /** Ohne Seitenzahl des Buchs ist das Ende des letzten Kapitels nur geschätzt, eine Prozentzahl wäre erfunden. */
 export const endeUnklar = (g: Geladen, a: k.Abschnitt) => g.buch.endeOffen && !!a.seiten && g.buch.abschnitte.every((x) => !x.seiten || x.seiten.von <= a.seiten!.von);
 export const kapitelSeiten = (g: Geladen, a: k.Abschnitt) => (!a.seiten ? '' : endeUnklar(g, a) ? `ab ${k.ortFest(a.seiten.von, g.buch.einheit)}` : k.seitenFest(a.seiten));
-const kapitelStand = (g: Geladen, w: k.Wert) => [kapitelSeiten(g, w.abschnitt), w.abschnitt.status === '/' && w.anteil && !endeUnklar(g, w.abschnitt) ? prozent(w.anteil) : k.STATUS[w.abschnitt.status], w.minuten ? k.dauer(w.minuten) : ''].filter(Boolean).join(' · ');
+const kapitelStand = (g: Geladen, w: k.Wert) => [kapitelSeiten(g, w.abschnitt), w.stand === '/' && w.anteil && !endeUnklar(g, w.abschnitt) ? prozent(w.anteil) : k.STATUS[w.stand], w.minuten ? k.dauer(w.minuten) : ''].filter(Boolean).join(' · ');
 const tageText = (x: number) => (x === 1 ? '1\u00a0Tag' : `${x}\u00a0Tage`);
 
 function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
