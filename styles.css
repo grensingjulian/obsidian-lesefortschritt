@@ -124,6 +124,7 @@
 .lf-zelle { height: 24px; border-radius: 3px; }
 
 .lf-hinweis { padding: 8px 12px; border-left: 3px solid var(--text-warning); }
+.lf-unlesbar { display: grid; justify-items: start; gap: 8px; margin-bottom: 12px; }
 .lf-tabelle { overflow-x: auto; }
 .lf-tabelle table { width: 100%; font-size: var(--font-ui-smaller); }
 .lf-tabelle td, .lf-tabelle th { padding: 4px 8px 4px 0; text-align: left; vertical-align: top; }
@@ -160,12 +161,14 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-sternwahl button { flex: 1; min-height: 44px; font-size: 24px; }
 .lf-tabelle button.lf-symbol { width: 32px; height: 32px; }
 .lf-dialog select { max-width: 60vw; }
+.modal input.lf-isbn { min-width: 0; }
 .lf button.lf-kapitel { height: auto; padding: 0 0 0 4px; background: none; box-shadow: none; border: 0; text-align: left; white-space: normal; cursor: pointer; display: block; }
 .lf-pruefung .lf-teil { align-items: center; }
 .lf-pruefung .lf-balken { margin: 8px 0; }
 .lf-karte-kopf .lf-symbol { margin-left: auto; }
 .lf-wahlliste { max-height: 38vh; overflow-y: auto; border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 0 12px 8px; margin: 8px 0; }
 .lf-wahlliste .lf-teil { align-items: center; margin-top: 8px; }
+.lf-wahlliste [hidden] { display: none; }
 .lf-wahl { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; }
 .lf-wahl input { flex: none; margin-top: 2px; }
 .lf-wahl span { overflow-wrap: anywhere; }

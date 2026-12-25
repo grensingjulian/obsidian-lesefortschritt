@@ -39,8 +39,16 @@ export function fehlertext(e: unknown): string {
   if (e instanceof sdk.PermissionDeniedError) return 'Dieser API-Schlüssel darf das Modell nicht benutzen.';
   if (e instanceof sdk.RateLimitError) return 'Zu viele Anfragen. Versuch es in einer Minute noch einmal.';
   if (e instanceof sdk.APIConnectionError) return 'Keine Verbindung zu Claude. Besteht eine Internetverbindung?';
-  if (e instanceof sdk.InternalServerError) return 'Claude ist gerade überlastet oder gestört. Versuch es später noch einmal.';
+  if (e instanceof sdk.InternalServerError || (e instanceof sdk.APIError && e.type === 'overloaded_error')) return 'Claude ist gerade überlastet oder gestört. Versuch es später noch einmal.';
   if (e instanceof sdk.BadRequestError && /credit balance/i.test(e.message)) return 'Das API-Guthaben ist aufgebraucht. Aufladen geht unter platform.claude.com.';
+  if (e instanceof sdk.APIError || e instanceof sdk.AnthropicError) {
+    console.warn('Lesefortschritt: Claude', e);
+    const status = e instanceof sdk.APIError ? e.status : undefined;
+    if (status === 404) return 'Das Modell gibt es für diesen Schlüssel nicht. Vielleicht hilft eine neuere Version des Plugins.';
+    if (status === 413) return 'Die Fotos sind zusammen zu groß. Nimm weniger auf einmal.';
+    if (status) return `Claude hat die Anfrage nicht angenommen (Fehler ${status}). Es wurde nichts eingetragen.`;
+    return 'Die Antwort von Claude ist abgebrochen. Versuch es noch einmal.';
+  }
   return e instanceof Error ? e.message : String(e);
 }
 

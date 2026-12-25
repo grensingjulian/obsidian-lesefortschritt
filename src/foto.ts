@@ -20,12 +20,12 @@ export async function alsJpeg(datei: File): Promise<string> {
 }
 
 /** Unsichtbares Auswahlfeld für Fotos, dazu der Knopf. */
-export function fotoknopf(el: HTMLElement, text: string, name: string, tut: (dateien: File[]) => void, wichtig = false) {
+export function fotoknopf(el: HTMLElement, text: string, name: string, tut: (dateien: File[]) => void | Promise<void>, wichtig = false) {
   const wahl = el.createEl('input', { attr: { type: 'file', accept: 'image/*', multiple: '', 'aria-label': name, hidden: '' } });
   wahl.addEventListener('change', () => {
     const dateien = [...(wahl.files ?? [])];
     wahl.value = ''; // sonst löst dieselbe Auswahl kein zweites Mal aus
-    if (dateien.length) tut(dateien);
+    if (dateien.length) void tut(dateien);
   });
   return knopf(el, text, () => wahl.click(), wichtig);
 }

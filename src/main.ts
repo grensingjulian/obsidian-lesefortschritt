@@ -15,6 +15,7 @@ import { Weitergeben } from './weitergeben.ts';
 import { Vergleichen } from './doppelt.ts';
 import { PLANDATEI, parsePlan, uebernimm, vereinePlaene, type Planung } from './leseplan.ts';
 import { ergaenzeSitzungen, fehlende, gleicheIsbn, zwillinge } from './zwilling.ts';
+import { jeDatei } from './speicher.ts';
 
 const ANSICHT = 'lesefortschritt';
 const ALLE = '';
@@ -64,6 +65,11 @@ export default class Lesefortschritt extends Plugin {
   private frageAb = 0;
   /** Pfade der zuletzt gezeichneten Bücher und Lesenotizen */
   private eigene = new Set<string>();
+  /** Dateien, die beim letzten Laden nicht zu lesen waren. Sie fehlen in der Ansicht, geändert wird an ihnen nichts. */
+  unlesbar: string[] = [];
+  private seit = Date.now();
+  private gelesen = jeDatei((t) => { const buch = k.parseBuch(t); return { buch, werte: k.werte(buch) }; });
+  private geleseneNotizen = jeDatei(n.parseNotizen);
   /** Alle vergebenen Themen, alphabetisch */
   themen: string[] = [];
   /** Stichworte aller Lesenotizen, häufigste zuerst */
@@ -72,8 +78,8 @@ export default class Lesefortschritt extends Plugin {
   async onload() {
     this.daten = { ...this.daten, ...(await this.loadData()) };
     this.registerView(ANSICHT, (blatt) => new Ansicht(blatt, this));
-    this.addRibbonIcon('book-open-check', 'Lesefortschritt öffnen', () => void this.oeffne());
-    this.addCommand({ id: 'oeffnen', name: 'Übersicht öffnen', callback: () => void this.oeffne() });
+    this.addRibbonIcon('book-open-check', 'Lesefortschritt öffnen', () => void this.oeffne().catch(meldung));
+    this.addCommand({ id: 'oeffnen', name: 'Übersicht öffnen', callback: () => void this.oeffne().catch(meldung) });
     this.addCommand({ id: 'neues-buch', name: 'Neues Buch anlegen', callback: () => new NeuesBuch(this.app, this).open() });
     this.addCommand({ id: 'notiz', name: 'Lesenotiz schreiben', callback: () => void this.schreibeNotiz().catch(meldung) });
     this.addCommand({ id: 'weiterlesen', name: 'Weiterlesen im zuletzt gelesenen Buch', callback: () => void this.weiterlesen().catch(meldung) });
@@ -98,7 +104,7 @@ export default class Lesefortschritt extends Plugin {
       if (this.daten.buch === alt) this.daten.buch = datei.path;
       if (this.daten.verschieden.some((x) => x.includes(alt))) this.daten.verschieden = this.daten.verschieden.map(([a, b]) => [a === alt ? datei.path : a, b === alt ? datei.path : b]);
       if (!this.eigene.has(alt) && !(datei instanceof TFile && this.betrifft(datei))) return;
-      void this.sichere();
+      void this.sichere().catch(meldung);
       neu();
     }));
   }
@@ -138,9 +144,9 @@ export default class Lesefortschritt extends Plugin {
     await this.ladePlan();
   }
 
-  private async ladePlan() {
-    const texte = await Promise.all(this.plannotizen().map((d) => this.app.vault.cachedRead(d)));
-    this.planung = vereinePlaene([...texte.map(parsePlan), { termine: this.daten.pruefungen, ziele: this.daten.ziele }]);
+  private async ladePlan(unlesbar: string[] = []) {
+    const plaene = await Promise.all(this.plannotizen().map((d) => this.versuche(d, unlesbar, async () => parsePlan(await this.app.vault.cachedRead(d)))));
+    this.planung = vereinePlaene([...plaene.flatMap((p) => p ?? []), { termine: this.daten.pruefungen, ziele: this.daten.ziele }]);
   }
 
   private async uebernimmPlan() {
@@ -202,34 +208,48 @@ export default class Lesefortschritt extends Plugin {
     await this.app.workspace.revealLeaf(blatt);
   }
 
+  /** Eine einzelne Datei, die sich nicht lesen lässt, darf nicht alles andere mitreißen. */
+  private async versuche<T>(datei: TFile, unlesbar: string[], lies: () => Promise<T>): Promise<T | null> {
+    try { return await lies(); } catch (e) {
+      console.warn('Lesefortschritt: nicht lesbar', datei.path, e);
+      unlesbar.push(datei.path);
+      return null;
+    }
+  }
+
   async ladeBuecher(): Promise<Geladen[]> {
+    const unlesbar: string[] = [];
     const dateien = this.app.vault.getMarkdownFiles()
       .filter((d) => this.app.metadataCache.getFileCache(d)?.frontmatter?.['lesebuch'] === true)
       .sort((a, b) => a.basename.localeCompare(b.basename, 'de'));
-    const buecher = await Promise.all(dateien.map(async (datei) => {
-      const buch = k.parseBuch(await this.app.vault.cachedRead(datei));
+    const geladen = await Promise.all(dateien.map((datei) => this.versuche(datei, unlesbar, async () => {
+      const { buch, werte } = this.gelesen.lies(datei.path, await this.app.vault.cachedRead(datei));
       const f = this.app.metadataCache.getFileCache(datei)?.frontmatter ?? {};
       const pfad = linkziel(f['titelbild']);
       const bild = pfad ? this.app.metadataCache.getFirstLinkpathDest(pfad, datei.path) : null;
       const notiz = this.notizVon(datei);
-      const werte = k.werte(buch);
       const { stand, vonHand, fertig } = k.lesestand(text(f['lesestatus']), text(f['fertig']), buch.sitzungen, k.fortschritt(werte));
       const bewertung = Math.round(Number(f['bewertung']) || 0);
       const titel = buchtitel(datei.basename, text(f['titel']));
       return {
         stand, standVonHand: vonHand, fertig, bewertung: bewertung >= 1 && bewertung <= 5 ? bewertung : 0, fazit: text(f['fazit']),
         format: (buch.einheit ? text(f['format']) || 'Randnummern' : 'Buch') as k.Format,
-        notiz, notizen: notiz ? n.parseNotizen(await this.app.vault.cachedRead(notiz)) : [],
+        notiz, notizen: (notiz && await this.versuche(notiz, unlesbar, async () => this.geleseneNotizen.lies(notiz.path, await this.app.vault.cachedRead(notiz)))) ?? [],
         datei, titel, buch, werte, autor: text(f['autor']), isbn: text(f['isbn']),
         quelle: { titel, untertitel: text(f['untertitel']), autor: text(f['autor']), isbn: text(f['isbn']), auflage: text(f['auflage']), ort: text(f['ort']), verlag: text(f['verlag']), jahr: text(f['jahr']) }, themen: k.liesThemen(f['themen']),
         bild: bild ? this.app.vault.getResourcePath(bild) : null,
       };
-    }));
+    })));
+    const buecher = geladen.flatMap((b) => b ?? []);
     k.gleicheSchreibweise(buecher.map((b) => b.themen)).forEach((themen, i) => { buecher[i]!.themen = themen; });
     this.themen = [...new Set(buecher.flatMap((b) => b.themen))].sort((a, b) => a.localeCompare(b, 'de'));
     this.stichworte = n.alleStichworte(buecher.flatMap((b) => b.notizen)).map((x) => x.name.replace(/_/g, ' '));
     this.eigene = new Set([...buecher.flatMap((b) => (b.notiz ? [b.datei.path, b.notiz.path] : [b.datei.path])), ...this.plannotizen().map((d) => d.path)]);
-    await this.ladePlan();
+    await this.ladePlan(unlesbar);
+    this.gelesen.behalte(this.eigene);
+    this.geleseneNotizen.behalte(this.eigene);
+    for (const pfad of unlesbar) this.eigene.add(pfad);
+    this.unlesbar = [...new Set(unlesbar)];
     this.geladen = buecher;
     return buecher;
   }
@@ -343,10 +363,11 @@ export default class Lesefortschritt extends Plugin {
 
   private async vomLink(aktion: string) {
     await new Promise<void>((fertig) => this.app.workspace.onLayoutReady(() => fertig()));
-    // Startet Obsidian erst durch den Link, sind die Notizen eventuell noch nicht eingelesen.
-    for (let i = 0; i < 10 && !(await this.ladeBuecher()).length; i++) await new Promise((fertig) => window.setTimeout(fertig, 500));
-    if (aktion === 'weiterlesen') return this.weiterlesen();
     await this.oeffne();
+    // Startet Obsidian erst durch den Link, sind die Notizen eventuell noch nicht eingelesen.
+    while (!(await this.ladeBuecher()).length && Date.now() - this.seit < 5000) await new Promise((fertig) => window.setTimeout(fertig, 500));
+    if (aktion === 'weiterlesen') return this.weiterlesen();
+    this.zeichne();
     if (aktion === 'notiz') await this.schreibeNotiz();
   }
 
@@ -384,7 +405,7 @@ export default class Lesefortschritt extends Plugin {
     if (!uhr) return;
     const g = (await this.ladeBuecher()).find((b) => b.datei.path === uhr.pfad);
     if (g) new Eintrag(this.app, this, g, uhr.abschnitt, uhr, uhr.seite ?? null).open();
-    else { new Notice('Die Buchnotiz wurde nicht gefunden.'); await this.oeffne(); }
+    else { new Notice(this.unlesbar.includes(uhr.pfad) ? 'Die Buchnotiz lässt sich gerade nicht lesen. Die Lesezeit läuft weiter, versuch es gleich noch einmal.' : 'Die Buchnotiz wurde nicht gefunden.'); await this.oeffne(); }
   }
 
   async stoppe() {
@@ -449,9 +470,10 @@ class Ansicht extends ItemView {
     if (liest) this.lesebild(el, liest, buecher);
     else {
       this.uhrleiste(el, buecher);
+      this.fehlend(el);
       const gewaehlt = buecher.find((b) => b.datei.path === daten.buch);
       if (gewaehlt) this.buchseite(el, gewaehlt, offen);
-      else if (!buecher.length) {
+      else if (!buecher.length && !this.plugin.unlesbar.length) {
         el.createEl('p', { text: 'Noch kein Buch. Lege eines an oder setze in einer Notiz die Eigenschaft „lesebuch“ auf wahr.' });
         knopf(el, 'Neues Buch', () => new NeuesBuch(this.app, this.plugin).open(), true);
       } else this.uebersicht(el, buecher, offen);
@@ -497,15 +519,26 @@ class Ansicht extends ItemView {
   private uhrleiste(el: HTMLElement, buecher: Geladen[]) {
     const { uhr } = this.plugin.daten;
     if (!uhr) return;
-    const g = buecher.find((x) => x.datei.path === uhr.pfad);
+    const g = buecher.find((x) => x.datei.path === uhr.pfad), unlesbar = !g && this.plugin.unlesbar.includes(uhr.pfad);
     const box = el.createEl(g ? 'button' : 'div', { cls: 'lf-uhr' });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
     this.uhrText = box.createSpan({ cls: 'lf-uhr-zeit' });
-    box.createSpan({ cls: 'lf-uhr-text', text: g ? `${uhr.pause ? 'Pausiert · ' : ''}${g.titel}` : 'Buchnotiz nicht gefunden' });
-    if (!g) return void loeschknopf(box, 'Verwerfen', () => void this.plugin.stoppe(), 'Wirklich verwerfen?');
+    box.createSpan({ cls: 'lf-uhr-text', text: g ? `${uhr.pause ? 'Pausiert · ' : ''}${g.titel}` : `Buchnotiz nicht ${unlesbar ? 'lesbar' : 'gefunden'}` });
+    // Die Datei ist noch da, die Lesezeit lässt sich also später eintragen.
+    if (unlesbar) return;
+    if (!g) return void loeschknopf(box, 'Verwerfen', () => void this.plugin.stoppe().catch(meldung), 'Wirklich verwerfen?');
     setIcon(box.createSpan({ cls: 'lf-icon', attr: { 'aria-hidden': 'true' } }), 'chevron-right');
     box.addEventListener('click', () => this.zurUhr());
   }
+
+  private fehlend(el: HTMLElement) {
+    const { unlesbar } = this.plugin;
+    if (!unlesbar.length) return;
+    const box = el.createDiv({ cls: 'lf-hinweis lf-unlesbar', attr: { role: 'status' } });
+    box.createDiv({ text: `Gerade nicht lesbar und darum hier nicht dabei: ${unlesbar.map((x) => `„${x}“`).join(', ')}. An den Dateien wurde nichts geändert.` });
+    knopf(box, 'Noch einmal versuchen', () => this.plugin.zeichne());
+  }
+
   private zurUhr() { this.plugin.lesen = true; this.plugin.zeichne(); }
 
   /** Karte mit Titelbild, Fortschritt und dem großen Knopf. */
@@ -1050,7 +1083,7 @@ function isbnFeld(el: HTMLElement, gefunden: (nummer: string, info: isbn.BuchInf
   let eingabe = wert, laeuft = false;
   new Setting(el).setName('ISBN').addText((t) => {
     t.inputEl.autocomplete = 'off';
-    t.inputEl.style.minWidth = '0';
+    t.inputEl.addClass('lf-isbn');
     t.setPlaceholder('978-3-…').setValue(wert).onChange((v) => { eingabe = v; });
   }).addButton((b) => b.setButtonText('Suchen').onClick(async () => {
     if (laeuft) return;
@@ -1257,7 +1290,7 @@ class Eintrag extends Modal {
         this.close();
       } catch (e) { meldung(e); } finally { laeuft = false; }
     };
-    if (uhr) loeschknopf(mehr, 'Lesezeit verwerfen', () => { void this.plugin.stoppe(); this.close(); }, 'Wirklich verwerfen?');
+    if (uhr) loeschknopf(mehr, 'Lesezeit verwerfen', () => { void this.plugin.stoppe().catch(meldung); this.close(); }, 'Wirklich verwerfen?');
     const unten = new Setting(el.createDiv({ cls: 'lf-fuss' }));
     if (alt) loeschknopf(unten.controlEl, 'Löschen', () => void this.plugin.aendere(g.datei, (t) => k.aendereSitzung(t, alt, null)).then(() => this.close()).catch(meldung));
     unten.addButton((b) => b.setButtonText('Speichern').setCta().onClick(() => void sichern()));
@@ -1505,27 +1538,34 @@ class Einstellungen extends PluginSettingTab {
   private plugin: Lesefortschritt;
   constructor(app: App, plugin: Lesefortschritt) { super(app, plugin); this.plugin = plugin; }
 
-  display() {
-    const { containerEl: el, plugin } = this;
-    el.empty();
-    const ordner = (name: string, art: 'buchordner' | 'notizordner') => new Setting(el).setName(name)
-      .setDesc('Gilt für neue Notizen. Leer heißt Hauptebene. Vorhandene darfst du frei verschieben und umbenennen.')
-      .addText((t) => t.setValue(plugin.daten[art]).onChange((v) => { plugin.daten[art] = v.trim(); void plugin.sichere(); }));
-    ordner('Ordner für Bücher', 'buchordner');
-    ordner('Ordner für Lesenotizen', 'notizordner');
-    new Setting(el).setName('Zitat des Tages').setDesc('Zeigt auf der Startseite jeden Tag ein Zitat aus deinen Lesenotizen.')
-      .addToggle((t) => t.setValue(plugin.daten.zitat).onChange((v) => plugin.merke({ zitat: v })));
-    new Setting(el).setName('Weiterlesen vom Home-Bildschirm')
-      .setDesc('Link kopieren, in der App „Kurzbefehle“ einen Kurzbefehl mit der Aktion „URL öffnen“ anlegen, Link einfügen und „Zum Home-Bildschirm“ wählen. Der Link startet die Lesezeit im zuletzt gelesenen Buch.')
-      .addButton((b) => b.setButtonText('Link kopieren').onClick(() => void navigator.clipboard
-        .writeText(`obsidian://lesefortschritt?vault=${encodeURIComponent(plugin.app.vault.getName())}&aktion=weiterlesen`).then(() => new Notice('Kopiert.')).catch(meldung)));
-    new Setting(el).setName('Claude-API-Schlüssel')
-      .setDesc('Freiwillig, zum Scannen von Inhaltsverzeichnissen und Zitaten. Erstellen unter platform.claude.com, die Nutzung kostet dort Guthaben. Der Schlüssel bleibt auf diesem Gerät und wird nicht mit dem Vault synchronisiert.')
-      .addText((t) => {
-        t.inputEl.type = 'password';
-        t.inputEl.autocomplete = 'off';
-        t.setPlaceholder('sk-ant-…').setValue(plugin.schluessel()).onChange((v) => plugin.app.saveLocalStorage(SCHLUESSEL, v.trim() || null));
-      });
+  /** Ab Obsidian 1.13, damit die Suche in den Einstellungen sie findet. Ältere Versionen rufen display() auf. */
+  override getSettingDefinitions() { return this.zeilen(); }
+
+  override display() {
+    this.containerEl.empty();
+    for (const z of this.zeilen()) z.render(new Setting(this.containerEl));
+  }
+
+  private zeilen() {
+    const { plugin } = this;
+    const zeile = (name: string, desc: string, feld: (s: Setting) => unknown) => ({ name, desc, render: (s: Setting) => { feld(s.setName(name).setDesc(desc)); } });
+    const ordner = (name: string, art: 'buchordner' | 'notizordner') => zeile(name, 'Gilt für neue Notizen. Leer heißt Hauptebene. Vorhandene darfst du frei verschieben und umbenennen.',
+      (s) => s.addText((t) => t.setValue(plugin.daten[art]).onChange((v) => { plugin.daten[art] = v.trim(); void plugin.sichere().catch(meldung); })));
+    return [
+      ordner('Ordner für Bücher', 'buchordner'),
+      ordner('Ordner für Lesenotizen', 'notizordner'),
+      zeile('Zitat des Tages', 'Zeigt auf der Startseite jeden Tag ein Zitat aus deinen Lesenotizen.',
+        (s) => s.addToggle((t) => t.setValue(plugin.daten.zitat).onChange((v) => plugin.merke({ zitat: v })))),
+      zeile('Weiterlesen vom Home-Bildschirm', 'Link kopieren, in der App „Kurzbefehle“ einen Kurzbefehl mit der Aktion „URL öffnen“ anlegen, Link einfügen und „Zum Home-Bildschirm“ wählen. Der Link startet die Lesezeit im zuletzt gelesenen Buch.',
+        (s) => s.addButton((b) => b.setButtonText('Link kopieren').onClick(() => void navigator.clipboard
+          .writeText(`obsidian://lesefortschritt?vault=${encodeURIComponent(plugin.app.vault.getName())}&aktion=weiterlesen`).then(() => new Notice('Kopiert.')).catch(meldung)))),
+      zeile('Claude-API-Schlüssel', 'Freiwillig, zum Scannen von Inhaltsverzeichnissen und Zitaten. Erstellen unter platform.claude.com, die Nutzung kostet dort Guthaben. Der Schlüssel bleibt auf diesem Gerät und wird nicht mit dem Vault synchronisiert.',
+        (s) => s.addText((t) => {
+          t.inputEl.type = 'password';
+          t.inputEl.autocomplete = 'off';
+          t.setPlaceholder('sk-ant-…').setValue(plugin.schluessel()).onChange((v) => plugin.app.saveLocalStorage(SCHLUESSEL, v.trim() || null));
+        })),
+    ];
   }
 }
 
