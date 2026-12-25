@@ -1232,6 +1232,25 @@ const allein = (name: string, pruefe: (h: Seite) => Promise<void>, stand = ANFAN
   await h.s.close();
 }];
 
+/** Direkt in die Notiz eingefügte Lesezeiten haken Kapitel ab, ohne die Notiz zu ändern. */
+const EINGEFUEGT = '---\nlesebuch: true\nseiten: 60\n---\n- [ ] Krise (ab S. 9)\n- [ ] Schule (ab S. 17)\n- [ ] Einwand (ab S. 23)\n\n## Leseprotokoll\n\n- 2026-10-24 12:00 | 46 min | S. 9–22 | Kapitel\n- 2026-10-26 12:00 | 38 min | S. 23–48 | Kapitel\n';
+async function eingefuegt({ s }: Seite) {
+  const datei = () => s.evaluate(() => (window as any).texte['Priestertum.md'] as string);
+  const kreis = (kapitel: string, stand: string) => s.getByLabel(`${kapitel}: ${stand}. Tippen zum Ändern`);
+  for (const [kapitel, stand] of [['Krise', 'gelesen'], ['Schule', 'gelesen'], ['Einwand', 'angefangen']] as const) await kreis(kapitel, stand).waitFor();
+  assert.equal(await datei(), EINGEFUEGT, 'Notiz bleibt unverändert');
+  await kreis('Schule', 'gelesen').click();
+  await kreis('Schule', 'nochmal lesen').click();
+  await kreis('Schule', 'gelesen').waitFor();
+  assert.match(await datei(), /- \[ \] Krise.*\n- \[x\] Schule.*\n- \[ \] Einwand/);
+  // Zurücknehmen stellt her, was vorher in der Notiz stand
+  await kreis('Krise', 'gelesen').click();
+  await kreis('Krise', 'nochmal lesen').waitFor();
+  await s.getByText('Rückgängig', { exact: true }).last().click();
+  await kreis('Krise', 'gelesen').waitFor();
+  assert.match(await datei(), /- \[ \] Krise/);
+}
+
 if (NEU) {
   for (const [name, pruefe] of abschnitte) { await pruefe('light'); console.log(name); }
   writeFileSync(STAENDE, `${JSON.stringify(staende, null, 1)}\n`);
@@ -1239,7 +1258,7 @@ if (NEU) {
   const viele: Stand = { ...staende.notizen!, texte: { ...staende.notizen!.texte, 'Lesenotizen/Leseplan.md': '---\nleseplan: true\n---\n## Termine\n\n- 2026-12-31 | #termin/Dogmatik_II\n\n## Leseziele\n\n- Theologie | 3000 min | Woche\n- Alle Bücher | 45 min | Tag\n' } };
   viele.speicher = { d: JSON.stringify({ ...JSON.parse(viele.speicher.d!), buch: '', uhr: null, verschieden: [['Bücher/Einführung Theologie.md', 'Bücher/Ethik neu.md']] }) };
   for (let i = 1; i <= 33; i++) viele.texte[`Band ${i}.md`] = `---\nlesebuch: true\nautor: "Muster, Eva"\nseiten: 300\nthemen: ["${['Theologie', 'Exegese', 'Philosophie', 'Roman'][i % 4]}"]\n---\n- [ ] Erstes Kapitel (ab S. 1)\n- [ ] Zweites (ab S. ${150 + i})\n\n## Leseprotokoll\n\n- 2026-${String(1 + i % 12).padStart(2, '0')}-${String(1 + i % 23).padStart(2, '0')} 19:30 | ${20 + i} min | S. 1–${9 + i} | Erstes Kapitel\n`;
-  abschnitte.push(allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
+  abschnitte.push(allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
   const offen = abschnitte.flatMap(([name, pruefe]) => ['light', 'dark'].map((thema) => async () => {
     const beginn = Date.now();
     try { await pruefe(thema); } catch (e) { process.exitCode = 1; console.error(`${name} ${thema}: FEHLER\n`, e); return; }

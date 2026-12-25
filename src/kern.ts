@@ -616,7 +616,14 @@ export interface Wert {
   abschnitt: Abschnitt; minuten: number; sitzungen: number; zuletzt: string; anteil: number;
   /** Seiten, die nur bei diesem Kapitel zählen, und wie viele davon gelesen sind. Bei verschachtelten Kapiteln gehören sie dem innersten. */
   gewicht: number; gelesen: number;
+  /** Status, der gilt. In der Notiz kann noch „offen“ stehen, wenn Lesezeiten dort direkt eingefügt wurden. */
+  stand: Status;
+  /** Status laut Protokoll des laufenden Durchgangs, „offen“ ohne Lesezeit */
+  auto: Status;
 }
+
+/** „gelesen“ und „nochmal lesen“ aus der Notiz gehen vor, sonst zählt das Protokoll. */
+export const wirksam = (status: Status, auto: Status): Status => (status === 'x' || status === '>' || auto === ' ' ? status : auto);
 
 /** Von Hand oder durch Lesen abgehakt. „nochmal lesen“ heißt gelesen, stammt in einem neuen Durchgang aber noch vom vorigen. */
 export const abgehakt = (buch: Buch, a: Abschnitt) => a.status === 'x' || (a.status === '>' && buch.runden.length < 2);
@@ -722,13 +729,15 @@ export function werte(buch: Buch): Wert[] {
   // Abschnitte ohne Seitenangabe zählen so viel wie ein durchschnittlicher.
   const ersatz = mit.length ? mit.reduce((n, x) => n + x.seiten, 0) / mit.length : 1;
   const verteilt = buch.sitzungen.map((s) => ({ s, auf: verteile(buch, s) }));
+  const angefangen = new Set(buch.jetzt.flatMap((s) => [...beruehrt(buch, s)]));
   return buch.abschnitte.map((a) => {
+    const auto: Status = abdeckung(a, buch.jetzt) === 1 ? 'x' : angefangen.has(a.id) ? '/' : ' ';
     const eigene = verteilt.filter((x) => x.auf.has(a.id)), wie = gelesen(buch, a);
     return {
       abschnitt: a, sitzungen: eigene.length,
       minuten: eigene.reduce((n, x) => n + x.auf.get(a.id)!.minuten, 0),
       zuletzt: letzteSitzung(eigene.map((x) => x.s), () => true)?.datum ?? '',
-      anteil: wie, gewicht: a.seiten ? je.get(a)!.seiten : ersatz, gelesen: a.seiten ? je.get(a)!.gelesen : ersatz * wie,
+      auto, stand: wirksam(a.status, auto), anteil: wie, gewicht: a.seiten ? je.get(a)!.seiten : ersatz, gelesen: a.seiten ? je.get(a)!.gelesen : ersatz * wie,
     };
   });
 }

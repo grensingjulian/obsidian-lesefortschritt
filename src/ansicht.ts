@@ -513,7 +513,7 @@ export class Ansicht extends ItemView {
           : mass === 'proSeite' ? `${komma(v)}\u00a0${je}, ${k.dauer(w.minuten)}` : k.dauer(w.minuten);
     /** Eine kurze Angabe je Kapitel, der Rest steht aufgeklappt darunter. */
     const kurz = (w: k.Wert) => {
-      const { status } = w.abschnitt;
+      const status = w.stand;
       if (status === '>') return k.STATUS['>'];
       if (status === 'x') return w.minuten ? k.dauer(w.minuten) : k.STATUS.x;
       return w.anteil && !endeUnklar(g, w.abschnitt) ? prozent(w.anteil) : status === '/' ? k.STATUS['/'] : '';
@@ -533,9 +533,9 @@ export class Ansicht extends ItemView {
         }
       }
       const zeile = liste.createDiv({ cls: 'lf-zeile' });
-      const st = zeile.createEl('button', { cls: 'lf-status', attr: { 'aria-label': `${a.titel}: ${k.STATUS[a.status]}. Tippen zum Ändern` } });
-      setIcon(st, { ' ': 'circle', '/': 'circle-dot', x: 'circle-check', '>': 'rotate-ccw' }[a.status]);
-      st.addEventListener('click', () => void plugin.wechsleStatus(g.datei, a, k.naechsterStatus(a.status)).catch(meldung));
+      const st = zeile.createEl('button', { cls: 'lf-status', attr: { 'aria-label': `${a.titel}: ${k.STATUS[w.stand]}. Tippen zum Ändern` } });
+      setIcon(st, { ' ': 'circle', '/': 'circle-dot', x: 'circle-check', '>': 'rotate-ccw' }[w.stand]);
+      st.addEventListener('click', () => void plugin.wechsleStatus(g.datei, a, k.wirksam(k.naechsterStatus(w.stand), w.auto)).catch(meldung));
       zeile.createDiv({ cls: `lf-marke lf-stufe-${k.stufe(v, max)}` });
       const mitte = zeile.createEl('button', { cls: 'lf-mitte lf-kapitel', attr: { 'aria-expanded': String(this.auf.has(merker)) } });
       mitte.createDiv({ text: a.titel });
@@ -543,7 +543,7 @@ export class Ansicht extends ItemView {
       if (!plugin.daten.uhr) symbol(zeile, 'play', `Lesezeit für ${a.titel} starten`, () => void plugin.starte(g.datei, a.id, k.weiterIn(g.buch, a)).catch(meldung));
       const mehr = liste.createDiv({ cls: 'lf-mehr' });
       mehr.hidden = !this.auf.has(merker);
-      mehr.createDiv({ cls: 'lf-leise', text: [k.STATUS[a.status], w.minuten ? wertText(w, v) : '', w.zuletzt ? `zuletzt ${k.datumKurz(w.zuletzt)}` : '', ...a.marken.map(markenName)].filter(Boolean).join(' · ') });
+      mehr.createDiv({ cls: 'lf-leise', text: [k.STATUS[w.stand], w.minuten ? wertText(w, v) : '', w.zuletzt ? `zuletzt ${k.datumKurz(w.zuletzt)}` : '', ...a.marken.map(markenName)].filter(Boolean).join(' · ') });
       bildknopf(mehr, 'plus', 'Lesezeit nachtragen', () => plugin.nachtragen(g, a.id, k.weiterIn(g.buch, a)));
       mitte.addEventListener('click', () => {
         mehr.hidden = !mehr.hidden;

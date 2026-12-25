@@ -327,3 +327,33 @@ test('Randnummern', () => {
   assert.equal(k.parseBuch('- [ ] Lied (Nr. 5)\n- [ ] A (S. 3)').einheit, '');
   assert.equal(k.liesInhalt('Die Jahre 1933-1945').zeilen[0]!.von, null);
 });
+
+test('Selbst eingefügte Lesezeiten haken Kapitel ab', () => {
+  const zeile = (stelle: string, abschnitt = 'Kapitel', tag = '2026-10-26') => `- ${tag} 12:00 | 38 min | ${stelle} | ${abschnitt}`;
+  const stati = (seiten: string, kapitel: string, ...zeilen: string[]) =>
+    k.werte(k.parseBuch(`---\nlesebuch: true\n${seiten}---\n${kapitel}\n\n## Leseprotokoll\n\n${zeilen.join('\n')}`)).map((w) => w.stand).join('');
+  const drei = '- [ ] A (ab S. 9)\n- [ ] B (ab S. 12)\n- [ ] C (ab S. 17)';
+  assert.equal(stati('seiten: 30\n', drei), '   ');
+  assert.equal(stati('seiten: 30\n', drei, zeile('S. 1–13')), 'x/ ');
+  assert.equal(stati('seiten: 30\n', drei, zeile('S. 1–13'), zeile('S. 14–30')), 'xxx');
+  // Was in der Notiz abgehakt ist, geht vor
+  assert.equal(stati('seiten: 30\n', '- [>] A (ab S. 9)\n- [x] B (ab S. 12)\n- [/] C (ab S. 17)', zeile('S. 1–13')), '>x/');
+  // Ohne Seitenzahl des Buchs ist unklar, ob das letzte Kapitel zu Ende ist
+  assert.equal(stati('', drei, zeile('S. 9–25')), 'xx/');
+  // Ohne Seitenangabe zählt der Name des Kapitels
+  assert.equal(stati('', '- [ ] A\n- [ ] B', zeile('–', 'B')), ' /');
+  // Ober- und Unterkapitel
+  assert.equal(stati('', '- [ ] Teil (S. 1–20)\n- [ ] Eins (S. 1–10)\n- [ ] Zwei (S. 11–20)', zeile('S. 1–10', 'Eins')), '/x ');
+  // Ein neuer Durchgang beginnt wieder offen
+  assert.equal(stati('seiten: 30\n', drei, zeile('S. 1–30'), '### Durchgang 2, begonnen am 2026-11-01', zeile('S. 9–12', 'A', '2026-11-02')), 'x/ ');
+  assert.equal(stati('seiten: 30\n', drei, zeile('S. 1–30'), '### Durchgang 2, begonnen am 2026-11-01'), '   ');
+});
+
+test('Eingefügt und mit dem Plugin gebucht ergibt denselben Status', () => {
+  const kopf = '---\nlesebuch: true\nseiten: 60\n---\n- [ ] Eins (ab S. 1)\n- [ ] Zwei (ab S. 20)\n- [ ] Drei (ab S. 41)\n';
+  for (const [von, bis] of [[1, 19], [5, 45], [20, 60], [1, 60], [41, 41]] as const) {
+    const gebucht = k.parseBuch(k.bucheSitzung(kopf, { datum: '2026-12-24', zeit: '20:00', minuten: 30, seiten: { von, bis }, abschnitt: 'Eins' }, null));
+    const eingefuegt = { ...gebucht, abschnitte: gebucht.abschnitte.map((a) => ({ ...a, status: ' ' as const })) };
+    assert.deepEqual(k.werte(eingefuegt).map((w) => w.stand), gebucht.abschnitte.map((a) => a.status), `S. ${von}–${bis}`);
+  }
+});
