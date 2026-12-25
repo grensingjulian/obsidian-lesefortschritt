@@ -116,3 +116,45 @@ test('Jahr und Kalender zählen jeden Durchgang', () => {
   assert.deepEqual([jahr([b], '2026').fertig.map((x) => x.am), jahr([b], '2027').fertig.map((x) => x.am)], [['2026-03-01'], ['2027-02-01']]);
   assert.ok(monatsblatt([b], '2026-03').has('2026-03-01'));
 });
+
+test('Ein berichtigtes Datum bringt die Lesezeit in den richtigen Durchgang', () => {
+  const zwei = k.neueRunde(lies(DREI, s('2026-02-01', 1, 90, 'Eins')), '2027-01-05', { fertig: '2026-02-01', bewertung: 0, fazit: '' });
+  const falsch = lies(zwei, s('2026-01-06', 1, 30, 'Eins')), alt = k.parseBuch(falsch).sitzungen.find((x) => x.datum === '2026-01-06')!;
+  assert.equal(k.parseBuch(falsch).jetzt.length, 0);
+  const t = k.aendereSitzung(falsch, alt, { ...alt, datum: '2027-01-06' }), b = k.parseBuch(t);
+  assert.deepEqual([b.sitzungen.length, b.jetzt.length, status(t), wo(t)], [2, 1, 'x  ', 'Zwei 31']);
+  // und wieder zurück
+  const zurueck = k.parseBuch(k.aendereSitzung(t, b.jetzt[0]!, { ...b.jetzt[0]!, datum: '2026-01-06' }));
+  assert.deepEqual([zurueck.sitzungen.length, zurueck.jetzt.length, zurueck.abschnitte[0]!.status], [2, 0, ' ']);
+  // Am Tag des Wechsels und bei selbst geschriebenen Durchgängen ohne Datum bleibt die Zeile, wo sie ist
+  assert.equal(k.parseBuch(k.aendereSitzung(falsch, alt, { ...alt, datum: '2027-01-05' })).jetzt.length, 0);
+  const hand = falsch.replace(', begonnen am 2027-01-05', '');
+  assert.equal(k.parseBuch(k.aendereSitzung(hand, alt, { ...alt, datum: '2027-01-06' })).jetzt.length, 0);
+});
+
+test('„Nicht mehr wiederholen“ macht im neuen Durchgang nichts Ungelesenes gelesen', () => {
+  const eins = k.setzeStatus(lies(DREI, s('2026-02-01', 1, 90, 'Eins')), 'Zwei', '>');
+  const neu = (t: string) => { const b = k.parseBuch(t); return k.ohneWiederholen(b, b.abschnitte[1]!); };
+  const zwei = k.neueRunde(eins, '2027-01-05', { fertig: '', bewertung: 0, fazit: '' });
+  assert.deepEqual([neu(eins), neu(zwei), neu(lies(zwei, s('2027-01-06', 31, 40, 'Zwei'))), neu(lies(zwei, s('2027-01-06', 31, 60, 'Zwei')))], ['x', ' ', '/', 'x']);
+});
+
+test('Ein neuer Durchgang und die Bewertung lassen Eigenes in den Eigenschaften stehen', () => {
+  const f: Record<string, unknown> = { lesestatus: 'Fertig', fertig: '2026-03-01', bewertung: 4, fazit: 'Gut', regal: 'A3' };
+  k.raeumeErgebnis(f, { bewertung: 4, fazit: 'Gut' });
+  assert.deepEqual(f, { regal: 'A3' });
+  // „8“ von 10 kennt das Plugin nicht (bewertung 0), im Protokoll steht es also auch nicht
+  const eigen = { lesestatus: 'im Regal', fertig: 'Mai 2020', bewertung: 8 }, g: Record<string, unknown> = { ...eigen };
+  k.raeumeErgebnis(g, { bewertung: 0, fazit: '' });
+  assert.deepEqual(g, eigen);
+  k.setzeErgebnis(g, { bewertung: 0, fazit: '' }, { bewertung: 0, fazit: ' Lohnt\nsich ' });
+  assert.deepEqual(g, { ...eigen, fazit: 'Lohnt sich' });
+  k.setzeErgebnis(g, { bewertung: 0, fazit: 'Lohnt sich' }, { bewertung: 3, fazit: '' });
+  assert.deepEqual(g, { ...eigen, bewertung: 3 });
+});
+
+test('Wieder offen: Ein Fertig-Datum aus einer gelöschten Lesezeit gilt nicht mehr', () => {
+  const hand = k.setzeStatus(k.setzeStatus(DREI, 'Eins', 'x'), 'Zwei', 'x'), voll = lies(hand, s('2026-03-01', 61, 90, 'Drei')), p = k.parseBuch;
+  const weg = k.aendereSitzung(voll, p(voll).sitzungen[0]!, null);
+  assert.deepEqual([k.wiederOffen(p(voll), p(weg)), k.wiederOffen(p(voll), p(voll)), k.wiederOffen(p(weg), p(hand))], [true, false, false]);
+});

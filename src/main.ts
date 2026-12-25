@@ -296,13 +296,26 @@ export default class Lesefortschritt extends Plugin {
     });
   }
 
-  /** Ändert Lesezeiten oder Status und hält fest, wann das Buch fertig wurde, wenn das Protokoll es nicht sagt. Zurück kommt das neue Datum. */
-  async buche(datei: TFile, tag: string, f: (text: string) => string): Promise<string> {
+  /** Ändert Lesezeiten oder Status und hält fest, wann das Buch fertig wurde, wenn das Protokoll es nicht sagt. Zurück kommt das neue Datum und ob ein altes weg ist. `bisher` ist der Tag, den die Lesezeit vor der Änderung hatte. */
+  async buche(datei: TFile, tag: string, f: (text: string) => string, bisher = tag): Promise<{ gemerkt: string; weg: boolean }> {
     let vorher = '', nachher = '';
     await this.aendere(datei, (t) => { vorher = t; return nachher = f(t); });
     const neu = k.fertigMerken(k.parseBuch(vorher), k.parseBuch(nachher), text(this.app.metadataCache.getFileCache(datei)?.frontmatter?.['fertig']), tag);
     if (neu) await this.app.fileManager.processFrontMatter(datei, (x) => { x.fertig = neu; });
-    return neu;
+    return { gemerkt: neu, weg: await this.raeumeFertig(datei, vorher, nachher, bisher) };
+  }
+
+  async loescheSitzung(datei: TFile, s: k.Sitzung) {
+    let vorher = '', nachher = '';
+    await this.aendere(datei, (t) => { vorher = t; return nachher = k.aendereSitzung(t, s, null); });
+    await this.raeumeFertig(datei, vorher, nachher, s.datum);
+  }
+
+  /** Ein selbst gesetzter Stand bleibt, ebenso ein Datum von einem anderen Tag. */
+  private async raeumeFertig(datei: TFile, vorher: string, nachher: string, tag: string): Promise<boolean> {
+    let weg = false;
+    if (k.wiederOffen(k.parseBuch(vorher), k.parseBuch(nachher))) await this.app.fileManager.processFrontMatter(datei, (f) => { if (weg = text(f.fertig) === tag && !f.lesestatus) delete f.fertig; });
+    return weg;
   }
 
   /** Neuer Durchgang. Datum, Bewertung und Fazit des alten wandern ins Protokoll. */
@@ -311,7 +324,7 @@ export default class Lesefortschritt extends Plugin {
     if (this.daten.uhr?.pfad === datei.path) throw new Error('In diesem Buch läuft gerade eine Lesezeit. Bitte zuerst beenden.');
     const vorher = await this.app.vault.read(datei);
     await this.aendere(datei, (t) => k.neueRunde(t, k.lokal(new Date()).datum, g));
-    await this.app.fileManager.processFrontMatter(datei, (f) => { for (const x of ['lesestatus', 'fertig', 'bewertung', 'fazit']) delete f[x]; });
+    await this.app.fileManager.processFrontMatter(datei, (f) => k.raeumeErgebnis(f, g));
     const nachher = await this.app.vault.read(datei);
     this.reiter = 'kapitel';
     this.zeichne();
@@ -321,11 +334,11 @@ export default class Lesefortschritt extends Plugin {
 
   /** Vom Kreis vor dem Kapitel: Ein falscher Tipp lässt sich zurücknehmen. */
   async wechsleStatus(datei: TFile, a: k.Abschnitt, neu: k.Status) {
-    const gemerkt = await this.buche(datei, k.lokal(new Date()).datum, (t) => k.setzeStatus(t, a.id, neu));
+    const heute = k.lokal(new Date()).datum, { gemerkt, weg } = await this.buche(datei, heute, (t) => k.setzeStatus(t, a.id, neu));
     // Nur wenn der Status inzwischen nicht anders geändert wurde.
     this.zuruecknehmbar(`${k.STATUS[neu][0]!.toUpperCase()}${k.STATUS[neu].slice(1)}: ${a.titel}`, async () => {
       await this.aendere(datei, (t) => (k.parseBuch(t).abschnitte.find((x) => x.id === a.id)?.status === neu ? k.setzeStatus(t, a.id, a.status) : t));
-      if (gemerkt) await this.app.fileManager.processFrontMatter(datei, (f) => { if (f.fertig === gemerkt) delete f.fertig; });
+      if (gemerkt || weg) await this.app.fileManager.processFrontMatter(datei, (f) => { if (weg) f.fertig ??= heute; else if (f.fertig === gemerkt) delete f.fertig; });
     });
   }
 

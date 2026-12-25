@@ -76,3 +76,8 @@ test('Entwurf je Buch, auch aus früheren Versionen', () => {
   n.merkeEntwurf(d, 'B.md', null);
   assert.deepEqual(d.entwuerfe, {});
 });
+
+test('Maskierte Überschrift in einer mehrzeiligen Frage', () => {
+  const t = n.fuegeNotizEin('', { seite: 1, art: 'Frage', kapitel: '', text: 'Was heißt das?\n# Gnade', datum: '2026-12-24', quelle: 'Q' });
+  assert.equal(n.parseNotizen(t)[0]!.voll, 'Was heißt das?\n# Gnade');
+});

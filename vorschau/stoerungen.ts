@@ -213,5 +213,50 @@ const fertig = async (s: any, bis: string) => {
   assert.match(danach['Lesenotizen/A – Lesenotizen 2.md']!, /Neu/);
   assert.deepEqual(fehler, []);
 }
+// Eine eigene Skala bei der Bewertung bleibt stehen. Fällt ein fertiges Buch wieder zurück, fällt auch das Fertig-Datum weg, das das Plugin gesetzt hat.
+{
+  const jetzt = new Date(Date.UTC(2026, 11, 24, 18));
+  const { s, fehler, texte } = await seite({ 'A.md': BUCH.replace('seiten', 'bewertung: 8\nseiten').replace('[ ] Eins', '[x] Eins') }, [], { heimat: 'America/New_York' }, jetzt);
+  const kopf = async () => (await texte())['A.md']!.split('---')[1]!;
+  await s.locator('.lf-buch-name').getByText('A', { exact: true }).click();
+  await s.evaluate(async () => { const { plugin } = window as any; const [g] = await plugin.ladeBuecher(); plugin.nachtragen(g, 'Zwei', 51); });
+  await s.getByLabel('Bis Seite').fill('100');
+  await s.getByLabel('Minuten', { exact: true }).fill('30');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await kopf(), /\nfertig: "2026-12-24"\n/);
+  await s.locator('.lf-reiter').getByText('Buch', { exact: true }).click();
+  await s.getByText('Bewerten', { exact: true }).click();
+  await s.getByLabel('Fazit').fill('Lohnt sich');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await kopf(), /\nbewertung: 8\n[^]*\nfazit: "Lohnt sich"\n/);
+  const wechsle = () => s.evaluate(async () => { const { plugin } = window as any; const [g] = await plugin.ladeBuecher(); await plugin.wechsleStatus(g.datei, g.buch.abschnitte[0], ' '); });
+  await wechsle();
+  assert.doesNotMatch(await kopf(), /fertig/);
+  await s.getByText('Rückgängig').click();
+  await s.waitForFunction(() => /\nfertig: "2026-12-24"\n/.test((window as any).texte['A.md']));
+  assert.match((await texte())['A.md']!, /- \[x\] Eins/);
+  await s.evaluate(async () => { const { plugin } = window as any; const [g] = await plugin.ladeBuecher(); await plugin.loescheSitzung(g.datei, g.buch.sitzungen.at(-1)); });
+  assert.doesNotMatch(await kopf(), /fertig/);
+  assert.equal(eintraege((await texte())['A.md']!).length, 1);
+  assert.deepEqual(fehler, []);
+}
+// Umstieg von 0.16: Uhr und Entwurf aus data.json gelten weiter und sind nach dem Beenden überall weg.
+{
+  const start = Date.UTC(2026, 11, 24, 17), daten = { ...uhr('A.md'), buch: 'A.md', mass: 'proSeite', buchordner: 'Regal', entwurf: { pfad: 'A.md', text: 'Halber Gedanke' }, verschieden: [] };
+  daten.uhr.start = start;
+  const { s, fehler, texte } = await seite({ 'A.md': BUCH }, [], daten, new Date(start + 1500000));
+  await s.locator('.lf-vier').getByText('Gedanke', { exact: true }).click();
+  assert.equal(await s.getByLabel('Notiz', { exact: true }).inputValue(), 'Halber Gedanke');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await fertig(s, '20');
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.equal(eintraege((await texte())['A.md']!).at(-1), '- 2026-12-24 12:00 | 25 min | S. 1–20 | Eins');
+  const d = await s.evaluate(() => JSON.parse(localStorage.getItem('d')!));
+  assert.deepEqual([d.uhr, d.entwurf, d.buchordner, d.heimat], [undefined, undefined, 'Regal', 'America/New_York']);
+  assert.deepEqual(fehler, []);
+}
 await browser.close();
 console.log('störungen ok');

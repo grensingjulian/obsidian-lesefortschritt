@@ -45,11 +45,13 @@ export function lokal(d: Date, zone = geraeteversatz(d)): { datum: string; zeit:
   return { datum: s.slice(0, 10), zeit: s.slice(11, 16) };
 }
 
-const VERMERK = / \| UTC([+-])(\d{2}):(\d{2})$/;
+/** „ ^abc123“, von Obsidian angehängt, wenn man auf eine Zeile verlinkt. Steht immer ganz am Ende. */
+export const BLOCK_ID = /\s+\^[A-Za-z0-9-]+\s*$/;
+const VERMERK = / \| UTC([+-])(\d{2}):(\d{2})(?=\s+\^[A-Za-z0-9-]+$|$)/;
 /** „Kapitel | UTC-05:00“. Hinten beim Kapitel, damit Versionen vor 0.17 die Zeile weiter als Lesezeit erkennen. */
 export function trenneZone(kapitel: string): { kapitel: string; zone?: number } {
   const m = VERMERK.exec(kapitel);
-  return m ? { kapitel: kapitel.slice(0, m.index).trimEnd(), zone: (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) } : { kapitel };
+  return m ? { kapitel: kapitel.slice(0, m.index).trimEnd() + kapitel.slice(m.index + m[0].length), zone: (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) } : { kapitel };
 }
 export const zonenname = (v: number) => `UTC${v < 0 ? '-' : '+'}${[Math.floor(Math.abs(v) / 60), Math.abs(v) % 60].map((x) => String(x).padStart(2, '0')).join(':')}`;
 /** Leer, wenn die Heimatzone dasselbe ergibt. So bleiben Notizen von daheim, wie sie immer waren. */
@@ -63,7 +65,8 @@ export function ausgefallen(sitzungen: (Ortszeit & { minuten: number })[]): Set<
   const r = new Set<string>(), alle = nachZeit(sitzungen);
   alle.forEach((s, i) => {
     const vor = alle[i - 1];
-    if (!vor || versatz(vor) === versatz(s) || wann(s) - wann(vor) - vor.minuten * 60000 >= 864e5) return;
+    // Daheim ändert die Sommerzeit den Versatz, ein Flug war das nicht.
+    if (!vor || versatz(vor) === versatz(s) || (!vermerk(vor) && !vermerk(s)) || wann(s) - wann(vor) - vor.minuten * 60000 >= 864e5) return;
     for (let t = Date.parse(vor.datum) + 864e5; t < Date.parse(s.datum); t += 864e5) r.add(new Date(t).toISOString().slice(0, 10));
   });
   return r;

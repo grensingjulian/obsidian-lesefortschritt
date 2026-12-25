@@ -59,7 +59,7 @@ export function parseNotizen(text: string): Eintrag[] {
     if (e.art === 'Frage' && /^- \[ \] /.test(z)) e.offen = true;
     // Die Quelle unter dem Zitat ergibt sich schon aus Buch und Seite.
     if (e.art === 'Zitat' && !quelle && inhalt.at(-1)!.length && /^\(.*\)$/.test(z.trim())) { quelle = true; return; }
-    const roh = z.replace(/^(?:- \[.\] |> ?)/, '').replace(/^\\#/, '#');
+    const roh = z.replace(/^(?:- \[.\] |> ?)/, '').replace(/^\s*\\#/, '#');
     inhalt.at(-1)!.push({ z: (e.art === 'Definition' ? roh.replace(/^\*\*(.+?)\*\*/, '$1') : roh).trim(), wort: z.startsWith('>') });
   });
   r.forEach((e, i) => {
