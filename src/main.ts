@@ -14,7 +14,7 @@ import { VERLAGSFELDER, type Quelle, type Verlagsangaben } from './quelle.ts';
 import { Weitergeben } from './weitergeben.ts';
 import { Vergleichen } from './doppelt.ts';
 import { PLANDATEI, parsePlan, uebernimm, vereinePlaene, type Planung } from './leseplan.ts';
-import { Speicher, zieheUm } from './speicher.ts';
+import { Speicher, zieheUm } from './geraet.ts';
 import { ergaenzeSitzungen, fehlende, gleicheIsbn, zwillinge } from './zwilling.ts';
 
 const ANSICHT = 'lesefortschritt';

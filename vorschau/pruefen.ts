@@ -144,7 +144,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Uhr starten, Obsidian "neu starten", beenden
   await s.getByLabel('Lesezeit für 3.2 Sünde starten').click();
   await s.locator('.lf-lesen').waitFor();
-  await s.evaluate(async () => { const d = JSON.parse(localStorage.getItem('d')!); d.uhr.start -= 42 * 60000; localStorage.setItem('d', JSON.stringify(d)); await (window as any).plugin.onExternalSettingsChange(); });
+  await s.evaluate(async () => { const { plugin } = window as any; plugin.daten.uhr.start -= 42 * 60000; await plugin.sichere(); await plugin.onExternalSettingsChange(); });
   await s.waitForFunction(() => document.querySelector('.lf-uhr-zeit')?.textContent?.startsWith('42:'));
   await s.getByText('Fertig', { exact: true }).click();
   await mehr();
@@ -351,7 +351,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.doesNotMatch(neu, /Trinität/);
   // Pause steht still und übersteht einen Neustart; Nachfrage nach drei Stunden
   const uhrzeit = () => s.locator('.lf-uhr-zeit').innerText();
-  const neustart = (min: number) => s.evaluate(async (m: number) => { const d = JSON.parse(localStorage.getItem('d')!); d.uhr.start -= m * 60000; localStorage.setItem('d', JSON.stringify(d)); await (window as any).plugin.onExternalSettingsChange(); }, min);
+  const neustart = (min: number) => s.evaluate(async (m: number) => { const { plugin } = window as any; plugin.daten.uhr.start -= m * 60000; await plugin.sichere(); await plugin.onExternalSettingsChange(); }, min);
   const zurueck = () => s.evaluate(() => { (window as any).plugin.frageAb = 0; document.dispatchEvent(new Event('visibilitychange')); });
   await s.getByText('Pause', { exact: true }).click();
   await s.getByText('Pausiert', { exact: true }).waitFor();
