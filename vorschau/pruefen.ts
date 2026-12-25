@@ -192,7 +192,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.equal(await s.evaluate(() => (document.querySelector('.lf') as any).firstChild.merker), 1);
   // Langes Inhaltsverzeichnis: alles kommt an, der Knopf bleibt in Reichweite
   await oeffneNeues();
-  await s.getByLabel('Titel').fill('Langes Buch');
+  await s.getByLabel('Titel', { exact: true }).fill('Langes Buch');
   await s.getByLabel('Kapitel', { exact: true }).fill(Array.from({ length: 42 }, (_, i) => `${i + 1}. On The Universal Benevolence of God Toward Fallen Men, as The First Principle of Salvation ${i * 40 + 1}`).join('\n'));
   await s.getByText('42 Kapitel erkannt').waitFor();
   assert.ok((await s.locator('.lf-vorschau').boundingBox())!.height < 60);
@@ -209,7 +209,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Scannen: ohne Schlüssel zum Kopieren, mit Schlüssel direkt; Fehler lassen das Feld unberührt
   const zu = () => s.evaluate(() => [...document.querySelectorAll('.modal')].at(-1)!.remove());
   await oeffneNeues();
-  await s.getByLabel('Titel').fill('Gescannt');
+  await s.getByLabel('Titel', { exact: true }).fill('Gescannt');
   await s.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as any).kopiert = t; } } }));
   await s.getByText('Inhaltsverzeichnis scannen').click();
   if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-ohne.png' });
@@ -301,10 +301,10 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await zu();
   // Gleicher Titel wird nicht überschrieben
   await oeffneNeues();
-  await s.getByLabel('Titel').fill('Einführung: Theologie');
+  await s.getByLabel('Titel', { exact: true }).fill('Einführung: Theologie');
   await s.getByText('Anlegen').click();
   await hinweis('Es gibt schon eine Notiz');
-  await s.getByLabel('Titel').fill('Ethik: Band 1');
+  await s.getByLabel('Titel', { exact: true }).fill('Ethik: Band 1');
   await s.getByLabel('Kapitel', { exact: true }).fill('# Teil 1\nEinleitung ..... 9\nGotteslehre 33');
   await s.getByText('Gotteslehre: ab S. 33, Ende unklar').waitFor();
   await s.getByLabel('Seiten', { exact: true }).fill('120');
@@ -475,7 +475,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.match(await ethik(), /- \[ \] Von Gott/);
   // E-Book in Prozent
   await oeffneNeues();
-  await s.getByLabel('Titel').fill('Digital');
+  await s.getByLabel('Titel', { exact: true }).fill('Digital');
   await s.getByLabel('Format').selectOption('E-Book');
   assert.equal(await s.getByLabel('Seiten', { exact: true }).isVisible(), false);
   await s.getByLabel('Kapitel', { exact: true }).fill('Anfang 1\nMitte 40%\nNachwort');
@@ -654,7 +654,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   // Dokument mit Randnummern und Buch mit römischen Seiten
   const neuesBuch = async (titel: string, format: string, seiten: string, kapitel: string) => {
     await oeffneNeues();
-    await s.getByLabel('Titel').fill(titel);
+    await s.getByLabel('Titel', { exact: true }).fill(titel);
     await s.getByLabel('Format').selectOption(format);
     await s.getByLabel(format === 'Buch' ? 'Seiten' : 'Letzte Nummer', { exact: true }).fill(seiten);
     await s.getByLabel('Kapitel', { exact: true }).fill(kapitel);
@@ -806,9 +806,9 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await oeffneNeues();
   await s.getByLabel('ISBN').fill('978-3-16-148410-0');
   await s.getByText('Suchen', { exact: true }).click();
-  await s.getByText('Dieses Buch gibt es schon: „Einführung Theologie“.').waitFor();
+  await s.getByText('Dieses Buch gibt es schon: „Einführung: Theologie“.').waitFor();
   if (thema === 'light') await s.screenshot({ path: 'vorschau/isbn-doppelt.png' });
-  await s.getByLabel('Titel').fill('Zweites Exemplar');
+  await s.getByLabel('Titel', { exact: true }).fill('Zweites Exemplar');
   await s.getByText('Trotzdem anlegen').click();
   await s.locator('.modal').waitFor({ state: 'detached' });
   await s.getByText('Ab S. 1 lesen').waitFor();
@@ -828,6 +828,70 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await link('notiz');
   await s.getByLabel('Notiz', { exact: true }).waitFor();
   await zu();
+  // Entwurf je Buch mit Art und Seite; selbst getippte „Seite 12“ bleibt stehen
+  await s.evaluate(() => (window as any).plugin.stoppe());
+  await s.evaluate(() => { for (const x of ['X', 'Y']) (window as any).setze(`${x}.md`, '---\nlesebuch: true\nseiten: 700\n---\n- [ ] Eins (ab S. 1)'); });
+  const notizZu = async (buch: string) => { await s.evaluate(async (b: string) => { const p = (window as any).plugin; p.daten.buch = b; await p.schreibeNotiz(); }, buch); await s.getByLabel('Notiz', { exact: true }).waitFor(); };
+  const seite = s.getByLabel('Seite', { exact: true }), feld = s.getByLabel('Notiz', { exact: true });
+  await notizZu('X.md');
+  await s.locator('.modal').getByText('These', { exact: true }).click();
+  await seite.fill('55');
+  await feld.fill('Langer Entwurf');
+  await zu();
+  await notizZu('Y.md');
+  assert.equal(await feld.inputValue(), '');
+  await feld.fill('Kurz');
+  await zu();
+  await notizZu('X.md');
+  assert.deepEqual([await feld.inputValue(), await seite.inputValue(), await s.locator('.lf-arten [aria-pressed=true]').innerText()], ['Langer Entwurf', '55', 'These']);
+  await feld.fill('Er sagt anderswo:\nSeite 12');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await s.evaluate(() => (window as any).texte['Lesenotizen/X – Lesenotizen.md']), /## S\. 55 · These · Eins\n\nEr sagt anderswo:\nSeite 12\n/);
+  await notizZu('X.md');
+  assert.equal(await feld.inputValue(), '');
+  // Eingefügte Abschrift: Seite wandert sichtbar ins Feld, nur bei Zitaten
+  const fuegeEin = (text: string) => feld.evaluate((el: Element, t: string) => { const d = new DataTransfer(); d.setData('text/plain', t); return el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, cancelable: true })); }, text);
+  assert.equal(await fuegeEin('Wort.\nSeite 88'), true, 'Gedanke: Einfügen bleibt dem Browser überlassen');
+  await s.locator('.modal').getByText('Zitat', { exact: true }).click();
+  await fuegeEin('Wort.\nSeite 88');
+  assert.deepEqual([await feld.inputValue(), await seite.inputValue()], ['Wort.', '88']);
+  // Angehängte Bilder gehen nicht mit einem Tipp verloren
+  await s.getByLabel('Bilder', { exact: true }).setInputFiles([datei('a.jpg', foto)]);
+  await s.getByLabel('Bild 1 entfernen').waitFor();
+  await s.evaluate(() => { (window as any).offenerDialog.close(); });
+  await hinweis('noch nicht gespeichert');
+  assert.equal(await s.locator('.modal').count(), 1);
+  await s.evaluate(() => { (window as any).offenerDialog.close(); });
+  assert.equal(await s.locator('.modal').count(), 0);
+  // Eine ISBN, zwei Bücher: auswählen. Danach bleibt vom ersten keine Auflage stehen
+  await s.evaluate(() => {
+    const f = (tag: string, c: string, v: string) => `<datafield tag="${tag}"><subfield code="${c}">${v}</subfield></datafield>`;
+    const satz = (x: string) => `<record type="Bibliographic">${x}</record>`;
+    (window as any).antworten = { 'services.dnb': satz(f('245', 'a', 'Kochtagebuch') + f('250', 'a', '2. Auflage') + f('300', 'a', '219 S.')) + satz(f('100', 'a', 'Popper, Karl R.') + f('245', 'a', 'Was ist Logik?') + f('300', 'a', '601 S.')) };
+  });
+  await oeffneNeues();
+  await s.getByLabel('ISBN').fill('978-3-406-72780-1');
+  for (const name of ['Kochtagebuch', 'Was ist Logik?']) {
+    await s.getByText('Suchen', { exact: true }).click();
+    await s.getByText('Welches ist es?').waitFor();
+    if (thema === 'light' && name === 'Kochtagebuch') await s.screenshot({ path: 'vorschau/isbn-wahl.png' });
+    await s.locator('.lf-isbnwahl button', { hasText: name }).click();
+    assert.equal(await s.getByLabel('Titel', { exact: true }).inputValue(), name);
+  }
+  await s.getByText('Anlegen', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  const logik = await s.evaluate(() => (window as any).texte['Bücher/Was ist Logik.md']);
+  assert.match(logik, /^---\nlesebuch: true\ntitel: "Was ist Logik\?"\nautor: "Popper, Karl R\."/);
+  assert.doesNotMatch(logik, /auflage/);
+  await s.locator('.lf-held-titel', { hasText: 'Was ist Logik?' }).waitFor();
+  // Titel ohne Sonderzeichen braucht die Eigenschaft nicht mehr
+  await reiter('Buch');
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  await s.getByLabel('Titel', { exact: true }).fill('Logik');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.doesNotMatch(await s.evaluate(() => (window as any).texte['Bücher/Logik.md']), /titel:/);
   assert.deepEqual(fehler, []);
   console.log(thema, 'ok');
 }));

@@ -25,7 +25,7 @@ export const normalizePath = (p) => p.replace(/\/+/g, '/').replace(/^\/|\/$/g, '
 export class PluginSettingTab { constructor(app) { this.app = app; this.containerEl = document.createElement('div'); } }
 export class Modal {
   constructor(app) { this.app = app; }
-  open() { this.m = document.body.createDiv({ cls: 'modal' }); this.titleEl = this.m.createEl('h2'); this.contentEl = this.m.createDiv(); this.onOpen(); }
+  open() { window.offenerDialog = this; this.m = document.body.createDiv({ cls: 'modal' }); this.titleEl = this.m.createEl('h2'); this.contentEl = this.m.createDiv(); this.onOpen(); }
   close() { this.onClose(); this.m.remove(); }
 }
 export class Setting {
