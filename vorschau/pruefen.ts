@@ -926,6 +926,12 @@ const durchgang = async ({ s, thema, suchen, zuBuch, reiter, mehr, hinweis, oeff
   await reiter('Buch');
   await s.getByText('1. Durchgang: fertig am 24.12.2026').waitFor();
   await s.screenshot({ path: `vorschau/durchgang-${thema}.png` });
+  // Wie oft gelesen: im laufenden zweiten Durchgang einmal, danach zweimal, auf der Buchseite und in der Übersicht
+  await s.locator('.lf-held').getByText('1× gelesen').waitFor();
+  await s.evaluate(() => { const w = window as any; w.setze('Bücher/Dreiteiler.md', w.texte['Bücher/Dreiteiler.md'].replace(/- \[ \]/g, '- [x]').replace('seiten: 90', 'seiten: 90\nautor: "Muster, Eva"\nfertig: "2026-12-24"')); });
+  await s.locator('.lf-held').getByText('Muster, Eva · 2× gelesen').waitFor();
+  await s.evaluate(() => (window as any).plugin.merke({ buch: '' }));
+  await s.locator('.lf-buch', { hasText: 'Dreiteiler' }).getByText('2× gelesen · ★★★★').waitFor();
   // Entwurf je Buch mit Art und Seite; selbst getippte „Seite 12“ bleibt stehen
   await s.evaluate(() => (window as any).plugin.stoppe());
   await s.evaluate(() => { for (const x of ['X', 'Y']) (window as any).setze(`${x}.md`, '---\nlesebuch: true\nseiten: 700\n---\n- [ ] Eins (ab S. 1)'); });

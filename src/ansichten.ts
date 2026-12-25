@@ -29,7 +29,7 @@ export function standKarte(el: HTMLElement, plugin: Lesefortschritt, g: Geladen)
   if ((g.stand === 'Fertig' || g.stand === 'Abgebrochen') && k.weiterlesen(g.buch)) knopf(reihe, 'Noch einmal lesen', () => new NochmalLesen(plugin, g).open());
   g.frueher.forEach((x, i) => {
     const box = karte.createDiv({ cls: 'lf-durchgang' });
-    box.createDiv({ text: `${i + 1}. Durchgang: ${x.fertig ? `fertig am ${datumLang(x.fertig)}` : 'nicht fertig gelesen'}` });
+    box.createDiv({ text: `${i + 1}. Durchgang: ${x.fertig ? `fertig am ${datumLang(x.fertig)}` : x.ganz ? 'fertig gelesen' : 'nicht fertig gelesen'}` });
     if (x.bewertung) sterne(box, x.bewertung);
     if (x.fazit) box.createDiv({ cls: 'lf-fazit', text: x.fazit });
   });

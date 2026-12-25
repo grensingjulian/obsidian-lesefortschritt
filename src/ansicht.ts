@@ -290,7 +290,7 @@ export class Ansicht extends ItemView {
     this.fehlend(el);
     this.doppelt(el, g);
     const w = k.weiterlesen(g.buch);
-    this.held(el, g, { oben: g.autor, unten: [g.frueher.length ? `${g.frueher.length + 1}. Durchgang` : '', w?.abschnitt.titel].filter(Boolean).join(' · '), knopf: !w ? '' : w.seite ? `Ab ${k.ortFest(w.seite, einheit)} lesen` : w.neu ? 'Anfangen' : 'Weiterlesen' }, false);
+    this.held(el, g, { oben: [g.autor, k.oftText(g)].filter(Boolean).join(' · '), unten: [g.frueher.length ? `${g.frueher.length + 1}. Durchgang` : '', w?.abschnitt.titel].filter(Boolean).join(' · '), knopf: !w ? '' : w.seite ? `Ab ${k.ortFest(w.seite, einheit)} lesen` : w.neu ? 'Anfangen' : 'Weiterlesen' }, false);
 
     const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
     const seiten = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
@@ -351,7 +351,7 @@ export class Ansicht extends ItemView {
       kachel('Letzte 7 Tage', sieben, g.buch.einheit ? '' : seitenwort(k.summe(seiten, woche)));
       return;
     }
-    const fertige = (name: string, x: Geladen[]) => kachel(name, String(x.filter((b) => b.stand === 'Fertig' || b.fertige.length).length), `von ${x.length}`);
+    const fertige = (name: string, x: Geladen[]) => kachel(name, String(x.filter((b) => k.wieOft(b)).length), `von ${x.length}`);
     const aufsaetze = buecher.filter((b) => b.quelle.werkart);
     kachel('Letzte 7 Tage', sieben, `heute ${tag}`);
     kachel('Lesezeit gesamt', k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)), seitenwort(n));
@@ -465,7 +465,7 @@ export class Ansicht extends ItemView {
       const oeffne = feld.createEl('button', { cls: 'lf-buch-oeffnen' });
       titelbild(oeffne, b.bild, b.titel);
       oeffne.createDiv({ cls: 'lf-buch-name', text: b.titel });
-      oeffne.createDiv({ cls: 'lf-leise', text: uhr?.pfad === b.datei.path ? 'Lesezeit läuft' : [b.stand === 'Fertig' ? '' : fortschrittText(b, wert), b.stand === 'Lese ich' || (b.stand === 'Will ich lesen' && !b.standVonHand) ? '' : b.stand, '★'.repeat(b.bewertung || (b.frueher.at(-1)?.bewertung ?? 0))].filter(Boolean).join(' · ') });
+      oeffne.createDiv({ cls: 'lf-leise', text: uhr?.pfad === b.datei.path ? 'Lesezeit läuft' : [b.stand === 'Fertig' ? '' : fortschrittText(b, wert), b.stand === 'Lese ich' || (b.stand === 'Will ich lesen' && !b.standVonHand) || (b.stand === 'Fertig' && k.oftText(b)) ? '' : b.stand, k.oftText(b), '★'.repeat(b.bewertung || (b.frueher.at(-1)?.bewertung ?? 0))].filter(Boolean).join(' · ') });
       oeffne.addEventListener('click', () => this.merke({ buch: b.datei.path }));
       if (weiter && !uhr && b.stand !== 'Fertig' && b.stand !== 'Abgebrochen') {
         symbol(feld.createDiv({ cls: 'lf-buch-start' }), 'play', `${b.titel}: ${weiter.neu ? 'Anfangen' : 'Weiterlesen'}${weiter.seite ? ` ab ${k.ortFest(weiter.seite, b.buch.einheit)}` : ''}`,

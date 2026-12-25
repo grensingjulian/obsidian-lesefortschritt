@@ -7,7 +7,7 @@
 - **Status „automatisch“:** Sind alle Seiten eines Kapitels protokolliert, gilt es als gelesen, sonst als angefangen. Das gilt auch für Zeilen, die du selbst ins Leseprotokoll schreibst oder einfügst: Der Haken erscheint dann in der App, in der Notiz bleibt `[ ]` stehen. Fehlt die Seitenzahl des Buchs, gilt das letzte Kapitel nur als angefangen.
 - **Weiterlesen:** zuerst das angefangene Kapitel, dann das nächste noch offene, dann von vorne das erste offene. Gelesenes und „nochmal lesen“ werden übersprungen.
 - **Fertig am:** der Tag, an dem laut Protokoll die letzte fehlende Seite gelesen wurde. Späteres Nachschlagen ändert daran nichts. Ist ein Kapitel von Hand abgehakt, schreibt das Plugin das Datum beim Fertigwerden in die Eigenschaft `fertig`. Ein selbst gesetztes Datum geht immer vor.
-- **Noch einmal lesen:** Fortschritt und Weiterlesen zählen ab dem neuen Durchgang, Statistik, Kalender und Lesetage zählen alles.
+- **Noch einmal lesen:** Fortschritt und Weiterlesen zählen ab dem neuen Durchgang, Statistik, Kalender und Lesetage zählen alles. Ab dem zweiten Durchgang steht in der Übersicht und auf der Buchseite, wie oft das Buch zu Ende gelesen ist, etwa „3× gelesen“. Abgebrochene Durchgänge zählen dabei nicht.
 
 ## Zeit
 

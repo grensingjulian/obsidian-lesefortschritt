@@ -33,7 +33,7 @@ export interface Sitzung extends Ortszeit {
   runde?: number;
 }
 /** Ein Durchgang durch das Buch. Fertig-Datum, Bewertung und Fazit stehen hier erst, wenn ein neuer begonnen hat. */
-export interface Runde { ab: string; fertig: string; bewertung: number; fazit: string; zeile: number }
+export interface Runde { ab: string; /** Zu Ende gelesen, auch ohne bekanntes Datum */ ganz: boolean; fertig: string; bewertung: number; fazit: string; zeile: number }
 export interface Buch {
   abschnitte: Abschnitt[]; fehlerhaft: string[];
   /** Alle Lesezeiten, für Statistik und Kalender */
@@ -152,7 +152,7 @@ export function zeitpunkt(datum: string, zeit: string): number {
 
 /** `immer`: Zeilen, die beim Umbenennen Kapitel bleiben, obwohl ihre Lesezeit im Protokoll noch den alten Namen trägt. */
 export function parseBuch(text: string, immer?: Set<number>): Buch {
-  const buch: Buch = { abschnitte: [], sitzungen: [], jetzt: [], runden: [{ ab: '', fertig: '', bewertung: 0, fazit: '', zeile: -1 }], fehlerhaft: [], gesamt: null, endeOffen: false, einheit: '', roemisch: false };
+  const buch: Buch = { abschnitte: [], sitzungen: [], jetzt: [], runden: [{ ab: '', ganz: false, fertig: '', bewertung: 0, fazit: '', zeile: -1 }], fehlerhaft: [], gesamt: null, endeOffen: false, einheit: '', roemisch: false };
   const nurAnfang: Abschnitt[] = [];
   const zeilen = text.split(/\r?\n/);
   const gesehen = new Map<string, number>(), ids = new Set<string>();
@@ -185,7 +185,7 @@ export function parseBuch(text: string, immer?: Set<number>): Buch {
       const ebene = h[1]!.length;
       const runde = protokollEbene ? RUNDE.exec(h[2]!) : null;
       // „Durchgang 1“ darf man selbst darüberschreiben, neu ist erst der zweite.
-      if (runde) { if (!/^Durchgang\s+1\b/.test(h[2]!)) { buch.runden.push({ ab: runde[1] ?? '', fertig: '', bewertung: 0, fazit: '', zeile: i }); buch.jetzt = []; } continue; }
+      if (runde) { if (!/^Durchgang\s+1\b/.test(h[2]!)) { buch.runden.push({ ab: runde[1] ?? '', ganz: false, fertig: '', bewertung: 0, fazit: '', zeile: i }); buch.jetzt = []; } continue; }
       if (h[2] === PROTOKOLL) { protokollEbene = ebene; if (buch.runden[0]!.zeile < 0) buch.runden[0]!.zeile = i; nachProtokoll = buch.abschnitte.length > 0; }
       else if (!protokollEbene || ebene <= protokollEbene) { protokollEbene = 0; teil = h[2]!; }
       continue;
@@ -202,7 +202,7 @@ export function parseBuch(text: string, immer?: Set<number>): Buch {
       } else if (/^\s*[-*+] /.test(z)) buch.fehlerhaft.push(z.trim());
       else {
         const x = RUNDE.exec(z.trim());
-        if (x) Object.assign(buch.runden.at(-1)!, { fertig: x[1] ?? '', bewertung: x[2]?.length ?? 0, fazit: x[3]?.trim() ?? '' });
+        if (x) Object.assign(buch.runden.at(-1)!, { ganz: !/^[^|]*nicht fertig/.test(z), fertig: x[1] ?? '', bewertung: x[2]?.length ?? 0, fazit: x[3]?.trim() ?? '' });
       }
       continue;
     }
@@ -324,15 +324,15 @@ function haengeEin(zeilen: string[], start: number, eintrag: string): string {
  * Beginnt das Buch von vorne: Alles Gelesene steht wieder auf offen, das bisherige Ergebnis kommt ins Protokoll.
  * „nochmal lesen“ bleibt stehen, sonst wäre die Liste zum Wiederholen weg.
  */
-export function neueRunde(text: string, heute: string, bisher: { fertig: string; bewertung: number; fazit: string }): string {
+export function neueRunde(text: string, heute: string, bisher: { fertig: string; bewertung: number; fazit: string; stand?: Stand }): string {
   const buch = parseBuch(text), n = buch.runden.length, zeilen = text.trimEnd().split('\n');
   for (const a of buch.abschnitte) if (a.status !== '>') zeilen[a.zeile] = mitStatus(zeilen[a.zeile]!, ' ');
   if (buch.runden[0]!.zeile < 0) buch.runden[0]!.zeile = zeilen.push('', `## ${PROTOKOLL}`) - 1;
   const tiefe = (i: number) => /^#+/.exec(zeilen[i]!)![0].length, ebene = tiefe(buch.runden[0]!.zeile), ab = buch.runden.at(-1)!.zeile;
   let ende = koepfe(zeilen).find((x) => x.i > ab && tiefe(x.i) <= ebene)?.i ?? zeilen.length;
   while (!zeilen[ende - 1]!.trim()) ende--;
-  const { fertig, bewertung, fazit } = bisher;
-  const ergebnis = [`Durchgang ${n}${fertig ? `, fertig am ${fertig}` : ', nicht fertig gelesen'}`, bewertung ? '★'.repeat(bewertung) + '☆'.repeat(5 - bewertung) : '', fazit.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' | ');
+  const { fertig, bewertung, fazit, stand } = bisher;
+  const ergebnis = [`Durchgang ${n}${fertig ? `, fertig am ${fertig}` : stand === 'Fertig' ? ', fertig gelesen' : ', nicht fertig gelesen'}`, bewertung ? '★'.repeat(bewertung) + '☆'.repeat(5 - bewertung) : '', fazit.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' | ');
   zeilen.splice(ende, 0, '', ergebnis, '', `${'#'.repeat(Math.min(6, ebene + 1))} Durchgang ${n + 1}, begonnen am ${heute}`);
   const neu = zeilen.join('\n');
   return neu.endsWith('\n') ? neu : `${neu}\n`;
@@ -800,6 +800,11 @@ export function aendereSitzung(text: string, alt: Sitzung, neu: Sitzung | null):
 }
 
 // ---------- Lesestatus ----------
+
+/** Wie oft ein Buch zu Ende gelesen ist, der laufende Durchgang eingeschlossen. */
+export const wieOft = (b: { frueher: Runde[]; stand: Stand }) => b.frueher.filter((r) => r.ganz).length + Number(b.stand === 'Fertig');
+/** „3× gelesen“; leer beim ersten Mal, dafür gibt es „Fertig“. */
+export const oftText = (b: { frueher: Runde[]; stand: Stand }) => (b.frueher.some((r) => r.ganz) ? `${wieOft(b)}×\u00a0gelesen` : '');
 
 export const STAENDE = ['Will ich lesen', 'Lese ich', 'Pausiert', 'Fertig', 'Abgebrochen'] as const;
 export type Stand = (typeof STAENDE)[number];

@@ -80,7 +80,7 @@ test('Noch einmal lesen: neuer Durchgang, der alte bleibt erhalten', () => {
   assert.equal(status(t), ' > ');
   assert.deepEqual([b.sitzungen.length, b.jetzt.length, b.fehlerhaft.length], [2, 0, 0]);
   const { zeile: _, ...erste } = b.runden[0]!;
-  assert.deepEqual(erste, { ab: '', fertig: '2026-03-01', bewertung: 4, fazit: 'Klar | gut: lesbar' });
+  assert.deepEqual(erste, { ab: '', ganz: true, fertig: '2026-03-01', bewertung: 4, fazit: 'Klar | gut: lesbar' });
   assert.deepEqual([k.fortschritt(k.werte(b)), stand(t).stand, stand(t).fertig, wo(t)], [0, 'Lese ich', '', 'Eins 1']);
   assert.equal(l.wiederholungen([{ buch: b }], '2027-01-05').length, 1);
 
@@ -157,4 +157,19 @@ test('Wieder offen: Ein Fertig-Datum aus einer gelöschten Lesezeit gilt nicht m
   const hand = k.setzeStatus(k.setzeStatus(DREI, 'Eins', 'x'), 'Zwei', 'x'), voll = lies(hand, s('2026-03-01', 61, 90, 'Drei')), p = k.parseBuch;
   const weg = k.aendereSitzung(voll, p(voll).sitzungen[0]!, null);
   assert.deepEqual([k.wiederOffen(p(voll), p(weg)), k.wiederOffen(p(voll), p(voll)), k.wiederOffen(p(weg), p(hand))], [true, false, false]);
+});
+
+test('Wie oft gelesen', () => {
+  let t = '---\nlesebuch: true\nseiten: 20\n---\n- [ ] A (ab S. 1)\n';
+  const oft = (stand: k.Stand) => { const b = { frueher: k.parseBuch(t).runden.slice(0, -1), stand }; return [k.wieOft(b), k.oftText(b).replace('\u00a0', ' ')]; };
+  assert.deepEqual([oft('Will ich lesen'), oft('Fertig')], [[0, ''], [1, '']]);
+  t = k.neueRunde(t, '2026-02-01', { fertig: '2026-01-05', bewertung: 4, fazit: 'Gut' });
+  assert.deepEqual([oft('Lese ich'), oft('Fertig')], [[1, '1× gelesen'], [2, '2× gelesen']]);
+  // Von Hand abgehakt und ohne Datum zählt mit, ein abgebrochener Durchgang nicht
+  t = k.neueRunde(t, '2026-03-01', { fertig: '', bewertung: 0, fazit: '', stand: 'Fertig' });
+  assert.match(t, /\nDurchgang 2, fertig gelesen\n/);
+  t = k.neueRunde(t, '2026-04-01', { fertig: '', bewertung: 2, fazit: 'nicht fertig geworden', stand: 'Abgebrochen' });
+  assert.deepEqual([oft('Lese ich'), oft('Fertig')], [[2, '2× gelesen'], [3, '3× gelesen']]);
+  t = k.neueRunde(t, '2026-05-01', { fertig: '2026-04-09', bewertung: 0, fazit: 'Diesmal nicht fertig geworden mit Kapitel 3', stand: 'Fertig' });
+  assert.equal(oft('Lese ich')[0], 3);
 });
