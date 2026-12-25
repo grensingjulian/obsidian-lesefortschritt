@@ -190,7 +190,7 @@ export class Ansicht extends ItemView {
     const fertig = g.stand === 'Fertig';
     if (fertig ? wert === 1 : !ohneMass(g, wert)) balken(stand, wert, `Fortschritt in ${g.titel}`);
     stand.createSpan({ cls: 'lf-leise', text: fertig && wert < 1 ? 'Fertig gelesen' : fortschrittText(g, wert) });
-    if (zeilen.unten) text.createDiv({ cls: 'lf-leise', text: zeilen.unten });
+    if (zeilen.unten && !fertig) text.createDiv({ cls: 'lf-leise', text: zeilen.unten });
     const rest = !zumBuch && g.stand === 'Lese ich' ? restzeit(g.buch, g.werte, stichtag(g.buch.sitzungen)) : null;
     if (rest) text.createDiv({ cls: 'lf-leise lf-restzeit', text: restText(rest).replace(/(\d) |(\d\.) /g, '$1$2\u00a0') });
     const reihe = text.createDiv({ cls: 'lf-held-knoepfe' });
