@@ -1389,9 +1389,24 @@ const bibeljahr = async ({ s, thema, zuBereich, breit }: Seite) => {
   await s.locator('.lf-bibelbuch').getByText('Jesaja').waitFor();
   const breite = (x: RegExp) => s.getByLabel(x).evaluate((e: HTMLElement) => e.offsetWidth);
   assert.ok(await breite(/^2 Könige, erzählt/) > 200);
+  // Balken und ausgeschriebene Namen überdecken einander nicht und ragen nicht hinaus
+  const frei = async () => assert.deepEqual(await s.locator('.lf-zeittafel').evaluate((t: HTMLElement) => {
+    const rand = t.getBoundingClientRect(), felder = [...t.querySelectorAll('.lf-zeitbalken')].map((k) => {
+      const [a, b] = [...k.children].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect];
+      return { name: k.textContent!, bahn: k.parentElement, oben: k.getBoundingClientRect().top, von: Math.min(a.left, b.left), bis: Math.max(a.right, b.right) };
+    });
+    return [...felder.filter((x) => x.von < rand.left || x.bis > rand.right).map((x) => x.name),
+      ...felder.flatMap((x, i) => felder.slice(i + 1).filter((y) => x.bahn === y.bahn && x.oben === y.oben && x.von < y.bis && y.von < x.bis).map((y) => `${x.name} auf ${y.name}`))];
+  }), []);
+  await s.locator('.lf-zeitbalken').getByText('Hoheslied', { exact: true }).waitFor();
+  await frei();
   await s.getByLabel('Zeit der Balken').selectOption('schrift');
   await s.waitForFunction(() => (document.querySelector('.lf-zeitbalken[aria-label^="2 Könige"]') as HTMLElement).offsetWidth < 50);
+  await frei();
   await s.getByLabel('Testament', { exact: true }).selectOption('nt');
+  await frei();
+  await s.getByLabel('Zeit der Balken').selectOption('passend');
+  await frei();
   await s.getByLabel(/^Hebräer, geschrieben: 60–70 n\.\sChr\. \(unsicher\)\. Der Verfasser ist nicht bekannt/).click();
   assert.equal(await s.locator('.lf-zeitbalken').count(), 27);
   await s.locator('.lf-karte:has(.lf-zeitrahmen)').screenshot({ path: `vorschau/zeittafel-${thema}.png` });

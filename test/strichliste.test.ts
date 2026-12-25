@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as b from '../src/bibellesen.ts';
-import { BUCHZAHL, buchKurz } from '../src/bibel.ts';
+import { BUCHZAHL, buchKurz, buchName } from '../src/bibel.ts';
 import * as z from '../src/bibelzeit.ts';
 import { liesStrichliste } from '../src/strichliste.ts';
 
@@ -54,12 +54,13 @@ test('Zeittafel: jedes Buch hat eine Zeit, nichts überschneidet sich', () => {
   for (let i = 0; i < BUCHZAHL; i++) {
     const x = z.buchzeit(i);
     assert.ok(x, buchKurz(i));
+    assert.ok(buchName(i).length >= 4 && buchName(i).length >= buchKurz(i).length, buchName(i));
     for (const [a, e] of [x.schrift, ...(x.inhalt ? [x.inhalt] : [])]) assert.ok(a <= e && a !== 0, buchKurz(i));
   }
   b.setzeSpaet(true);
   try {
     for (const [teil, gruppen] of [[z.AT_LANG, b.GRUPPEN.slice(0, 4)], [z.NT, b.GRUPPEN.slice(4)]] as const) for (const g of gruppen) for (const erzaehlt of [true, false]) {
-      const buecher = g.buecher(), { balken, zeilen } = z.ordne(buecher.map((x) => z.spanne(x, erzaehlt)), buecher.map(buchKurz), teil);
+      const buecher = g.buecher(), { balken, zeilen } = z.ordne(buecher.map((x) => z.spanne(x, erzaehlt)), buecher.map(buchName), teil);
       for (let n = 0; n < zeilen; n++) {
         const reihe = balken.filter((x) => x.zeile === n).sort((x, y) => x.links - y.links);
         reihe.forEach((x, i) => assert.ok(!i || reihe[i - 1]!.links + reihe[i - 1]!.breite < x.links, g.name));

@@ -1,6 +1,6 @@
 // Zeittafel der biblischen Bücher: je Gruppe eine Bahn, je Buch ein Balken.
 import * as b from './bibellesen.ts';
-import { buchKurz, buchName } from './bibel.ts';
+import { buchName } from './bibel.ts';
 import * as z from './bibelzeit.ts';
 import type Lesefortschritt from './main.ts';
 import { abschnittKarte, auswahl, knopf } from './bausteine.ts';
@@ -44,7 +44,7 @@ export function zeittafel(el: HTMLElement, plugin: Lesefortschritt, gelesen: (bu
   const knoepfe = new Map<number, HTMLElement>();
   for (const [i, g] of b.GRUPPEN.entries()) {
     if (i < GRUPPEN_AT !== at) continue;
-    const buecher = g.buecher(), erzaehlt = wahl.art === 'passend' && g.erzaehlt, texte = buecher.map((x) => `${buchKurz(x)}${z.buchzeit(x).vage ? ' ?' : ''}`);
+    const buecher = g.buecher(), erzaehlt = wahl.art === 'passend' && g.erzaehlt, texte = buecher.map((x) => `${buchName(x)}${z.buchzeit(x).vage ? ' ?' : ''}`);
     const wovon = erzaehlt ? 'wovon sie erzählen' : wahl.art === 'passend' && g.propheten ? 'wann sie wirkten' : 'wann sie entstanden';
     const kopf = bahn('lf-zeitkopf').createDiv();
     kopf.createSpan({ text: g.name });

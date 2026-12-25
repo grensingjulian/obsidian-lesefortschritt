@@ -99,8 +99,8 @@ export const BUCHZAHL = BUECHER.length;
 export const buchZu = (name: string) => NACH.get(klein(name));
 /** „Röm“ */
 export const buchKurz = (buch: number) => BUECHER[buch]![0];
-/** „Römer“ */
-export const buchName = (buch: number) => (buchKurz(buch) === 'Ps' ? 'Psalmen' : BUECHER[buch]![1] ?? buchKurz(buch));
+/** „Römer“. Esra, Joel und Jona sind schon ausgeschrieben. */
+export const buchName = (buch: number) => (['Esra', 'Joel', 'Jona'].includes(buchKurz(buch)) ? buchKurz(buch) : buchKurz(buch) === 'Ps' ? 'Psalmen' : BUECHER[buch]![1]!);
 export const kapitelzahl = (buch: number) => KAPITEL[buch]!;
 
 /** Wie viele Notizen ein Kapitel nennen. Schlüssel ist Buch × 1000 + Kapitel. */
