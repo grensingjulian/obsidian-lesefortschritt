@@ -88,7 +88,7 @@ export const requestUrl = async ({ url }) => {
   if (a === 'aus') throw new Error('offline');
   return { status: 200, text: typeof a === 'string' ? a : '', json: a, arrayBuffer: a.bild ? Uint8Array.from(atob(a.bild), (c) => c.charCodeAt(0)).buffer : new ArrayBuffer(0) };
 };
-const bilder = {};
+const bilder = (window.bilder = {});
 const texte = (window.texte = {}), dateien = {};
 const horcher = [], umbenannt = [];
 const kopfdaten = (t) => {

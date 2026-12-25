@@ -1,23 +1,43 @@
+// Die Vorschau in Abschnitten mit je eigener Seite, damit sie nebeneinander laufen können. Die ersten vier bauen aufeinander auf:
+// Jeder beginnt mit dem Vault, den der vorige hinterlässt. Der steht in staende.json, und der vorige prüft, dass er noch stimmt.
+// Hat sich daran absichtlich etwas geändert: node vorschau/pruefen.ts neu
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { beispiel } from './beispiel.ts';
 import { parseBuch } from '../src/kern.ts';
 const { chromium } = createRequire(import.meta.url)('playwright');
+interface Stand { texte: Record<string, string>; speicher: Record<string, string>; bilder: string[] }
 const text = beispiel('2026-12-24');
 writeFileSync('Beispiel-Dogmatik.md', text);
+const ANFANG: Stand = { texte: { 'Beispiel-Dogmatik.md': text }, speicher: { d: JSON.stringify({ pruefungen: [{ marke: 'prüfung/Früher', datum: '2027-05-05' }] }) }, bilder: [] };
+const JETZT = new Date(2026, 11, 24, 21, 0);
+const NEU = process.argv[2] === 'neu';
+const STAENDE = 'vorschau/staende.json';
+const staende: Record<string, Stand> = NEU ? {} : JSON.parse(readFileSync(STAENDE, 'utf8'));
+const css = readFileSync('vorschau/obsidian.css', 'utf8') + readFileSync('styles.css', 'utf8');
 const browser = await chromium.launch();
-await Promise.all(['light', 'dark'].map(async (thema) => {
-  const s = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+
+type Seite = Awaited<ReturnType<typeof seite>>;
+const seite = async (thema: string, stand: Stand, breite = 390, hoehe = 844) => {
+  const s = await browser.newPage({ viewport: { width: breite, height: hoehe }, deviceScaleFactor: 2 });
   s.setDefaultTimeout(5000);
   const fehler: string[] = [];
   s.on('pageerror', (e: Error) => fehler.push(e.message));
-  await s.route('http://test/', (r: any) => r.fulfill({ contentType: 'text/html', body: `<meta charset=utf8><style>${readFileSync('vorschau/obsidian.css', 'utf8')}
-  ${readFileSync('styles.css', 'utf8')}</style><body class="theme-${thema} is-mobile is-phone"><div id=app class=view-content></div>` }));
-  await s.clock.install({ time: new Date(2026, 11, 24, 21, 0) }); // unabhängig von der echten Uhrzeit
+  await s.route('http://test/', (r: any) => r.fulfill({ contentType: 'text/html', body: `<meta charset=utf8><style>${css}</style><body class="theme-${thema} ${breite < 600 ? 'is-mobile is-phone' : ''}"><div id=app class=view-content></div>` }));
+  await s.clock.install({ time: JETZT }); // unabhängig von der echten Uhrzeit
   await s.goto('http://test/');
   await s.addScriptTag({ path: 'vorschau/bundle.js' });
-  await s.evaluate(async (t: string) => { const w = window as any; w.setze('Beispiel-Dogmatik.md', t); localStorage.setItem('d', JSON.stringify({ pruefungen: [{ marke: 'prüfung/Früher', datum: '2027-05-05' }] })); await w.starte(); }, text);
+  await s.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as any).kopiert = t; } } }));
+  await s.evaluate(async (x: Stand) => {
+    const w = window as any;
+    for (const [n, v] of Object.entries(x.speicher)) localStorage.setItem(n, v);
+    for (const [p, t] of Object.entries(x.texte)) w.setze(p, t);
+    const c = document.createElement('canvas'); c.width = 300; c.height = 450;
+    c.getContext('2d')!.fillStyle = '#27455c'; c.getContext('2d')!.fillRect(0, 0, 300, 450);
+    for (const p of x.bilder) w.bilder[p] = c.toDataURL();
+    await w.starte();
+  }, stand);
   /** Zurück zur Übersicht, egal wo man ist, dann in den Bereich */
   const zuBereich = async (name: string) => {
     while (await s.locator('.lf-zurueck').count()) {
@@ -42,14 +62,31 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
     await s.locator('.lf-mehr').getByText('Lesezeit nachtragen', { exact: true }).locator('visible=true').click();
   };
   const mehr = () => s.locator('summary', { hasText: 'Mehr angeben' }).click();
+  const notiz = () => s.evaluate(() => (window as any).texte['Beispiel-Dogmatik.md']);
+  const hinweis = (text: string) => s.waitForFunction((x: string) => (window as any).hinweise.at(-1)?.includes(x), text);
+  const oeffneNeues = async () => { await zuBereich('Bücher'); await s.getByLabel('Neues Buch anlegen').click(); };
+  const zu = () => s.evaluate(() => [...document.querySelectorAll('.modal')].at(-1)!.remove());
+  const foto = (): Promise<string> => s.evaluate(() => { const c = document.createElement('canvas'); c.width = 4032; c.height = 3024; c.getContext('2d')!.fillRect(0, 0, 99, 99); return c.toDataURL('image/jpeg').split(',')[1]; });
+  const datei = (name: string, inhalt: string) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.from(inhalt, 'base64') });
+  /** Beide Buchdienste kennen „Einführung: Theologie“ mit Titelbild. */
+  const buchdienste = () => s.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 300; c.height = 450;
+    const x = c.getContext('2d')!; x.fillStyle = '#27455c'; x.fillRect(0, 0, 300, 450); x.fillStyle = '#e8dcc0'; x.font = '32px serif'; x.fillText('Beispiel-Cover', 45, 200);
+    const f = (tag: string, c: string, v: string) => `<datafield tag="${tag}"><subfield code="${c}">${v}</subfield></datafield>`;
+    (window as any).antworten = { 'services.dnb': `<record type="Bibliographic">${f('100', 'a', 'Muster, Eva')}${f('245', 'a', 'Einführung: Theologie')}${f('250', 'a', '2. Aufl.')}<datafield tag="264"><subfield code="a">Tübingen</subfield><subfield code="b">Mohr Siebeck</subfield><subfield code="c">2021</subfield></datafield>${f('300', 'a', 'XII, 320 S.')}</record>`,
+      'covers.openlibrary': { bild: c.toDataURL('image/png').split(',')[1] } };
+  });
+  const breit = () => s.evaluate(() => document.documentElement.scrollWidth);
+  return { s, thema, fehler, breit, zuBereich, zuBuch, reiter, nachtragen, mehr, notiz, hinweis, oeffneNeues, zu, foto, datei, buchdienste };
+};
+
+const lesen = async ({ s, thema, zuBuch, reiter, mehr, notiz, hinweis, oeffneNeues, zu, buchdienste }: Seite) => {
   await s.locator('.lf-reiter').waitFor();
   await s.waitForTimeout(400); // Der übernommene Leseplan löst noch ein Neuzeichnen aus
   await zuBuch('Beispiel-Dogmatik');
   await s.locator('.lf-karte-flaeche').waitFor();
   assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390, 'kein Querscrollen');
   await s.screenshot({ path: `vorschau/${thema}.png`, fullPage: true });
-  const notiz = () => s.evaluate(() => (window as any).texte['Beispiel-Dogmatik.md']);
-
   // Karte antippen: Mitte des Buchs (S. 1–710) ist S. 356
   const f = (await s.locator('.lf-karte-flaeche').boundingBox())!;
   await s.mouse.click(f.x + f.width * (355.5 / 710), f.y + 20);
@@ -128,7 +165,6 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByLabel(/^6\.3 Abendmahl: gelesen/).waitFor(); // 597–640 jetzt vollständig
   await s.getByLabel(/^7\.1 .*: angefangen/).waitFor();
   // Status antippen und zurücknehmen
-  const hinweis = (text: string) => s.waitForFunction((x: string) => (window as any).hinweise.at(-1)?.includes(x), text);
   await s.getByLabel(/^3\.2 Sünde: offen/).click();
   await s.getByLabel(/^3\.2 Sünde: angefangen/).waitFor();
   await hinweis('Angefangen: 3.2 Sünde');
@@ -164,7 +200,6 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('gelesen an 18 Tagen').waitFor();
   await s.getByLabel('Menge').selectOption('seiten');
   await s.getByText(/30 Tage: \d+\sSeiten/).waitFor();
-  const oeffneNeues = async () => { await zuBereich('Bücher'); await s.getByLabel('Neues Buch anlegen').click(); };
   // Falsche ISBN, Buchdienste offline, dann Treffer mit Titelbild
   await oeffneNeues();
   await s.getByLabel('ISBN').fill('978-3-16-148410-1');
@@ -174,13 +209,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.evaluate(() => { (window as any).antworten = { 'services.dnb': 'aus', 'openlibrary.org': 'aus' }; });
   await s.getByText('Suchen').click();
   await hinweis('nicht erreichbar');
-  await s.evaluate(() => {
-    const c = document.createElement('canvas'); c.width = 300; c.height = 450;
-    const x = c.getContext('2d')!; x.fillStyle = '#27455c'; x.fillRect(0, 0, 300, 450); x.fillStyle = '#e8dcc0'; x.font = '32px serif'; x.fillText('Beispiel-Cover', 45, 200);
-    const f = (tag: string, c: string, v: string) => `<datafield tag="${tag}"><subfield code="${c}">${v}</subfield></datafield>`;
-    (window as any).antworten = { 'services.dnb': `<record type="Bibliographic">${f('100', 'a', 'Muster, Eva')}${f('245', 'a', 'Einführung: Theologie')}${f('250', 'a', '2. Aufl.')}<datafield tag="264"><subfield code="a">Tübingen</subfield><subfield code="b">Mohr Siebeck</subfield><subfield code="c">2021</subfield></datafield>${f('300', 'a', 'XII, 320 S.')}</record>`,
-      'covers.openlibrary': { bild: c.toDataURL('image/png').split(',')[1] } };
-  });
+  await buchdienste();
   await s.getByText('Suchen').click();
   await s.waitForFunction(() => (document.querySelector('[aria-label=Seiten]') as HTMLInputElement)?.value === '320');
   await s.getByText('Anlegen').click();
@@ -191,6 +220,10 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.evaluate(() => { (document.querySelector('.lf') as any).firstChild.merker = 1; (window as any).setze('Tagebuch.md', '---\ntitel: "x"\n---\n- [ ] Einkaufen'); });
   await s.waitForTimeout(400);
   assert.equal(await s.evaluate(() => (document.querySelector('.lf') as any).firstChild.merker), 1);
+};
+
+const anlegen = async ({ s, thema, reiter, nachtragen, hinweis, oeffneNeues, zu, foto, datei, buchdienste }: Seite) => {
+  await buchdienste();
   // Langes Inhaltsverzeichnis: alles kommt an, der Knopf bleibt in Reichweite
   await oeffneNeues();
   await s.getByLabel('Titel', { exact: true }).fill('Langes Buch');
@@ -208,10 +241,8 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.ok(sp.y + sp.height <= 844, `Speichern bei ${sp.y}`);
   await s.evaluate(() => document.querySelector('.modal')!.remove());
   // Scannen: ohne Schlüssel zum Kopieren, mit Schlüssel direkt; Fehler lassen das Feld unberührt
-  const zu = () => s.evaluate(() => [...document.querySelectorAll('.modal')].at(-1)!.remove());
   await oeffneNeues();
   await s.getByLabel('Titel', { exact: true }).fill('Gescannt');
-  await s.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as any).kopiert = t; } } }));
   await s.getByText('Inhaltsverzeichnis scannen').click();
   if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-ohne.png' });
   assert.equal(await s.getByText('Fotos auswählen').count(), 0);
@@ -224,6 +255,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Inhaltsverzeichnis scannen').click();
   await s.getByLabel('Umfang').selectOption('alles');
   if (thema === 'light') await s.screenshot({ path: 'vorschau/scan-mit.png' });
+  const bild = await foto();
   let anfrage: any, gut = false, antwort = ['Einleitung 9\n# 1. Got', 'teslehre\nKapitelanfang 13\na. Trinität 17?\n2. Christologie 40\nEnde 90'];
   await s.route('https://api.anthropic.com/**', (q: any) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
@@ -237,15 +269,13 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
       { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage }, { type: 'message_stop' }];
     return q.fulfill({ status: 200, headers: { ...headers, 'content-type': 'text/event-stream' }, body: ereignisse.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('') });
   });
-  const foto = await s.evaluate(() => { const c = document.createElement('canvas'); c.width = 4032; c.height = 3024; c.getContext('2d')!.fillRect(0, 0, 99, 99); return c.toDataURL('image/jpeg').split(',')[1]; });
-  const datei = (name: string, inhalt: string) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.from(inhalt, 'base64') });
   await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('kaputt.jpg', 'AAAA')]);
   await s.getByText('„kaputt.jpg“ lässt sich nicht').waitFor();
-  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('a.jpg', foto)]);
+  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('a.jpg', bild)]);
   await s.getByText('Schlüssel wird nicht angenommen').waitFor();
   assert.equal(await s.getByLabel('Kapitel', { exact: true }).inputValue(), '');
   gut = true;
-  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('a.jpg', foto), datei('b.jpg', foto)]);
+  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('a.jpg', bild), datei('b.jpg', bild)]);
   await s.getByText('4 Kapitel erkannt').waitFor();
   await s.getByText('Seite 17 war schlecht lesbar').waitFor();
   assert.equal(await s.locator('.modal').count(), 1);
@@ -263,7 +293,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Zitat aus Foto', { exact: true }).click();
   await s.getByLabel('Fotos', { exact: true }).waitFor({ state: 'attached' });
   if (thema === 'light') await s.screenshot({ path: 'vorschau/zitat.png' });
-  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('a.jpg', foto)]);
+  await s.getByLabel('Fotos', { exact: true }).setInputFiles([datei('a.jpg', bild)]);
   await s.waitForFunction(() => (document.querySelector('[aria-label=Notiz]') as HTMLTextAreaElement).value === 'Vorher\nAllein aus Glauben.');
   assert.equal(await s.getByLabel('Seite', { exact: true }).inputValue(), '17');
   assert.match(anfrage.messages[0].content[1].text, /wortgetreu/);
@@ -271,7 +301,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.waitForFunction(() => (document.querySelector('[aria-label=Notiz]') as HTMLTextAreaElement).value === '');
   await s.getByText('Definition', { exact: true }).click();
   await s.getByLabel('Notiz', { exact: true }).fill('Perichorese\nWechselseitige Durchdringung der göttlichen Personen.');
-  await s.getByLabel('Bilder', { exact: true }).setInputFiles([datei('a.jpg', foto), datei('b.jpg', foto)]);
+  await s.getByLabel('Bilder', { exact: true }).setInputFiles([datei('a.jpg', bild), datei('b.jpg', bild)]);
   await s.getByLabel('Bild 2 entfernen').click();
   await s.getByLabel('Bild 2 entfernen').waitFor({ state: 'detached' });
   if (thema === 'light') await s.screenshot({ path: 'vorschau/definition.png' });
@@ -387,6 +417,9 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Verwerfen', { exact: true }).click();
   await s.getByText('Wirklich verwerfen?').click();
   await s.locator('.lf-lesen').waitFor({ state: 'detached' });
+};
+
+const statistik = async ({ s, thema, zuBereich, zuBuch, reiter, nachtragen, mehr, notiz, hinweis, oeffneNeues }: Seite) => {
   // Statistik über alle Bücher
   await zuBereich('Statistik');
   await s.getByText('Lesezeit je Buch').waitFor();
@@ -413,7 +446,8 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await vergib('Ethik neu', async () => { await s.getByLabel('Themen').fill('theologie, #Ethik,, Ethik'); });
   await s.evaluate(() => { const w = window as any; w.setze('Leben.md', `---\nlesebuch: true\nthemen: "Biografie"\nseiten: 200\n---\n- [ ] Jugend (ab S. 1)\n\n## Leseprotokoll\n- 2026-10-04 20:00 | 90 min | S. 1–30 | Jugend\n- 2026-12-20 20:00 | 30 min | S. 31–40 | Jugend`); });
   await zuBereich('Statistik');
-  await s.getByText('Themen im Verlauf').waitFor();
+  await s.locator('.lf-karte', { hasText: 'Lesezeit je Thema' }).getByText('Biografie').waitFor();
+  await s.waitForTimeout(500); // Das neue Buch löst noch ein Neuzeichnen aus
   const rang = (karte: string) => s.locator('.lf-karte', { hasText: karte }).locator('.lf-rang').allInnerTexts();
   assert.deepEqual((await rang('Lesezeit je Thema')).map((x: string) => x.replace(/\s+/g, ' ').trim()), ['Theologie 17 h 25 min', 'Biografie 2 h', 'Ethik 20 min']);
   await s.getByText('Themen im Verlauf').click();
@@ -587,9 +621,13 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.locator('.notice').waitFor();
   const tab = (await s.locator('.lf-reiter').getByText('Notizen').boundingBox())!, darueber = (await s.locator('.notice').boundingBox())!;
   assert.ok(tab.y < darueber.y + darueber.height, 'sonst prüft das hier nichts');
-  // Alle Notizen
   await zuBereich('Notizen');
   await s.locator('.notice').waitFor({ state: 'detached', timeout: 1000 });
+};
+
+const notizen = async ({ s, thema, zuBereich, zuBuch, reiter, nachtragen, mehr, notiz, hinweis, oeffneNeues, zu, buchdienste }: Seite) => {
+  // Alle Notizen
+  await zuBereich('Notizen');
   await s.getByText('4 Notizen').waitFor();
   await s.getByLabel('Notizen durchsuchen').pressSequentially('wahrer dogmatik');
   await s.getByText('1 Notiz', { exact: true }).waitFor();
@@ -831,6 +869,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.ok(behalten.includes('05:00 | 11 min') && !/[^\r]\n/.test(behalten), 'Zeilenenden bleiben');
   assert.match(await s.evaluate(() => (window as any).texte['Beispiel-Dogmatik (1).md']), /lesebuch: false/);
   // Vorhandene ISBN beim Anlegen
+  await buchdienste();
   await oeffneNeues();
   await s.getByLabel('ISBN').fill('978-3-16-148410-0');
   await s.getByText('Suchen', { exact: true }).click();
@@ -857,6 +896,9 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByLabel('Notiz', { exact: true }).waitFor();
   await zu();
   await s.evaluate(() => (window as any).plugin.stoppe());
+};
+
+const durchgang = async ({ s, thema, zuBuch, reiter, mehr, hinweis, oeffneNeues, zu, foto, datei }: Seite) => {
   // Zuletzt das letzte Kapitel gelesen: Weiter geht es vorne, mit Restzeit. Danach fertig und noch einmal lesen.
   await s.evaluate(() => (window as any).setze('Bücher/Dreiteiler.md', '---\nlesebuch: true\nseiten: 90\n---\n- [ ] Eins (ab S. 1)\n- [ ] Zwei (ab S. 31)\n- [x] Drei (ab S. 61)\n\n## Leseprotokoll\n- 2026-12-20 20:00 | 45 min | S. 61–75 | Drei\n- 2026-12-22 20:00 | 45 min | S. 76–90 | Drei\n'));
   await zuBuch('Dreiteiler');
@@ -901,6 +943,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   assert.match(await s.evaluate(() => (window as any).texte['Lesenotizen/X – Lesenotizen.md']), /## S\. 55 · These · Eins\n\nEr sagt anderswo:\nSeite 12\n/);
   await notizZu('X.md');
   assert.equal(await feld.inputValue(), '');
+  const bild = await foto();
   // Eingefügte Abschrift: Seite wandert sichtbar ins Feld, nur bei Zitaten
   const fuegeEin = (text: string) => feld.evaluate((el: Element, t: string) => { const d = new DataTransfer(); d.setData('text/plain', t); return el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, cancelable: true })); }, text);
   assert.equal(await fuegeEin('Wort.\nSeite 88'), true, 'Gedanke: Einfügen bleibt dem Browser überlassen');
@@ -908,7 +951,7 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await fuegeEin('Wort.\nSeite 88');
   assert.deepEqual([await feld.inputValue(), await seite.inputValue()], ['Wort.', '88']);
   // Angehängte Bilder gehen nicht mit einem Tipp verloren
-  await s.getByLabel('Bilder', { exact: true }).setInputFiles([datei('a.jpg', foto)]);
+  await s.getByLabel('Bilder', { exact: true }).setInputFiles([datei('a.jpg', bild)]);
   await s.getByLabel('Bild 1 entfernen').waitFor();
   await s.evaluate(() => { (window as any).offenerDialog.close(); });
   await hinweis('noch nicht gespeichert');
@@ -943,7 +986,140 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await s.getByText('Speichern', { exact: true }).click();
   await s.locator('.modal').waitFor({ state: 'detached' });
   assert.doesNotMatch(await s.evaluate(() => (window as any).texte['Bücher/Logik.md']), /titel:/);
-  assert.deepEqual(fehler, []);
-  console.log(thema, 'ok');
-}));
+};
+
+// Erster Start, ein Buch nur mit Titel, und Getipptes überlebt den Tipp daneben
+const anfang = async ({ s, breit, reiter, hinweis }: Seite) => {
+  await s.getByText('Welches Buch liest du gerade?').waitFor();
+  assert.equal(await breit(), 390);
+  await s.screenshot({ path: 'vorschau/anfang.png' });
+  await s.getByText('Erstes Buch anlegen').click();
+  const daneben = async () => { await s.mouse.click(195, 8); };
+  const titel = s.getByLabel('Titel', { exact: true });
+  await titel.fill('Nur Titel');
+  await daneben();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await s.getByText('Erstes Buch anlegen').click();
+  await s.getByText('Dein Entwurf vom letzten Mal.').waitFor();
+  assert.equal(await titel.inputValue(), 'Nur Titel');
+  await s.getByText('Anlegen', { exact: true }).click();
+  await s.locator('.lf-held').getByText('Ab S. 1 lesen', { exact: true }).click();
+  await s.locator('.lf-lesen').waitFor();
+  await s.getByText('Beenden', { exact: true }).click();
+  await s.getByLabel('Bis Seite').fill('12');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.getByText('Ab S. 13 lesen').waitFor();
+  // Kapitel ergänzen: der Entwurf bleibt, bis er gespeichert ist
+  const kapitel = s.getByLabel('Kapitel', { exact: true });
+  await s.getByText('Kapitel ergänzen', { exact: true }).click();
+  await kapitel.fill('Zweiter Teil 40');
+  await daneben();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await s.getByText('Kapitel ergänzen', { exact: true }).click();
+  assert.equal(await kapitel.inputValue(), 'Zweiter Teil 40');
+  await s.getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await s.locator('.lf-kapitel', { hasText: 'Zweiter Teil' }).waitFor();
+  // Bearbeiten fragt nur nach, wenn etwas geändert ist
+  await reiter('Buch');
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  await daneben();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await s.getByText('Bearbeiten', { exact: true }).click();
+  await titel.fill('Anders');
+  await daneben();
+  await s.getByText('Änderungen verwerfen?').waitFor();
+  await s.getByText('Weiter bearbeiten').click();
+  assert.equal(await titel.inputValue(), 'Anders');
+  await daneben();
+  await s.locator('.modal').last().getByText('Verwerfen', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.ok(await s.evaluate(() => 'Bücher/Nur Titel.md' in (window as any).texte));
+};
+
+// Viele Bücher, zwei Ziele, ein Termin: Was zuerst zählt, ist ohne Rollen da, und nichts springt
+const ordnung = async ({ s, thema, breit, zuBereich }: Seite) => {
+  await s.locator('.lf-buch').first().waitFor();
+  await s.addStyleTag({ content: '#app { height: 100vh; box-sizing: border-box; overflow: auto; }' }); // wie in Obsidian rollt der Inhalt, nicht die Seite
+  await s.screenshot({ path: `vorschau/ordnung-${thema}.png` });
+  const reihe = await s.locator('.lf-buch').nth(2).boundingBox(), vorne = await s.locator('.lf-buch').first().boundingBox();
+  assert.equal(await s.locator('.lf-blockfeld').count(), 4);
+  assert.ok(vorne!.y === reihe!.y && reihe!.y + reihe!.height <= 844, `erste Bücherreihe endet bei ${reihe!.y + reihe!.height}`);
+  const leiste = await s.locator('.lf-reiter').boundingBox();
+  for (const x of ['Planen', 'Notizen', 'Statistik', 'Bücher']) {
+    await zuBereich(x);
+    assert.deepEqual(await s.locator('.lf-reiter').boundingBox(), leiste, x);
+  }
+  // Zurück heißt: dorthin, wo ich war
+  const oben = () => s.evaluate(() => document.querySelector('#app')!.scrollTop);
+  await s.locator('.lf-buch-name').getByText('Band 27', { exact: true }).click();
+  await s.locator('.lf-zurueck').waitFor();
+  assert.equal(await oben(), 0);
+  await s.locator('.lf-zurueck').click();
+  await s.locator('.lf-buch-name').getByText('Band 27', { exact: true }).waitFor();
+  assert.ok(await oben() > 300, `Rollstelle ${await oben()}`);
+  await zuBereich('Statistik');
+  const hoehe = await s.evaluate(() => document.querySelector('#app')!.scrollHeight);
+  assert.ok(hoehe <= 844 * 2.6, `Statistik ist ${hoehe} hoch`);
+  await s.locator('.lf-karte', { hasText: 'Lesezeit je Buch' }).locator('.lf-rang').first().click();
+  await s.locator('.lf-zurueck', { hasText: 'Statistik' }).click();
+  await s.getByText('Lesezeit je Buch').waitFor();
+  assert.equal(await breit(), 390);
+};
+
+// Schmalstes Telefon und breiter Rechner: kein Querscrollen, und wer mit Tab geht, sieht, wo er ist
+const breiten = async (h: Seite) => {
+  const { s, breit, reiter, zuBereich } = h, soll = s.viewportSize()!.width;
+  const passt = async (wo: string) => assert.equal(await breit(), soll, `${wo} bei ${soll}`);
+  for (const x of ['Planen', 'Notizen', 'Statistik', 'Bücher']) { await zuBereich(x); await passt(x); }
+  for (let i = 0; i < 6; i++) {
+    await s.keyboard.press('Tab');
+    const [was, breite] = await s.evaluate(() => { const x = document.activeElement!, c = getComputedStyle(x); return [x.className, c.outlineStyle === 'none' ? 0 : parseFloat(c.outlineWidth)]; });
+    assert.ok(breite >= 2, `Fokus auf „${was}“ ist nicht zu sehen`);
+  }
+  await s.locator('.lf-buch-name').getByText('Beispiel-Dogmatik', { exact: true }).click();
+  for (const x of ['Kapitel', 'Notizen', 'Verlauf', 'Buch']) { await reiter(x); await passt(`Buch, ${x}`); }
+  await zuBereich('Statistik');
+  await s.getByText('Jahresrückblick', { exact: true }).last().click();
+  await s.getByText('Meistgelesene Bücher').waitFor();
+  await passt('Jahresrückblick');
+};
+
+/** Wann die Uhr genau startete, hängt davon ab, wie schnell der Rechner war. */
+const ohneEile = (x: Stand): Stand => JSON.parse(JSON.stringify(x).replace(/\b179\d{10}\b/g, String(+JETZT)));
+const strecke: [string, (h: Seite) => Promise<void>][] = [['lesen', lesen], ['anlegen', anlegen], ['statistik', statistik], ['notizen', notizen]];
+const abschnitte: [string, (thema: string) => Promise<void>][] = strecke.map(([name, pruefe], i) => [name, async (thema) => {
+  const h = await seite(thema, i ? staende[name]! : ANFANG);
+  await pruefe(h);
+  assert.deepEqual(h.fehler, []);
+  const danach = strecke[i + 1]?.[0];
+  if (danach) {
+    const ist: Stand = await h.s.evaluate(() => { const w = window as any; return { texte: { ...w.texte }, speicher: { ...localStorage }, bilder: Object.keys(w.bilder) }; });
+    if (NEU) staende[danach] = ohneEile(ist);
+    else assert.deepEqual(ohneEile(ist), staende[danach], `„${danach}“ beginnt mit einem veralteten Stand. Ist die Änderung gewollt: node vorschau/pruefen.ts neu`);
+  }
+  await h.s.close();
+}]);
+const allein = (name: string, pruefe: (h: Seite) => Promise<void>, stand = ANFANG, breite = 390, hoehe = 844): typeof abschnitte[number] => [name, async (thema) => {
+  const h = await seite(thema, stand, breite, hoehe);
+  await pruefe(h);
+  assert.deepEqual(h.fehler, []);
+  await h.s.close();
+}];
+
+if (NEU) {
+  for (const [name, pruefe] of abschnitte) { await pruefe('light'); console.log(name); }
+  writeFileSync(STAENDE, `${JSON.stringify(staende, null, 1)}\n`);
+} else {
+  const viele: Stand = { ...staende.notizen!, texte: { ...staende.notizen!.texte, 'Lesenotizen/Leseplan.md': '---\nleseplan: true\n---\n## Termine\n\n- 2026-12-31 | #termin/Dogmatik_II\n\n## Leseziele\n\n- Theologie | 3000 min | Woche\n- Alle Bücher | 45 min | Tag\n' } };
+  viele.speicher = { d: JSON.stringify({ ...JSON.parse(viele.speicher.d!), buch: '', uhr: null, verschieden: [['Bücher/Einführung Theologie.md', 'Bücher/Ethik neu.md']] }) };
+  for (let i = 1; i <= 33; i++) viele.texte[`Band ${i}.md`] = `---\nlesebuch: true\nautor: "Muster, Eva"\nseiten: 300\nthemen: ["${['Theologie', 'Exegese', 'Philosophie', 'Roman'][i % 4]}"]\n---\n- [ ] Erstes Kapitel (ab S. 1)\n- [ ] Zweites (ab S. ${150 + i})\n\n## Leseprotokoll\n\n- 2026-${String(1 + i % 12).padStart(2, '0')}-${String(1 + i % 23).padStart(2, '0')} 19:30 | ${20 + i} min | S. 1–${9 + i} | Erstes Kapitel\n`;
+  abschnitte.push(allein('durchgang', durchgang), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
+  const offen = abschnitte.flatMap(([name, pruefe]) => ['light', 'dark'].map((thema) => async () => {
+    const beginn = Date.now();
+    try { await pruefe(thema); } catch (e) { process.exitCode = 1; console.error(`${name} ${thema}: FEHLER\n`, e); return; }
+    console.log(`${name} ${thema} ok (${((Date.now() - beginn) / 1000).toFixed(1)} s)`);
+  }));
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let x = offen.shift(); x; x = offen.shift()) await x(); }));
+}
 await browser.close();
