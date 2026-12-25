@@ -13,7 +13,7 @@ const seite = async (notizen: Record<string, string>, kaputt: string[] = [], dat
   s.setDefaultTimeout(5000);
   const fehler: string[] = [];
   s.on('pageerror', (e: Error) => fehler.push(e.message));
-  await s.route('http://test/', (r: any) => r.fulfill({ contentType: 'text/html', body: `<meta charset=utf8><style>${readFileSync('styles.css', 'utf8')}</style><body class="theme-light"><div id=app></div>` }));
+  await s.route('http://test/', (r: any) => r.fulfill({ contentType: 'text/html', body: `<meta charset=utf8><style>${readFileSync('vorschau/obsidian.css', 'utf8')}${readFileSync('styles.css', 'utf8')}</style><body class="theme-light is-mobile is-phone"><div id=app class=view-content></div>` }));
   await s.goto('http://test/');
   await s.addScriptTag({ path: 'vorschau/bundle.js' });
   await s.evaluate(async ([alle, weg, d]: any) => {
@@ -44,6 +44,7 @@ const uhr = (pfad: string) => ({ uhr: { pfad, abschnitt: 'Eins', start: Date.now
   for (const x of weg) assert.ok((await hinweis.innerText()).includes(`„${x}“`), x);
   assert.deepEqual(await s.locator('.lf-buch-name').allInnerTexts(), ['Alt', 'Neues Buch']);
   assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
+  await s.screenshot({ path: 'vorschau/unlesbar.png' });
   // Eine neue Lesenotiz scheitert mit Meldung und legt keine zweite Datei an.
   await s.locator('.lf-buch-name').getByText('Alt', { exact: true }).click();
   await s.locator('.lf-reiter').getByText('Notizen').click();
@@ -52,7 +53,8 @@ const uhr = (pfad: string) => ({ uhr: { pfad, abschnitt: 'Eins', start: Date.now
   await s.getByText('Speichern', { exact: true }).click();
   await s.waitForFunction(() => (window as any).hinweise?.filter((x: string) => x.includes('EIO')).length > 1);
   assert.equal(await s.getByLabel('Notiz', { exact: true }).inputValue(), 'Bleibt stehen');
-  await s.evaluate(() => document.querySelector('.modal')!.remove());
+  await s.keyboard.press('Escape');
+  await s.locator('.modal').waitFor({ state: 'detached' });
   assert.deepEqual(await texte(), alle, 'keine Datei geändert oder angelegt');
   assert.equal(await s.evaluate(() => JSON.parse(localStorage.getItem('d')!).pruefungen.length), 1, 'alte Termine bleiben, bis die Notiz geschrieben ist');
   await s.evaluate(() => { (window as any).kaputt.clear(); });
@@ -91,7 +93,7 @@ const uhr = (pfad: string) => ({ uhr: { pfad, abschnitt: 'Eins', start: Date.now
   await s.waitForFunction((n: number) => (window as any).hinweise.length > n, vorher);
   // Ab Obsidian 1.13 baut die App dieselben Zeilen aus getSettingDefinitions().
   const namen = await s.evaluate(() => (window as any).einstellungen.getSettingDefinitions().map((x: any) => x.name));
-  assert.deepEqual(namen, await s.locator('.setting > span').allInnerTexts());
+  assert.deepEqual(namen, await s.locator('.setting-item-name').allInnerTexts());
   assert.deepEqual(fehler, []);
 }
 // Ein Link ohne Bücher öffnet sofort die Ansicht.
