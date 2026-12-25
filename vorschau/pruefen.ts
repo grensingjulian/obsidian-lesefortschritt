@@ -828,6 +828,20 @@ await Promise.all(['light', 'dark'].map(async (thema) => {
   await link('notiz');
   await s.getByLabel('Notiz', { exact: true }).waitFor();
   await zu();
+  // Direkt in die Notiz eingefügte Lesezeiten haken Kapitel ab, ohne die Notiz zu ändern
+  const eingefuegt = '---\nlesebuch: true\nseiten: 60\n---\n- [ ] Krise (ab S. 9)\n- [ ] Schule (ab S. 17)\n- [ ] Einwand (ab S. 23)\n\n## Leseprotokoll\n\n- 2026-10-24 12:00 | 46 min | S. 9–22 | Kapitel\n- 2026-10-26 12:00 | 38 min | S. 23–48 | Kapitel\n';
+  const priester = () => s.evaluate(() => (window as any).texte['Priestertum.md']);
+  await s.evaluate((t: string) => (window as any).setze('Priestertum.md', t), eingefuegt);
+  await zuBereich('Bücher');
+  await zuBuch('Priestertum');
+  const kreis = (kapitel: string, stand: string) => s.getByLabel(`${kapitel}: ${stand}. Tippen zum Ändern`);
+  for (const [kapitel, stand] of [['Krise', 'gelesen'], ['Schule', 'gelesen'], ['Einwand', 'angefangen']] as const) await kreis(kapitel, stand).waitFor();
+  assert.equal(await priester(), eingefuegt, 'Notiz bleibt unverändert');
+  if (thema === 'light') await s.screenshot({ path: 'vorschau/eingefuegt.png' });
+  await kreis('Schule', 'gelesen').click();
+  await kreis('Schule', 'nochmal lesen').click();
+  await kreis('Schule', 'gelesen').waitFor();
+  assert.match(await priester(), /- \[ \] Krise.*\n- \[x\] Schule/);
   assert.deepEqual(fehler, []);
   console.log(thema, 'ok');
 }));

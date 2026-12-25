@@ -81,7 +81,7 @@ In der Lesenotiz schreibt „Zitat aus Foto“ eine Buchseite ab, oder nur die m
 
 - Fortschritt: nach Seiten gewichtet. Angefangene Kapitel zählen mit den protokollierten Seiten, doppelt gelesene nur einmal.
 - Mehrere Kapitel am Stück: Eine Sitzung wird nach Seiten aufgeteilt. Im Protokoll bleibt eine Zeile.
-- Status „automatisch“: Sind alle Seiten eines Kapitels protokolliert, gilt es als gelesen, sonst als angefangen.
+- Status „automatisch“: Sind alle Seiten eines Kapitels protokolliert, gilt es als gelesen, sonst als angefangen. Das gilt auch für Zeilen, die direkt ins Leseprotokoll geschrieben oder eingefügt werden. Der Haken erscheint dann in der App, in der Notiz bleibt `[ ]` stehen. Fehlt die Seitenzahl des Buchs, gilt das letzte Kapitel dabei nur als angefangen.
 - Lesezeit: läuft weiter, wenn die App geschlossen ist. Pausen werden abgezogen. Nach drei Stunden fragt das Plugin nach, ob noch gelesen wird.
 - Themen: frei wählbar. Ein Buch mit mehreren Themen zählt in der Statistik bei jedem ganz. Groß- und Kleinschreibung ist egal.
 - Lesestatus: ergibt sich aus dem Protokoll oder wird von Hand gesetzt (`lesestatus`, `fertig`, `bewertung`, `fazit` in den Eigenschaften).

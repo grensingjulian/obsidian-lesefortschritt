@@ -20,6 +20,8 @@ export interface Abschnitt {
   id: string; titel: string; teil: string; status: Status; seiten: Seiten | null; zeile: number;
   /** Schlagwörter des Plugins, z. B. „sammlung/Taufe“ */
   marken: string[];
+  /** Das Ende ist nur geschätzt: so weit, wie schon gelesen wurde. */
+  endeGeschaetzt?: true;
 }
 export interface Sitzung {
   datum: string; zeit: string; minuten: number; seiten: Seiten | null; abschnitt: string;
@@ -180,13 +182,14 @@ export function parseBuch(text: string): Buch {
     const von = a.seiten!.von;
     const naechster = anfaenge.find((x) => x > von);
     // Wie lang der Vorspann ist, sagt die erste arabische Seite nicht.
-    if (von < 0 && !(naechster && naechster < 0)) a.seiten = { ...a.seiten!, bis: Math.max(von, letzteRoemische) };
+    if (von < 0 && !(naechster && naechster < 0)) { a.seiten = { ...a.seiten!, bis: Math.max(von, letzteRoemische) }; a.endeGeschaetzt = true; }
     else if (naechster) a.seiten = { ...a.seiten!, bis: naechster - 1 };
     else {
       buch.endeOffen = !(buch.gesamt && buch.gesamt >= von);
       // Ohne Seitenzahl des Buchs reicht das letzte Kapitel so weit, wie schon gelesen wurde.
       const bis = buch.endeOffen ? buch.sitzungen.reduce((m, s) => Math.max(m, s.seiten?.bis ?? 0), von) : buch.gesamt!;
       a.seiten = { ...a.seiten!, bis };
+      if (buch.endeOffen) a.endeGeschaetzt = true;
     }
   }
   return buch;
@@ -387,6 +390,8 @@ export function bearbeiteKapitel(text: string, kapitel: KapitelEdit[], teile: Ma
 
 export interface Wert {
   abschnitt: Abschnitt; minuten: number; sitzungen: number; zuletzt: string; gewicht: number; anteil: number;
+  /** Status laut Protokoll, „offen“ ohne Lesezeit */
+  auto: Status;
 }
 
 const anteil = (a: Abschnitt, sitzungen: Sitzung[]) => (a.status === 'x' || a.status === '>' ? 1 : abdeckung(a, sitzungen));
@@ -445,9 +450,16 @@ export function werte(buch: Buch): Wert[] {
       zuletzt: eigene.reduce((m, { s }) => (s.datum > m ? s.datum : m), ''),
       gewicht: a.seiten ? seitenzahl(a.seiten) : ersatz,
       anteil: anteil(a, buch.sitzungen),
+      auto: !eigene.length ? ' ' : !a.endeGeschaetzt && abdeckung(a, buch.sitzungen) === 1 ? 'x' : '/',
     };
   });
 }
+
+/**
+ * Der Status, der gilt: Wer Lesezeiten direkt in die Notiz schreibt, hakt die Kapitel dort nicht ab.
+ * „gelesen“ und „nochmal lesen“ aus der Notiz gehen vor, sonst zählt das Protokoll.
+ */
+export const wirksam = (status: Status, auto: Status): Status => (status === 'x' || status === '>' || auto === ' ' ? status : auto);
 
 /**
  * Trägt eine Sitzung ein und setzt den Status aller berührten Abschnitte: ganz gelesen oder angefangen.

@@ -213,6 +213,8 @@ export default class Lesefortschritt extends Plugin {
       const bild = pfad ? this.app.metadataCache.getFirstLinkpathDest(pfad, datei.path) : null;
       const notiz = this.notizVon(datei);
       const werte = k.werte(buch);
+      // Nur in der Anzeige: Die Notiz bleibt unberührt, sonst gäbe es beim Sync Konflikte.
+      for (const w of werte) w.abschnitt.status = k.wirksam(w.abschnitt.status, w.auto);
       const { stand, vonHand, fertig } = k.lesestand(text(f['lesestatus']), text(f['fertig']), buch.sitzungen, k.fortschritt(werte));
       const bewertung = Math.round(Number(f['bewertung']) || 0);
       return {
@@ -828,7 +830,7 @@ class Ansicht extends ItemView {
       const zeile = liste.createDiv({ cls: 'lf-zeile' });
       const st = zeile.createEl('button', { cls: 'lf-status', attr: { 'aria-label': `${a.titel}: ${k.STATUS[a.status]}. Tippen zum Ändern` } });
       setIcon(st, { ' ': 'circle', '/': 'circle-dot', x: 'circle-check', '>': 'rotate-ccw' }[a.status]);
-      st.addEventListener('click', () => void plugin.wechsleStatus(g.datei, a, k.naechsterStatus(a.status)).catch(meldung));
+      st.addEventListener('click', () => void plugin.wechsleStatus(g.datei, a, k.wirksam(k.naechsterStatus(a.status), w.auto)).catch(meldung));
       zeile.createDiv({ cls: `lf-marke lf-stufe-${k.stufe(v, max)}` });
       const mitte = zeile.createEl('button', { cls: 'lf-mitte lf-kapitel', attr: { 'aria-expanded': String(this.auf.has(merker)) } });
       mitte.createDiv({ text: a.titel });

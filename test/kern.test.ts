@@ -142,6 +142,23 @@ test('gemeinsame Seite gehört dem eingetragenen Abschnitt', () => {
   assert.equal(k.verteile(b, { ...s, abschnitt: 'B' }).get('B')!.minuten, 20);
 });
 
+test('Von Hand eingefügte Lesezeiten haken Kapitel ab', () => {
+  const zeile = (stelle: string, abschnitt = 'Kapitel') => `- 2026-10-26 12:00 | 38 min | ${stelle} | ${abschnitt}`;
+  const stati = (seiten: string, kapitel: string, ...zeilen: string[]) =>
+    k.werte(k.parseBuch(`---\nlesebuch: true\n${seiten}---\n${kapitel}\n\n## Leseprotokoll\n\n${zeilen.join('\n')}`)).map((w) => k.wirksam(w.abschnitt.status, w.auto)).join('');
+  const drei = '- [ ] A (ab S. 9)\n- [ ] B (ab S. 12)\n- [ ] C (ab S. 17)';
+  assert.equal(stati('seiten: 30\n', drei), '   ');
+  assert.equal(stati('seiten: 30\n', drei, zeile('S. 1–13')), 'x/ ');
+  assert.equal(stati('seiten: 30\n', drei, zeile('S. 1–13'), zeile('S. 14–30')), 'xxx');
+  // Was in der Notiz steht, geht vor
+  assert.equal(stati('seiten: 30\n', '- [>] A (ab S. 9)\n- [x] B (ab S. 12)\n- [/] C (ab S. 17)', zeile('S. 1–13')), '>x/');
+  // Ohne Seitenzahl des Buchs ist unklar, ob das letzte Kapitel zu Ende ist
+  assert.equal(stati('', drei, zeile('S. 9–25')), 'xx/');
+  assert.equal(stati('', '- [ ] Vorwort (ab S. IX)\n- [ ] A (S. 1–5)', zeile('S. IX–XII')), '/ ');
+  // Ohne Seitenangabe zählt der Name des Kapitels
+  assert.equal(stati('', '- [ ] A\n- [ ] B', zeile('–', 'B')), ' /');
+});
+
 test('Buchen setzt den Status aller berührten Kapitel', () => {
   let t = k.bucheSitzung(ROMAN, sitzung(1, 30, 60, 'Kap 1'), null);
   assert.equal(status(t), 'x/  ');
