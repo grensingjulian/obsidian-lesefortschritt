@@ -1,5 +1,7 @@
 # Lesefortschritt für Obsidian
 
+**Deutsch** · [English](README.en.md)
+
 Für alle, die Sachbücher, Lehrbücher und Aufsätze lesen, und zwar nicht immer von vorne nach hinten. Das Plugin zeigt, welche Kapitel gelesen sind, wie viel Zeit darin steckt und was als Nächstes kommt. Alles steht in gewöhnlichen Notizen in deinem Vault, auf iPhone, iPad und Computer.
 
 ![Startseite, Buch, Bibellesen und Statistik auf dem iPhone](docs/uebersicht.png)
