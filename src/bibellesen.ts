@@ -1,10 +1,9 @@
 // Bibellesen und Bibelleseplan: Stellen lesen, Protokoll, Verteilung auf Tage. Reine Logik ohne Obsidian.
-import { bibelstellen, buchKurz, buchName, BUCHZAHL, buchZu, kapitelzahl, NAMEN, zeigeStellen, type Bibelstelle } from './bibel.ts';
+import { bibelstellen, buchKurz, BUCHZAHL, buchZu, kapitelzahl, NAMEN, zeigeStellen, type Bibelstelle } from './bibel.ts';
 import { VERSE } from './bibelverse.ts';
 import { haengeAn, istDatum, letzteTage, PROTOKOLL } from './kern.ts';
 import { ersetze } from './leseplan.ts';
 import { plusTage, tageBis } from './lernen.ts';
-import { tr } from './sprache.ts';
 
 /** Buch × 1000 + Kapitel */
 export type Kapitel = number;
@@ -352,7 +351,7 @@ export function verteileTage(kapitel: Kapitel[], tage: number): Kapitel[][] {
   return r;
 }
 
-// ---------- Umfang eines Plans auswählen ----------
+// ---------- Teile der Bibel auswählen ----------
 
 /** Wie `stellenText`, aber „Gen–Mal“ überspringt Spätschriften, die nicht dazugehören. So liest es auch `liesStellen`. */
 function umfangText(stellen: Bibelstelle[]): string {
@@ -401,23 +400,6 @@ export function buchwahl(text: string): (buch: number) => Buchwahl {
     return { stand, kapitel, text: teil.includes(';') ? `${kurz} …` : teil };
   };
 }
-
-/** Name für einen Plan mit diesem Umfang: „Paulusbriefe, Psalmen“ */
-export function planName(text: string): string {
-  const wahl = buchwahl(text), offen = new Set(reihen(text).flat().map((x) => Math.floor(x / 1000))), namen: string[] = [];
-  for (const t of [{ name: 'Ganze Bibel', buecher: () => TEILE.slice(0, 2).flatMap((x) => x.buecher()) }, ...TEILE]) {
-    const buecher = t.buecher();
-    if (!buecher.every((x) => offen.has(x) && wahl(x).stand === 'ganz')) continue;
-    namen.push(tr(t.name));
-    for (const x of buecher) offen.delete(x);
-  }
-  for (const x of offen) namen.push(wahl(x).stand === 'ganz' ? buchName(x) : wahl(x).text);
-  let n = namen.length;
-  while (n > 1 && namen.slice(0, n).join(', ').length > 45) n--;
-  return `${namen.slice(0, n).join(', ')}${n < namen.length ? ' …' : ''}`;
-}
-/** Vorschlag für die Dauer: etwa drei Kapitel am Tag, wie bei der Bibel in einem Jahr */
-export const vorschlagTage = (text: string) => Math.max(1, Math.round(reihen(text).flat().length / 3));
 
 export type Tagstand = 'frei' | 'puenktlich' | 'spaet' | 'offen' | 'heute' | 'kommt';
 export interface Plantag { datum: string; kapitel: Kapitel[]; stand: Tagstand }

@@ -1,4 +1,4 @@
-// Teile der Bibel für einen Leseplan antippen: Testamente, Gruppen, einzelne Bücher und Kapitel.
+// Teile der Bibel für einen Termin antippen: Testamente, Gruppen, einzelne Bücher und Kapitel.
 import * as b from './bibellesen.ts';
 import { buchName, kapitelzahl } from './bibel.ts';
 import { auswahl, knopf } from './bausteine.ts';

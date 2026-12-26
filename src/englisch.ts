@@ -599,7 +599,6 @@ export const EN: Record<string, string> = {
   'Neuer Leseplan': 'New reading plan',
   'Vorlage': 'Template',
   'Eigene Auswahl': 'Custom selection',
-  'Teile der Bibel wählen': 'Choose parts of the Bible',
   // bibelauswahl.ts
   'Teile der Bibel': 'Parts of the Bible',
   'Einzelne Bücher und Kapitel': 'Single books and chapters',

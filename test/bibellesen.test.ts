@@ -151,12 +151,6 @@ test('Teile auswählen: Gruppen, Bücher und Kapitel', () => {
   assert.deepEqual(nr('Mk', 'Röm', 'Ps', 'Mt').map((x) => [wahl(x).stand, wahl(x).text]), [['ganz', 'Mk'], ['teils', 'Röm 1–8'], ['teils', 'Ps …'], ['nicht', 'Mt']]);
 });
 
-test('Name und Dauer zur Auswahl', () => {
-  assert.deepEqual(['Gen–Offb', 'Mt–Offb + Ps', 'Röm–Phlm', 'Mk; Röm 1–8', 'Röm', '', 'Quatsch', 'Mt–Lk; Röm–2 Thess'].map(b.planName),
-    ['Ganze Bibel', 'Neues Testament, Psalmen', 'Paulusbriefe', 'Markus, Röm 1–8', 'Römer', '', '', 'Matthäus, Markus, Lukas, Römer, 1. Korinther …']);
-  assert.deepEqual(['Mk', 'Phlm', 'Ps'].map(b.vorschlagTage), [5, 1, 50]);
-});
-
 test('Bibelteile eines Termins: heute dran, offen, ab wann es zählt', () => {
   const heute = '2026-12-24', stand = (l: b.Lesung[], datum = '2026-12-28', ab = '2026-12-20') => b.terminstand({ text: 'Gal; Joh 1', ab }, l, datum, heute);
   let s = stand([]);
