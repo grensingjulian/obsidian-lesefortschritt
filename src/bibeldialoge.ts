@@ -8,7 +8,7 @@ import { knopf, loeschknopf, meldung, Zeile } from './bausteine.ts';
 import type { Uhr } from './typen.ts';
 import { alleBuecher, liesStrichliste, strichName } from './strichliste.ts';
 import { FotoLesen } from './foto.ts';
-import { liesStriche, STRICHAUFTRAG } from './scan.ts';
+import { liesStriche, strichauftrag } from './scan.ts';
 import { beruehrt, zeigeStellen, zumSpeichern } from './bibel.ts';
 import { gebiet, tr } from './sprache.ts';
 
@@ -171,7 +171,7 @@ export class StrichDialog extends Modal {
     knopf(hilfen, tr('Liste vom Foto'), () => new FotoLesen(plugin.app, plugin.schluessel(), {
       titel: tr('Strichliste vom Foto'), hoechstens: 6, dauer: tr('Zählt die Striche. Das dauert ein paar Sekunden.'),
       aufnahme: tr('Fotografiere die Liste gerade und bei gutem Licht, bei mehreren Seiten jede einzeln.'),
-      auftrag: () => STRICHAUFTRAG, schritte: [tr('In der Claude-App einfügen, die Fotos der Strichliste anhängen und senden.'), tr('Die Antwort kopieren und hier ins Feld einfügen.')],
+      auftrag: strichauftrag, schritte: [tr('In der Claude-App einfügen, die Fotos der Strichliste anhängen und senden.'), tr('Die Antwort kopieren und hier ins Feld einfügen.')],
       lies: (schluessel, bilder, abbruch) => liesStriche(schluessel, bilder, abbruch), fertig: dazu,
     }).open());
     const schau = el.createDiv({ cls: 'lf-vorschau', attr: { role: 'status' } });

@@ -1,14 +1,15 @@
 // Fotos eines Inhaltsverzeichnisses abschreiben lassen. Ergebnis ist Text im Format von liesInhalt().
-import { tr } from './sprache.ts';
+import { englisch, tr } from './sprache.ts';
 
 // Das SDK macht den Großteil der Plugin-Datei aus, darum wird es erst beim ersten Scan ausgeführt.
 let sdk: typeof import('@anthropic-ai/sdk').default | null = null;
 
 export type Tiefe = 'alles' | 'haupt';
-const NICHTS = 'KEIN INHALTSVERZEICHNIS';
+const NICHTS = 'KEIN INHALTSVERZEICHNIS', NICHTS_EN = 'NO TABLE OF CONTENTS';
 
 /** Derselbe Auftrag für die direkte Anfrage und zum Kopieren in die Claude-App. */
 export function auftrag(tiefe: Tiefe): string {
+  if (englisch()) return auftragEnglisch(tiefe);
   const gliederung = tiefe === 'alles'
     ? `- Übernimm alle Ebenen, auch Unterpunkte ohne Nummer.
 - Hat ein Hauptkapitel Unterpunkte, schreib es als Überschrift ohne Seitenzahl: „# 2. Gotteslehre“. Beginnt der erste Unterpunkt auf einer späteren Seite als das Hauptkapitel, folgt direkt darunter das Hauptkapitel noch einmal als normale Zeile mit vollem Titel und seiner Seite: „2. Gotteslehre 55“.
@@ -26,6 +27,26 @@ ${gliederung}
 - Ist auf den Fotos kein Inhaltsverzeichnis, antworte nur: ${NICHTS}
 
 Antworte nur mit der Liste, ohne Einleitung und Erklärung.`;
+}
+
+function auftragEnglisch(tiefe: Tiefe): string {
+  const gliederung = tiefe === 'alles'
+    ? `- Include all levels, also sub-items without a number.
+- If a main chapter has sub-items, write it as a heading without a page number: “# 2. Doctrine of God”. If the first sub-item starts on a later page than the main chapter, repeat the main chapter directly below as a normal line with its full title and page: “2. Doctrine of God 55”.
+- Main chapters without sub-items are normal lines. So are levels in between.`
+    : `- Include only the main chapters, no sub-items.
+- If the book groups main chapters into parts, write the part above them as a heading without a page number: “# Part 1”.`;
+  return `The photos show the table of contents of a book, possibly curved, rotated or in the wrong order. Transcribe it in the order of the book, one line per entry: title, space, first page. Example: “a. Baptism 190”
+
+${gliederung}
+- Give titles in full and as printed, including their number. Don’t shorten or translate anything. Put titles that wrap onto one line.
+- Match the page numbers carefully: on curved pages they are shifted against the titles, and for titles that wrap the number is usually next to the last line. Count entries and numbers as a check. The numbers rise or stay the same.
+- If a page number is hard to read, add a question mark: “Baptism 190?”. If it can’t be seen at all, leave it out. Don’t make anything up.
+- Write Roman page numbers in Roman numerals with “p.” in front: “Preface p. IX”.
+- Leave out the bibliography, indexes, picture credits and the like at the end. Instead, make the last line “End 243” with the page before the first of them. If there are none, leave this line out.
+- If the photos don’t show a table of contents, answer only: ${NICHTS_EN}
+
+Answer only with the list, without introduction or explanation.`;
 }
 
 /** Größte Bildgröße, die das Modell ohne weiteres Verkleinern verarbeitet (2576 Pixel, 4784 Kacheln zu 28 × 28). */
@@ -81,14 +102,15 @@ async function frage(schluessel: string, bilder: string[], text: string, abbruch
 /** `fortschritt` bekommt die Zahl der bisher gelesenen Zeilen. */
 export async function scanne(schluessel: string, bilder: string[], tiefe: Tiefe, abbruch: AbortSignal, fortschritt: (zeilen: number) => void): Promise<string> {
   const text = await frage(schluessel, bilder, auftrag(tiefe), abbruch, (x) => fortschritt(x.split('\n').length));
-  if (!text || text.includes(NICHTS)) throw new Error(tr('Auf den Fotos war kein Inhaltsverzeichnis zu erkennen.'));
+  if (!text || text.includes(NICHTS) || text.includes(NICHTS_EN)) throw new Error(tr('Auf den Fotos war kein Inhaltsverzeichnis zu erkennen.'));
   return text;
 }
 
 // ---------- Zitat aus einem Foto ----------
 
-const KEIN_TEXT = 'KEIN TEXT';
-export const ABSCHRIFT = `Das Foto zeigt eine Buchseite, vielleicht gewölbt oder gedreht. Ich möchte daraus zitieren. Schreib den Text wortgetreu ab.
+const KEIN_TEXT = 'KEIN TEXT', KEIN_TEXT_EN = 'NO TEXT';
+export const abschrift = () => (englisch() ? ABSCHRIFT_EN : ABSCHRIFT);
+const ABSCHRIFT = `Das Foto zeigt eine Buchseite, vielleicht gewölbt oder gedreht. Ich möchte daraus zitieren. Schreib den Text wortgetreu ab.
 
 - Ist eine Stelle markiert (Textmarker, Unterstreichung, Strich am Rand), schreib nur die markierten Stellen ab, jede in einer eigenen Zeile. Sonst den ganzen Haupttext der Seite.
 - Nichts verbessern, kürzen, übersetzen oder ergänzen. Alte Rechtschreibung bleibt.
@@ -99,23 +121,35 @@ export const ABSCHRIFT = `Das Foto zeigt eine Buchseite, vielleicht gewölbt ode
 - Ist kein Text zu erkennen, antworte nur: ${KEIN_TEXT}
 
 Antworte nur mit dem Text, ohne Einleitung, Anführungszeichen und Erklärung.`;
+const ABSCHRIFT_EN = `The photo shows a page of a book, possibly curved or rotated. I want to quote from it. Transcribe the text word for word.
+
+- If a passage is marked (highlighter, underlining, line in the margin), transcribe only the marked passages, each on its own line. Otherwise transcribe the whole main text of the page.
+- Don’t correct, shorten, translate or add anything. Keep old spellings.
+- Rejoin words hyphenated at the end of a line. Use line breaks only between paragraphs.
+- Leave out the running head, footnotes and footnote numbers.
+- Write […] for illegible words. Don’t guess.
+- If the page number is visible in the photo, write it as the last line: “Page 123”. Otherwise leave this line out.
+- If no text can be recognized, answer only: ${KEIN_TEXT_EN}
+
+Answer only with the text, without introduction, quotation marks or explanation.`;
 
 export async function schreibAb(schluessel: string, bilder: string[], abbruch: AbortSignal): Promise<string> {
-  const text = await frage(schluessel, bilder, ABSCHRIFT, abbruch, () => {});
-  if (!text || /^KEIN TEXT\.?$/.test(text)) throw new Error(tr('Auf dem Foto war kein Text zu erkennen.'));
+  const text = await frage(schluessel, bilder, abschrift(), abbruch, () => {});
+  if (!text || /^(?:KEIN|NO) TEXT\.?$/.test(text)) throw new Error(tr('Auf dem Foto war kein Text zu erkennen.'));
   return text;
 }
 
 /** Trennt die Seitenzahl in der letzten Zeile ab. Nur für Abschriften, in eigenem Text gehört die Zeile dazu. */
 export function liesAbschrift(text: string): { text: string; seite: string } {
-  const m = /\n\s*Seite (\d{1,4}|[ivxlcd]+)\s*$/i.exec(text);
+  const m = /\n\s*(?:Seite|Page) (\d{1,4}|[ivxlcd]+)\s*$/i.exec(text);
   return m ? { text: text.slice(0, m.index).trim(), seite: m[1]!.toUpperCase() } : { text, seite: '' };
 }
 
 // ---------- Strichliste zum Bibellesen ----------
 
-const KEINE_LISTE = 'KEINE STRICHLISTE';
-export const STRICHAUFTRAG = `Die Fotos zeigen, wie oft jemand Bücher, Kapitel oder Verse der Bibel gelesen hat: eine Strichliste, Tabelle oder Häkchen neben den Namen, vielleicht auch im Inhaltsverzeichnis einer Bibel. Schreib eine Zeile je Stelle: Name, Doppelpunkt, Anzahl. Beispiel: „Röm: 5“, „Ps 23: 12“
+const KEINE_LISTE = 'KEINE STRICHLISTE', KEINE_LISTE_EN = 'NO TALLY';
+export const strichauftrag = () => (englisch() ? STRICHAUFTRAG_EN : STRICHAUFTRAG);
+const STRICHAUFTRAG = `Die Fotos zeigen, wie oft jemand Bücher, Kapitel oder Verse der Bibel gelesen hat: eine Strichliste, Tabelle oder Häkchen neben den Namen, vielleicht auch im Inhaltsverzeichnis einer Bibel. Schreib eine Zeile je Stelle: Name, Doppelpunkt, Anzahl. Beispiel: „Röm: 5“, „Ps 23: 12“
 
 - Zähl die Striche sorgfältig. Ein Querstrich durch vier Striche macht fünf. Ein Häkchen oder Kreuz zählt eins.
 - Achte bei gedrehten oder gewölbten Fotos darauf, welche Striche zu welcher Zeile gehören.
@@ -124,9 +158,18 @@ export const STRICHAUFTRAG = `Die Fotos zeigen, wie oft jemand Bücher, Kapitel 
 - Ist nichts dergleichen zu sehen, antworte nur: ${KEINE_LISTE}
 
 Antworte nur mit der Liste, ohne Einleitung und Erklärung.`;
+const STRICHAUFTRAG_EN = `The photos show how often someone has read books, chapters or verses of the Bible: a tally, a table or check marks next to the names, perhaps also in the table of contents of a Bible. Write one line per passage: name, colon, count. Example: “Rom: 5”, “Ps 23: 12”
+
+- Count the marks carefully. A stroke through four marks makes five. A check mark or cross counts as one.
+- With rotated or curved photos, take care which marks belong to which line.
+- Leave out lines without a mark.
+- If a count can’t be read with certainty, write a question mark instead of the number: “Hab: ?”. Don’t guess.
+- If there is nothing of the kind, answer only: ${KEINE_LISTE_EN}
+
+Answer only with the list, without introduction or explanation.`;
 
 export async function liesStriche(schluessel: string, bilder: string[], abbruch: AbortSignal): Promise<string> {
-  const text = await frage(schluessel, bilder, STRICHAUFTRAG, abbruch, () => {});
-  if (!text || text.includes(KEINE_LISTE)) throw new Error(tr('Auf den Fotos war keine Strichliste zu erkennen.'));
+  const text = await frage(schluessel, bilder, strichauftrag(), abbruch, () => {});
+  if (!text || text.includes(KEINE_LISTE) || text.includes(KEINE_LISTE_EN)) throw new Error(tr('Auf den Fotos war keine Strichliste zu erkennen.'));
   return text;
 }

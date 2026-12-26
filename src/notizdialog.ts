@@ -99,7 +99,7 @@ export class NotizSchreiben extends Modal {
       titel: tr('Zitat aus Foto'), hoechstens: 4, dauer: tr('Liest das Foto. Das dauert ein paar Sekunden.'),
       aufnahme: tr('Fotografiere die Seite aufrecht und bei gutem Licht. Ist eine Stelle angestrichen, wird nur sie abgeschrieben, sonst die ganze Seite.'),
       kopf: (x) => x.createEl('p', { cls: 'lf-leise', text: tr('Am iPhone meist auch kostenlos: lange ins Notizfeld tippen und „Text scannen“ wählen, je nach iOS-Version unter „Autom. ausfüllen“.') }),
-      auftrag: () => scan.ABSCHRIFT,
+      auftrag: scan.abschrift,
       schritte: [tr('In der Claude-App einfügen, das Foto der Seite anhängen und senden.'), tr('Die Antwort kopieren und ins Notizfeld einfügen.')],
       lies: (schluessel, b, abbruch) => scan.schreibAb(schluessel, b, abbruch),
       fertig: (text) => {

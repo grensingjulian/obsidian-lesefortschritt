@@ -382,7 +382,7 @@ const AM_ENDE = {
   zahl: new RegExp(`^(.*\\p{L}.*?)${TRENNER}(\\d{1,4})$`, 'u'),
   // Bereiche nur bei Randnummern und römischen Seiten: „Die Jahre 1933-1945“ ist ein Titel.
   nummern: new RegExp(`^(.*?\\p{L}.*?)${TRENNER}(?:Nr\\.\\s*)?(\\d{1,4})(?:\\s*[–—-]\\s*(\\d{1,4}))?$`, 'u'),
-  roemisch: new RegExp(`^(.*?\\p{L}.*?)${TRENNER}((?:S\\.|Seite)\\s*)?([IVXLCD]+|[ivxlcd]+)(?:\\s*[–—-]\\s*([IVXLCD]+|[ivxlcd]+))?$`, 'u'),
+  roemisch: new RegExp(`^(.*?\\p{L}.*?)${TRENNER}((?:S\\.|Seite|p\\.|page)\\s*)?([IVXLCD]+|[ivxlcd]+)(?:\\s*[–—-]\\s*([IVXLCD]+|[ivxlcd]+))?$`, 'u'),
 };
 
 // Punkte oder „S.“ davor: Das ist sicher eine Seitenzahl, keine Jahreszahl im Titel.

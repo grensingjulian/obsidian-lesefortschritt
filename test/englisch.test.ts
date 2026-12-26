@@ -10,6 +10,7 @@ import * as n from '../src/notizen.ts';
 import * as q from '../src/quelle.ts';
 import * as z from '../src/bibelzeit.ts';
 import { liesStrichliste, strichName } from '../src/strichliste.ts';
+import { abschrift, auftrag, liesAbschrift, strichauftrag } from '../src/scan.ts';
 import { beispiel } from '../vorschau/beispiel.ts';
 
 afterEach(() => setzeSprache('de'));
@@ -110,4 +111,27 @@ test('Die Notizen sind in beiden Sprachen gleich', () => {
   const deutsch = schreibe();
   setzeSprache('en');
   assert.deepEqual(schreibe(), deutsch);
+});
+
+test('Scan-Aufträge folgen der Sprache, die Antworten werden in beiden gelesen', () => {
+  const alle = () => [auftrag('alles'), auftrag('haupt'), abschrift(), strichauftrag()];
+  const deutsch = alle();
+  setzeSprache('en');
+  const englisch = alle();
+  for (const [i, x] of englisch.entries()) {
+    assert.notEqual(x, deutsch[i]);
+    assert.doesNotMatch(x, /[äöüß„]|KEIN|\bSeite\b/);
+    assert.equal(x.split('\n').length, deutsch[i]!.split('\n').length);
+  }
+  for (const z of ['a. Baptism 190', '2. Doctrine of God 55', 'Preface p. IX', '# Part 1', 'Baptism 190?', 'End 243']) assert.ok(englisch.some((x) => x.includes(`“${z}”`)), z);
+  // Auch nach dem Zurückschalten
+  for (const s of ['en', 'de'] as const) {
+    setzeSprache(s);
+    const inhalt = k.liesInhalt('# Part 1\nPreface p. IX\n1. Doctrine of God 55\na. Baptism 190?\nEnd 243');
+    assert.deepEqual(inhalt.zeilen.map((z) => [z.titel, z.teil, z.von]), [['Part 1', true, null], ['Preface', false, k.liesZahl('IX')], ['1. Doctrine of God', false, 55], ['a. Baptism', false, 190]]);
+    assert.equal(inhalt.ende, 243);
+    assert.deepEqual(liesAbschrift('By faith alone.\n\nPage 123'), { text: 'By faith alone.', seite: '123' });
+    const liste = liesStrichliste('Rom: 5\nPs 23: 12\nJohn 3:16: 2\nHab: ?');
+    assert.deepEqual([liste.striche.map((x) => x.mal), liste.unklar], [[5, 12, 2], ['Hab: ?']]);
+  }
 });
