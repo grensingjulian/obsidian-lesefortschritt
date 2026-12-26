@@ -1,12 +1,12 @@
 // Bereich „Bibel“: Leseplan, Bibelkarte und Jahresblatt.
 import { Notice, setIcon } from 'obsidian';
 import * as b from './bibellesen.ts';
-import { buchKuerzel, buchName, jeKapitel, kapitelText } from './bibel.ts';
+import { buchKuerzel, buchName, jeKapitel, kapitelText, zeigeStellen } from './bibel.ts';
 import * as k from './kern.ts';
 import { tageBis } from './lernen.ts';
 import { reihe } from './rueckblick.ts';
 import type Lesefortschritt from './main.ts';
-import type { Geladen } from './typen.ts';
+import { BIBEL, type Geladen } from './typen.ts';
 import { abschnittKarte, ablesung, auswahl, balken, bildknopf, kacheln, klappkarte, knopf, meldung, prozent, symbol } from './bausteine.ts';
 import { BibelEintrag, BibelplanDialog, StrichDialog } from './bibeldialoge.ts';
 import { strichName } from './strichliste.ts';
@@ -85,7 +85,7 @@ function planKarte(el: HTMLElement, plugin: Lesefortschritt, p: b.Bibelplan, heu
 }
 
 /** Kapitel eines Tages zum Abhaken. Noch ein Tipp nimmt den Haken von heute zurück. */
-function kapitelwahl(el: HTMLElement, plugin: Lesefortschritt, s: b.Planstand, kapitel: b.Kapitel[], heute: string) {
+function kapitelwahl(el: HTMLElement, plugin: Lesefortschritt, s: Pick<b.Planstand, 'am'>, kapitel: b.Kapitel[], heute: string) {
   const box = el.createDiv({ cls: 'lf-kapitelwahl' });
   for (const x of kapitel) {
     const am = s.am.get(x), name = kapitelText(x), z = box.createEl('button', { attr: { 'aria-pressed': String(!!am), 'aria-label': `${name}: ${am ? tr('gelesen') : tr('offen')}` } });
@@ -97,6 +97,34 @@ function kapitelwahl(el: HTMLElement, plugin: Lesefortschritt, s: b.Planstand, k
       void plugin.aendereBibel((t) => b.nimmHeraus(t, heute, x), false).catch(meldung);
     });
   }
+}
+
+/** Bibelteile unter einem Termin in „Planen“: was heute dran ist zum Abhaken, der Rest eingeklappt */
+export function bibeltermin(el: HTMLElement, plugin: Lesefortschritt, marke: string, text: string, s: b.Terminstand, heute: string) {
+  const box = el.createDiv({ cls: 'lf-planbuch lf-planbibel lf-bibelfarben' }), kopf = box.createEl('button', { cls: 'lf-planbuch-kopf' });
+  setIcon(kopf.createDiv({ cls: 'lf-planbibel-bild', attr: { 'aria-hidden': 'true' } }), 'book-marked');
+  const titel = kopf.createDiv();
+  titel.createDiv({ cls: 'lf-buch-name', text: tr('Bibel') });
+  titel.createDiv({ cls: 'lf-leise', text: `${zeigeStellen(text)} · ${tr`${s.gesamt - s.offen} von ${s.gesamt} Kapiteln gelesen`}` });
+  kopf.addEventListener('click', () => plugin.merke({ buch: BIBEL }));
+  balken(box, 1 - s.offen / s.gesamt, tr`${tr('Bibel')}: gelesen`);
+  const noch = s.heute.filter((x) => !s.am.has(x));
+  if (s.heute.length) box.createDiv({ cls: 'lf-weiter-titel', text: noch.length ? tr`Heute: ${b.kapitelFest(noch)}` : tr`Heute geschafft${''}` });
+  // Ab dem Tag des Termins ist nichts mehr verteilt, dann stehen die ersten offenen gleich da.
+  const vorne = s.heute.length ? s.heute : s.rest.slice(0, 12), rest = s.rest.filter((x) => !vorne.includes(x));
+  kapitelwahl(box, plugin, s, vorne, heute);
+  if (noch.length) {
+    const reihe = box.createDiv({ cls: 'lf-kopf lf-bibelknoepfe' });
+    bildknopf(reihe, 'check', noch.length > 1 ? tr('Alles gelesen') : tr('Gelesen'), () => void plugin.bibelGelesen(noch).catch(meldung));
+    if (!plugin.daten.uhr) bildknopf(reihe, 'play', tr('Mit Uhr lesen'), () => void plugin.starteBibel(noch).catch(meldung));
+  }
+  if (!rest.length) return;
+  const d = box.createEl('details', { cls: 'lf-rest' }), merker = `${marke}\nbibel`;
+  d.open = plugin.offeneTermine.has(merker);
+  d.addEventListener('toggle', () => { if (d.open) plugin.offeneTermine.add(merker); else plugin.offeneTermine.delete(merker); });
+  d.createEl('summary', { text: rest.length === 1 ? tr('1 weiteres Kapitel') : tr`${rest.length} weitere Kapitel` });
+  kapitelwahl(d, plugin, s, rest.slice(0, 60), heute);
+  if (rest.length > 60) d.createDiv({ cls: 'lf-leise', text: b.kapitelFest(rest.slice(60)) });
 }
 
 function rueckstand(karte: HTMLElement, plugin: Lesefortschritt, p: b.Bibelplan, s: b.Planstand, heute: string) {

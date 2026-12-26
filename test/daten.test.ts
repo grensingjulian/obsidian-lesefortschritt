@@ -143,6 +143,20 @@ test('Leseziel gilt auch bei anderer Großschreibung', () => {
   assert.equal(r.passendesZiel([z], ['theologie']), z);
 });
 
+test('Bibelteile eines Termins', () => {
+  const kopf = `${p.PLANDATEI}\n## Termine\n\n`, bibel = { text: 'Röm 1–8; 1 Tim + Ps 1', ab: '2026-12-26' }, x = { marke: 'termin/X', datum: '2027-01-31' };
+  const t = p.setzeTermin(`${kopf}- 2027-01-31 | #termin/X (Raum 5)\n`, ['termin/X'], { ...x, bibel });
+  assert.equal(t, `${kopf}- 2027-01-31 | #termin/X (Raum 5) | Bibel ab 2026-12-26: Röm 1–8; 1 Tim + Ps 1\n`);
+  assert.deepEqual(p.parsePlan(t).termine, [{ ...x, bibel }]);
+  assert.equal(p.setzeTermin(t, ['termin/X'], { ...x, bibel }), t);
+  assert.equal(p.setzeTermin(t, ['termin/X'], x), `${kopf}- 2027-01-31 | #termin/X (Raum 5)\n`);
+  assert.equal(p.setzeTermin(t, ['termin/X'], null), kopf.slice(0, -1) + '\n');
+  assert.deepEqual(p.parsePlan(p.setzeTermin(p.PLANDATEI, [], { ...x, bibel })).termine, [{ ...x, bibel }]);
+  // Von Hand geschrieben: ohne Datum, mit Eigenem dahinter; leer oder „Bibelkreis“ ist kein Bibelteil
+  assert.deepEqual(['| Bibel: Röm 3 | Raum 5', '| Bibel ab 2026-13-40: Röm 3', '| Bibel:', '| Bibelkreis: Röm 3'].map((y) => p.parsePlan(`- 2027-01-31 | #termin/X ${y}`).termine[0]!.bibel),
+    [{ text: 'Röm 3', ab: '' }, { text: 'Röm 3', ab: '' }, undefined, undefined]);
+});
+
 test('Eigener Zusatz hinter einem Termin bleibt', () => {
   const t = `${p.PLANDATEI}\n## Termine\n\n- 2027-01-31 | #termin/X (Raum 5)\n`;
   assert.deepEqual(p.parsePlan(t).termine, [{ datum: '2027-01-31', marke: 'termin/X' }]);

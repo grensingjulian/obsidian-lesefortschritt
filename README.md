@@ -21,7 +21,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 - **Lesezeit:** Die Uhr läuft weiter, auch wenn Obsidian geschlossen ist. Vergessenes trägst du nach, Falsches änderst du im Leseprotokoll.
 - **Notizen:** Gedanken, Zitate, Fragen, Thesen und Definitionen mit Seite, Bibelstelle und Stichworten. Buchseiten lassen sich fotografieren statt abtippen.
 - **Weitergeben:** Zitate mit Fundstelle, Quellenangaben, BibTeX, Karteikarten für Anki, Lesezeiten als CSV.
-- **Planen:** Bis zur Prüfung, Predigt oder Sitzung rechnet das Plugin aus, wie viele Seiten pro Tag nötig sind. Unter dem Titelbild jedes Buchs stehen die Kapitel, die zu lesen sind. Kapitel zum Wiederholen erscheinen in wachsenden Abständen.
+- **Planen:** Bis zur Prüfung, Predigt oder Sitzung rechnet das Plugin aus, wie viele Seiten pro Tag nötig sind. Zu einem Termin gehören Kapitel aus deinen Büchern, Teile der Bibel oder beides. Unter dem Titelbild jedes Buchs stehen die Kapitel, die zu lesen sind. Kapitel zum Wiederholen erscheinen in wachsenden Abständen.
 - **Bibel:** Leseplan für die ganze Bibel oder nur für Teile davon, jeden Tag ähnlich lang: Testament, Gruppe wie „Paulusbriefe“, einzelne Bücher oder Kapitel antippen. Eine Karte aller 66 Bücher zeigt Kapitel für Kapitel, was wie oft und wann zuletzt gelesen ist und wo deine Lesenotizen stehen. Früher Gelesenes kommt als Strichliste dazu, eingetippt, eingefügt oder vom Foto. Eine Zeittafel zeigt, wovon die Bücher erzählen und wann sie nach der Überlieferung entstanden sind. Ein Jahresblatt zeigt jeden Lesetag. Wer das nicht braucht, schaltet den Bereich in den Einstellungen aus.
 - **Statistik:** Lesekalender, Leseziele, Lesezeit nach Thema und Buch, Jahresrückblick.
 

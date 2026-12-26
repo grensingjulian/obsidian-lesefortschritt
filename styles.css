@@ -220,6 +220,8 @@ body:not(.is-phone) .lf-dialog select { max-width: min(60vw, 340px); }
 .lf-planbuch-kopf .lf-bild { flex: none; width: 56px; }
 .lf-planbuch-kopf .lf-bild-ersatz { padding: 3px; font-size: 9px; }
 .lf-planbuch-kopf > div:last-child { flex: 1; min-width: 0; }
+.lf-planbibel-bild { display: flex; align-items: center; justify-content: center; flex: none; width: 56px; height: 56px; border-radius: 6px; background: var(--background-secondary); color: var(--interactive-accent); }
+.lf-planbibel-bild svg { width: 26px; height: 26px; }
 .lf-planbuch .lf-zeile { border-top: 1px solid var(--background-modifier-border); }
 .lf-planstand { color: var(--text-muted); }
 .lf-wahlteil { margin-top: 8px; font-weight: 600; }

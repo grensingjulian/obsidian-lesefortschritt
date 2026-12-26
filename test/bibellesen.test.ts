@@ -156,3 +156,18 @@ test('Name und Dauer zur Auswahl', () => {
     ['Ganze Bibel', 'Neues Testament, Psalmen', 'Paulusbriefe', 'Markus, Röm 1–8', 'Römer', '', '', 'Matthäus, Markus, Lukas, Römer, 1. Korinther …']);
   assert.deepEqual(['Mk', 'Phlm', 'Ps'].map(b.vorschlagTage), [5, 1, 50]);
 });
+
+test('Bibelteile eines Termins: heute dran, offen, ab wann es zählt', () => {
+  const heute = '2026-12-24', stand = (l: b.Lesung[], datum = '2026-12-28', ab = '2026-12-20') => b.terminstand({ text: 'Gal; Joh 1', ab }, l, datum, heute);
+  let s = stand([]);
+  assert.deepEqual([s.gesamt, s.offen, b.kapitelFest(s.heute), s.heute.length + s.rest.length], [7, 7, 'Gal\u00a01–2', 7]);
+  // Heute Gelesenes verkleinert das Ziel von heute nicht, gestern Gelesenes ist erledigt
+  s = stand([lesung(heute, 'Gal 1')]);
+  assert.deepEqual([s.offen, b.kapitelFest(s.heute)], [6, 'Gal\u00a01–2']);
+  s = stand([lesung('2026-12-23', 'Gal 1–2')]);
+  assert.deepEqual([s.offen, s.heute[0], s.rest.length + s.heute.length], [5, kap('Gal 3')[0], 5]);
+  // Früher Gelesenes zählt nur ohne Datum
+  assert.deepEqual([stand([lesung('2020-01-01', 'Gal')]).offen, stand([lesung('2020-01-01', 'Gal')], undefined, '').offen], [7, 1]);
+  // Am Tag des Termins und danach ist nichts mehr verteilt
+  for (const d of [heute, '2026-12-01']) assert.deepEqual([stand([], d).heute, stand([], d).rest.length], [[], 7]);
+});

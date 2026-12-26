@@ -433,9 +433,27 @@ export interface Planstand {
   am: Map<Kapitel, string>;
 }
 
+/** Wann ein Kapitel seit `ab` zum ersten Mal ganz gelesen war */
+const gelesenAb = (ab: string, lesungen: Lesung[]) => new Map([...staende(lesungen.filter((l) => l.datum >= ab))].flatMap(([x, s]): [Kapitel, string][] => (s.ganz[0] ? [[x, s.ganz[0]]] : [])));
+
+export interface Terminstand {
+  am: Map<Kapitel, string>; gesamt: number; offen: number;
+  /** Kapitel für heute, auch schon gelesene. Leer ab dem Tag des Termins. */
+  heute: Kapitel[];
+  /** Was sonst noch vor einem liegt */
+  rest: Kapitel[];
+}
+/** Bibelteile eines Termins: Was heute früh offen war, verteilt auf die Tage davor. Der Termin selbst zählt nicht mit. */
+export function terminstand(teil: { text: string; ab: string }, lesungen: Lesung[], datum: string, heute: string): Terminstand {
+  const am = gelesenAb(teil.ab, lesungen), tage = datum ? tageBis(heute, datum) : 0;
+  const straenge = reihen(teil.text), offen = straenge.map((x) => x.filter((y) => (am.get(y) ?? '9') >= heute)).filter((x) => x.length);
+  const dran = tage > 0 ? offen.flatMap((x) => verteileTage(x, tage)[0]!) : [];
+  return { am, gesamt: straenge.flat().length, offen: straenge.flat().filter((x) => !am.has(x)).length, heute: dran, rest: offen.flat().filter((x) => !dran.includes(x)) };
+}
+
 /** Es zählt, was seit Beginn des Plans im Protokoll steht, egal ob vom Plan aus eingetragen. */
 export function planstand(plan: Bibelplan, lesungen: Lesung[], heute: string): Planstand {
-  const am = new Map([...staende(lesungen.filter((l) => l.datum >= plan.von))].flatMap(([x, s]): [Kapitel, string][] => (s.ganz[0] ? [[x, s.ganz[0]]] : [])));
+  const am = gelesenAb(plan.von, lesungen);
   const straenge = reihen(plan.text), datumsliste = letzteTage(plan.bis, tageBis(plan.von, plan.bis) + 1);
   const auf = (listen: Kapitel[][], n: number) => {
     const je = listen.map((x) => verteileTage(x, n));

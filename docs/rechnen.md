@@ -20,7 +20,7 @@
 ## Planen
 
 - **Heute wiederholen:** Kapitel mit „nochmal lesen“ nach 1, 3, 7, 14, 30 und 60 Tagen. Der Abstand zählt ab dem Tag, an dem die letzte Seite des Kapitels gelesen war. Ein nur angefangenes Kapitel bleibt fällig.
-- **Termine:** offene Seiten der zugeordneten Kapitel, geteilt durch die Tage bis zum Datum.
+- **Termine:** offene Seiten der zugeordneten Kapitel, geteilt durch die Tage bis zum Datum. Bibelteile werden nach Versen auf die Tage davor verteilt, jeden Tag neu. Gelesen ist, was seit dem Datum „Gelesenes zählt ab“ im Leseprotokoll der Bibel steht.
 
 ## Bibel
 
