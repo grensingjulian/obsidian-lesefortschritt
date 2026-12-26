@@ -1,12 +1,13 @@
 // Karten und Dialoge, die nicht zum Kern der Buchansicht gehören.
 import { Modal, Notice, setIcon, type TFile } from 'obsidian';
 import * as k from './kern.ts';
-import { bibelkapitel } from './bibel.ts';
+import { bibelkapitel, zeigeStellen, zumSpeichern } from './bibel.ts';
+import { bibelauswahl } from './bibelauswahl.ts';
 import * as l from './lernen.ts';
 import * as n from './notizen.ts';
 import * as r from './rueckblick.ts';
-import { heuteInDerBibel } from './bibelansicht.ts';
-import { kapitelJeTag } from './bibellesen.ts';
+import { bibeltermin, heuteInDerBibel } from './bibelansicht.ts';
+import { kapitelJeTag, liesStellen, reihen, terminstand } from './bibellesen.ts';
 import { gleichesZiel, setzeTermin, setzeZiel } from './leseplan.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './typen.ts';
@@ -157,25 +158,33 @@ function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[
   if (spaeter.length > 5) karte.createDiv({ cls: 'lf-leise', text: tr`und ${spaeter.length - 5} weitere` });
 }
 
+/** Ist der Bereich „Bibel“ ausgeschaltet, bleiben die Bibelteile nur in der Notiz stehen. */
+const bibelteil = (plugin: Lesefortschritt, marke: string) => {
+  const t = plugin.daten.bibel ? plugin.planung.termine.find((x) => l.gleicheMarke(x.marke, marke)) : undefined;
+  return t?.bibel && reihen(t.bibel.text).length ? { ...t.bibel, datum: t.datum } : null;
+};
+const terminmarken = (plugin: Lesefortschritt, buecher: Geladen[]) => l.alleMarken(buecher, 'termin', plugin.planung.termine.map((x) => x.marke).filter((m) => bibelteil(plugin, m)));
+
 function termine(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const heute = k.lokal(new Date()).datum;
   const karte = abschnittKarte(el, tr('Termine'), (rechts) => knopf(rechts, tr('Neuer Termin'), () => new Zuordnen(plugin, buecher, 'termin', '').open()));
   const { termine: daten } = plugin.planung;
-  const eintraege = l.alleMarken(buecher, 'termin').map((marke) => ({ marke, datum: daten.find((x) => l.gleicheMarke(x.marke, marke))?.datum ?? '' }))
+  const eintraege = terminmarken(plugin, buecher).map((marke) => ({ marke, datum: daten.find((x) => l.gleicheMarke(x.marke, marke))?.datum ?? '' }))
     // Vergangene stehen unten, damit sie den nächsten nicht verdrängen.
     .sort((a, b) => Number(!!a.datum && a.datum < heute) - Number(!!b.datum && b.datum < heute) || (a.datum || '9').localeCompare(b.datum || '9'));
-  if (!eintraege.length) karte.createDiv({ cls: 'lf-leise', text: tr('Für Prüfung, Predigt, Sitzung oder Lesekreis: Wähle Kapitel aus einem oder mehreren Büchern und ein Datum. Du siehst dann, wie viel du am Tag lesen musst.') });
+  if (!eintraege.length) karte.createDiv({ cls: 'lf-leise', text: tr('Für Prüfung, Predigt, Sitzung oder Lesekreis: Wähle Kapitel aus deinen Büchern oder Teile der Bibel und ein Datum. Du siehst dann, wie viel du am Tag lesen musst.') });
   for (const { marke, datum } of eintraege) {
     const box = karte.createDiv({ cls: 'lf-pruefung' });
     const kopf = box.createDiv({ cls: 'lf-teil' });
     kopf.createSpan({ text: l.markenName(marke) });
     symbol(kopf, 'pencil', tr`Termin ${l.markenName(marke)} ändern`, () => new Zuordnen(plugin, buecher, 'termin', marke).open());
     const p = l.plan(buecher, marke, datum || heute, heute);
-    const { viele } = k.WORT[p.einheit];
+    const { viele } = k.WORT[p.einheit], teil = bibelteil(plugin, marke), b = teil && terminstand(teil, plugin.bibel.lesungen, datum, heute);
     const bis = datum ? l.tageBis(heute, datum) : NaN;
     box.createDiv({ cls: 'lf-leise', text: !datum ? tr('Kein Datum gesetzt') : `${datumLang(datum)}, ${bis > 0 ? tr`noch ${tageText(bis)}` : bis === 0 ? tr('heute') : tr('vorbei')}` });
     if (p.seiten) balken(box, 1 - p.offen / p.seiten, tr`${l.markenName(marke)}: gelesen`);
-    const rest = [p.offen ? tr`noch ${p.offen} von ${p.seiten} ${viele}` : '', p.ohneSeiten ? tr`${p.ohneSeiten} Kapitel ohne Angabe offen` : ''].filter(Boolean).join(', ');
+    const rest = [p.offen ? tr`noch ${p.offen} von ${p.seiten} ${viele}` : '', p.ohneSeiten ? tr`${p.ohneSeiten} Kapitel ohne Angabe offen` : '',
+      b?.offen ? tr`noch ${b.offen} von ${b.gesamt} ${tr('Bibelkapiteln')}` : ''].filter(Boolean).join(', ');
     box.createDiv({ cls: 'lf-leise', text: rest ? rest[0]!.toUpperCase() + rest.slice(1) : tr('Alles gelesen') });
     if (bis > 0 && p.heuteZiel) {
       box.createDiv({ cls: 'lf-weiter-titel', text: p.heute >= p.heuteZiel ? tr`Heute geschafft: ${p.heute} von ${p.heuteZiel}\u00a0${viele}`
@@ -196,6 +205,7 @@ function termine(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
       rest.createEl('summary', { text: eigene.length === 6 ? tr('1 weiteres Kapitel') : tr`${eigene.length - 5} weitere Kapitel` });
       for (const x of eigene.slice(5)) zeige(rest, x);
     });
+    if (b) bibeltermin(box, plugin, marke, teil.text, b, heute);
   }
 }
 
@@ -234,9 +244,11 @@ class Zuordnen extends Modal {
     const { plugin, buecher, art, alt, contentEl: el } = this;
     const termin = art === 'termin';
     this.titleEl.setText(termin ? (alt ? tr('Termin ändern') : tr('Neuer Termin')) : alt ? tr('Sammlung ändern') : tr('Neue Sammlung'));
-    const vorhandene = l.alleMarken(buecher, art);
+    const vorhandene = termin ? terminmarken(plugin, buecher) : l.alleMarken(buecher, art);
     let name = alt ? l.markenName(alt) : '', laeuft = false;
-    let datum = plugin.planung.termine.find((x) => l.gleicheMarke(x.marke, alt))?.datum ?? '';
+    const alterTermin = termin ? plugin.planung.termine.find((x) => l.gleicheMarke(x.marke, alt)) : undefined;
+    let datum = alterTermin?.datum ?? '';
+    const bibel = { text: zeigeStellen(alterTermin?.bibel?.text ?? ''), ab: alterTermin?.bibel?.ab ?? k.lokal(new Date()).datum };
     const schluessel = (g: Geladen, a: k.Abschnitt) => `${g.datei.path}\n${a.id}`;
     const gewaehlt = new Set(buecher.flatMap((g) => g.buch.abschnitte.filter((a) => alt && l.hatMarke(a, alt)).map((a) => schluessel(g, a))));
 
@@ -253,6 +265,24 @@ class Zuordnen extends Modal {
       const reihe = el.createDiv({ cls: 'lf-themen' });
       for (const x of LEHRSTUECKE.map((y) => tr(y)).filter((y) => !vorhandene.some((v) => gleicherName(v, y)))) knopf(reihe, x, () => { namensfeld.value = x; neuerName(x); });
     }
+    if (termin && plugin.daten.bibel) {
+      const box = el.createEl('details', { cls: 'lf-buchwahl lf-terminbibel' }), kopf = box.createEl('summary');
+      box.open = !!bibel.text;
+      let feld!: HTMLInputElement;
+      new Zeile(box).setName(tr('Was')).addText((t) => {
+        feld = t.inputEl;
+        t.setPlaceholder(tr('Mk; Röm 1–8 + Ps')).setValue(bibel.text).onChange((v) => { bibel.text = v; neueBibel(); });
+      });
+      const zeigeWahl = bibelauswahl(box, () => bibel.text, (text) => { feld.value = bibel.text = zeigeStellen(text); neueBibel(); });
+      new Zeile(box).setName(tr('Gelesenes zählt ab')).addText((t) => { t.inputEl.type = 'date'; t.setValue(bibel.ab).onChange((v) => { bibel.ab = v; }); });
+      box.createDiv({ cls: 'lf-leise', text: tr('Es zählt, was im Leseprotokoll der Bibel steht. Ohne Datum zählt auch alles Frühere.') });
+      const neueBibel = (zaehlen = true) => {
+        kopf.setText(bibel.text.trim() ? tr`Teile der Bibel: ${bibel.text.trim()}` : tr('Teile der Bibel'));
+        zeigeWahl();
+        if (zaehlen) zaehle();
+      };
+      neueBibel(false);
+    }
     new Zeile(el).setName(tr('Suchen')).addText((t) => {
       suche = t.inputEl;
       t.setPlaceholder(tr('Kapitel, Buch oder Sammlung')).onChange(() => { selbstGesucht = true; zeige(); });
@@ -262,7 +292,8 @@ class Zuordnen extends Modal {
     const zaehle = () => {
       const seiten = buecher.flatMap((g) => g.buch.abschnitte.filter((a) => a.seiten && !a.seiten.einheit && gewaehlt.has(schluessel(g, a)))).reduce((n, a) => n + k.seitenzahl(a.seiten), 0);
       for (const { alle, zeilen } of gruppen) alle.setText(zeilen.some((x) => !x.zeile.hidden && !gewaehlt.has(x.id)) ? tr('Alle') : tr('Keines'));
-      stand.setText(tr`${gewaehlt.size} Kapitel gewählt${seiten ? tr`, ${seiten} Seiten` : ''}`);
+      const ausBibel = reihen(bibel.text).flat().length;
+      stand.setText(tr`${gewaehlt.size} Kapitel gewählt${seiten ? tr`, ${seiten} Seiten` : ''}${ausBibel ? tr`, dazu ${ausBibel} aus der Bibel` : ''}`);
     };
     // Einmal aufbauen und beim Tippen nur ein- und ausblenden, sonst ruckelt es bei vielen Büchern.
     const gruppen = buecher.map((g) => {
@@ -315,7 +346,8 @@ class Zuordnen extends Modal {
           }).filter((x) => x.alt.join() !== x.neu.join());
           if (aendern.length) await plugin.aendere(g.datei, (t) => aendern.reduce((s, x) => k.setzeMarken(s, x.id, x.neu), t));
         }
-        if (termin) await plugin.aenderePlan((t, erste) => setzeTermin(t, [alt, neu], erste && neu ? { marke: neu, datum } : null), !!neu);
+        const bibeltext = zumSpeichern(bibel.text.replace(/\|/g, ' ').trim());
+        if (termin) await plugin.aenderePlan((t, erste) => setzeTermin(t, [alt, neu], erste && neu ? { marke: neu, datum, ...(bibeltext ? { bibel: { text: bibeltext, ab: k.istDatum(bibel.ab) ? bibel.ab : '' } } : {}) } : null), !!neu);
         else { plugin.daten.lehrstueck = neu; await plugin.sichere(); }
         this.close();
         plugin.zeichne();
@@ -328,7 +360,9 @@ class Zuordnen extends Modal {
       if (!neu) return void new Notice(tr('Bitte einen Namen angeben.'));
       if (!(alt && l.gleicheMarke(neu, alt)) && vorhandene.some((v) => gleicherName(v, name))) return void new Notice(tr`„${l.markenName(neu)}“ gibt es schon.`);
       if (termin && !k.istDatum(datum)) return void new Notice(tr('Bitte ein Datum angeben.'));
-      if (!gewaehlt.size) return void new Notice(tr('Bitte mindestens ein Kapitel wählen.'));
+      const unklar = bibel.text.split('+').flatMap((x) => liesStellen(x).unklar);
+      if (unklar.length && plugin.daten.bibel) return void new Notice(tr`Nicht erkannt: ${unklar.join('; ')}`);
+      if (!gewaehlt.size && !reihen(bibel.text).length) return void new Notice(tr('Bitte mindestens ein Kapitel wählen.'));
       void schreibe(neu);
     }));
   }
@@ -438,10 +472,10 @@ export function startblock(el: HTMLElement, plugin: Lesefortschritt, buecher: Ge
   const bibel = heuteInDerBibel(plugin, heute);
   if (bibel) feld('book-marked', bibel.oben, bibel.unten, 'bibel');
   const naechster = plugin.planung.termine.filter((x) => x.datum >= heute).sort((x, y) => x.datum.localeCompare(y.datum))
-    .map((x) => ({ ...x, p: l.plan(buecher, x.marke, x.datum, heute) })).find(({ p }) => p.kapitel.length);
+    .map((x) => { const teil = bibelteil(plugin, x.marke); return { ...x, p: l.plan(buecher, x.marke, x.datum, heute), b: teil && terminstand(teil, plugin.bibel.lesungen, x.datum, heute) }; }).find(({ p, b }) => p.kapitel.length || b);
   if (naechster) {
-    const { marke, datum, p } = naechster, bis = l.tageBis(heute, datum);
-    feld('calendar', l.markenName(marke), [bis ? tr`noch ${tageText(bis)}` : tr('heute'), p.offen ? `${p.offen}\u00a0${k.WORT[p.einheit].viele}` : ''].filter(Boolean).join(', '), 'planen');
+    const { marke, datum, p, b } = naechster, bis = l.tageBis(heute, datum);
+    feld('calendar', l.markenName(marke), [bis ? tr`noch ${tageText(bis)}` : tr('heute'), p.offen ? `${p.offen}\u00a0${k.WORT[p.einheit].viele}` : '', b?.offen ? (b.offen === 1 ? tr('1\u00a0Bibelkapitel') : tr`${b.offen}\u00a0Bibelkapitel`) : ''].filter(Boolean).join(', '), 'planen');
   }
   for (const ziel of plugin.planung.ziele) {
     const { ist } = r.zielstand(ziel, buecher, heute);

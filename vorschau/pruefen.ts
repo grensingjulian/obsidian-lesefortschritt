@@ -1422,6 +1422,72 @@ const bibeljahr = async ({ s, thema, zuBereich, breit }: Seite) => {
   assert.equal(await bibelnotiz(), text);
 };
 
+/** Termine mit Teilen der Bibel in „Planen“, auch ganz ohne Buchkapitel */
+const terminbibel = async ({ s, thema, zuBereich, hinweis }: Seite) => {
+  await zuBereich('Planen');
+  await s.getByText('Neuer Termin').click();
+  await s.getByLabel('Name', { exact: true }).fill('Hauskreis');
+  await s.getByLabel('Datum').fill('2026-12-27');
+  const modal = s.locator('.modal'), tippe = (x: string) => modal.getByRole('button', { name: x, exact: true }).click();
+  await modal.locator('summary', { hasText: /^Teile der Bibel$/ }).click();
+  await modal.getByText('Einzelne Bücher und Kapitel').click();
+  await tippe('Galater');
+  await tippe('Römer');
+  await modal.getByLabel('Letztes Kapitel').selectOption('3');
+  await modal.getByText('Teile der Bibel: Röm 1–3; Gal').waitFor();
+  await modal.getByText('0 Kapitel gewählt, dazu 9 aus der Bibel').waitFor();
+  assert.equal(await modal.getByLabel('Gelesenes zählt ab').inputValue(), '2026-12-24');
+  assert.equal(await s.evaluate(() => document.documentElement.scrollWidth), 390);
+  await s.screenshot({ path: `vorschau/terminbibel-${thema}.png` });
+  await modal.getByLabel('Was').fill('Röm 1–3; Quatsch');
+  await s.getByText('Speichern', { exact: true }).click();
+  await hinweis('Nicht erkannt: Quatsch');
+  await modal.getByLabel('Was').fill('Röm 1–3; Gal');
+  await s.getByText('Speichern', { exact: true }).click();
+  const plannotiz = (x: string) => s.waitForFunction((y: string) => (window as any).texte['Lesenotizen/Leseplan.md'].includes(y), x);
+  await plannotiz('- 2026-12-27 | #termin/Hauskreis | Bibel ab 2026-12-24: Röm 1–3; Gal\n');
+  const kreis = s.locator('.lf-pruefung', { hasText: 'Hauskreis' });
+  await kreis.getByText('Noch 9 von 9 Bibelkapiteln').waitFor();
+  await kreis.getByText('Heute: Röm 1–3').waitFor();
+  await kreis.getByLabel('Röm 1: offen').click();
+  await kreis.getByText('Heute: Röm 2–3').waitFor();
+  await kreis.getByText('1 von 9 Kapiteln gelesen').waitFor();
+  await kreis.getByText('Alles gelesen', { exact: true }).click();
+  await kreis.getByText('Heute geschafft').waitFor();
+  await kreis.locator('summary', { hasText: '6 weitere Kapitel' }).click();
+  await s.waitForTimeout(300); // Nach dem Abhaken wird noch einmal neu gezeichnet
+  await kreis.screenshot({ path: `vorschau/terminbibel-karte-${thema}.png` });
+  // Umbenennen behält die Bibelteile, Löschen nimmt sie mit
+  await s.getByLabel('Termin Hauskreis ändern').click();
+  await s.getByLabel('Name', { exact: true }).fill('Kreis');
+  await s.getByText('Speichern', { exact: true }).click();
+  await plannotiz('#termin/Kreis | Bibel ab 2026-12-24: Röm 1–3; Gal\n');
+  await s.getByLabel('Termin Kreis ändern').click();
+  await modal.getByText('Löschen', { exact: true }).click();
+  await modal.getByText('Wirklich löschen?').click();
+  await s.getByLabel('Termin Kreis ändern').waitFor({ state: 'detached' });
+  // Buchkapitel und Bibel in einem Termin, von Hand in die Notiz geschrieben
+  await s.evaluate(() => { const w = window as any, p = 'Lesenotizen/Leseplan.md'; w.setze(p, `${w.texte[p]}\n- 2026-12-30 | #termin/Examen | Bibel: Mk\n`); w.setze('Beispiel-Dogmatik.md', w.texte['Beispiel-Dogmatik.md'].replace(/^(- \[.\] 3\.2 Sünde.*)$/m, '$1 #termin/Examen')); });
+  const examen = s.locator('.lf-pruefung', { hasText: 'Examen' });
+  await examen.getByText(/^Noch \d+ von \d+ Seiten, noch 16 von 16 Bibelkapiteln$/).waitFor();
+  await examen.locator('.lf-planbuch-kopf', { hasText: 'Beispiel-Dogmatik' }).waitFor();
+  await zuBereich('Bücher');
+  await s.locator('.lf-blockfeld', { hasText: 'Examen' }).getByText(/16\sBibelkapitel/).waitFor();
+  await zuBereich('Planen');
+  await examen.locator('.lf-planbuch-kopf', { hasText: 'Mk · 0 von 16 Kapiteln gelesen' }).click();
+  await s.locator('.lf-reiter [aria-current=true]', { hasText: 'Bibel' }).waitFor();
+  // Ohne den Bereich „Bibel“ zählen nur die Bücher, die Notiz bleibt
+  await s.evaluate(() => (window as any).plugin.merke({ bibel: false }));
+  await zuBereich('Planen');
+  await examen.waitFor();
+  assert.equal(await s.locator('.lf-planbibel').count(), 0);
+  await s.getByLabel('Termin Examen ändern').click();
+  assert.equal(await modal.getByText('Teile der Bibel').count(), 0);
+  await s.getByText('Speichern', { exact: true }).click();
+  await modal.waitFor({ state: 'detached' });
+  await plannotiz('#termin/Examen | Bibel: Mk\n');
+};
+
 /** Wann die Uhr genau startete, hängt davon ab, wie schnell der Rechner war. */
 const ohneEile = (x: Stand): Stand => JSON.parse(JSON.stringify(x).replace(/\b179\d{10}\b/g, String(+JETZT)));
 const strecke: [string, (h: Seite) => Promise<void>][] = [['lesen', lesen], ['anlegen', anlegen], ['statistik', statistik], ['notizen', notizen]];
@@ -1509,6 +1575,15 @@ async function englisch({ s }: Seite, thema: string) {
   await s.getByText('Deadlines', { exact: true }).waitFor();
   await pruefe('Plan');
   await dialog('New deadline');
+  await s.getByText('New deadline', { exact: true }).click();
+  await s.locator('summary', { hasText: /^Parts of the Bible$/ }).click();
+  await s.getByText('Single books and chapters', { exact: true }).click();
+  await s.getByRole('button', { name: 'Romans', exact: true }).click();
+  await s.getByLabel('Last chapter').selectOption('8');
+  assert.equal(await s.getByLabel('What', { exact: true }).inputValue(), 'Rom 1–8');
+  await pruefe('Parts of the Bible');
+  await s.keyboard.press('Escape');
+  await s.locator('.modal').waitFor({ state: 'detached' });
   await reiter('Statistics');
   await s.getByText('Total reading time', { exact: true }).waitFor();
   await pruefe('Statistics');
@@ -1558,7 +1633,7 @@ if (NEU) {
     await englisch(h, thema);
     assert.deepEqual(h.fehler, []);
     await h.s.close();
-  }], allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('bibel', bibel), allein('bibeljahr', bibeljahr, BIBELJAHR), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
+  }], allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('bibel', bibel), allein('terminbibel', terminbibel), allein('bibeljahr', bibeljahr, BIBELJAHR), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
   const offen = abschnitte.flatMap(([name, pruefe]) => ['light', 'dark'].map((thema) => async () => {
     const beginn = Date.now();
     try { await pruefe(thema); } catch (e) { process.exitCode = 1; console.error(`${name} ${thema}: FEHLER\n`, e); return; }

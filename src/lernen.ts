@@ -19,8 +19,9 @@ export const markenName = (marke: string) => marke.slice(marke.indexOf('/') + 1)
 export const gleicheMarke = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export const hatMarke = (a: Abschnitt, marke: string) => a.marken.some((m) => gleicheMarke(m, marke));
 
-export function alleMarken(buecher: { buch: Buch }[], art: Art): string[] {
-  const r = new Map<string, string>();
+/** `dazu`: Marken, die an keinem Kapitel stehen, etwa Termine nur mit Bibelteilen */
+export function alleMarken(buecher: { buch: Buch }[], art: Art, dazu: string[] = []): string[] {
+  const r = new Map<string, string>(dazu.map((m) => [m.toLowerCase(), m]));
   for (const { buch } of buecher) for (const a of buch.abschnitte) for (const m of a.marken) {
     if (VORSILBEN[art].some((v) => m.toLowerCase().startsWith(`${v}/`)) && !r.has(m.toLowerCase())) r.set(m.toLowerCase(), m);
   }
