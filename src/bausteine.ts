@@ -31,6 +31,7 @@ export function auswahl(el: HTMLElement, name: string, werte: [string, string][]
   for (const [v, text] of werte) s.createEl('option', { text, value: v });
   s.value = wert;
   s.addEventListener('change', () => neu(s.value));
+  return s;
 }
 export function knopf(el: HTMLElement, text: string, tut: () => void, wichtig = false) {
   const b = el.createEl('button', { text, cls: wichtig ? 'mod-cta' : '' });

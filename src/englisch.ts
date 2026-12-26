@@ -592,6 +592,15 @@ export const EN: Record<string, string> = {
   'Neuer Leseplan': 'New reading plan',
   'Vorlage': 'Template',
   'Eigene Auswahl': 'Custom selection',
+  'Teile der Bibel wählen': 'Choose parts of the Bible',
+  // bibelauswahl.ts
+  'Teile der Bibel': 'Parts of the Bible',
+  'Einzelne Bücher und Kapitel': 'Single books and chapters',
+  '{0}, Kapitel': '{0}, chapters',
+  'Erstes Kapitel': 'First chapter',
+  'bis': 'to',
+  'Letztes Kapitel': 'Last chapter',
+  // bibeldialoge.ts
   'Fastenzeit, Hauskreis …': 'Lent, home group …',
   'Mk; Röm 1–8 + Ps': 'Mark; Rom 1–8 + Ps',
   'Strichpunkt heißt nacheinander, Plus heißt nebeneinander: „Gen–Mal + Mt–Offb“ gibt jeden Tag etwas aus beiden Testamenten.': 'A semicolon means one after the other, a plus means side by side: “Gen–Mal + Matt–Rev” gives you something from both testaments every day.',

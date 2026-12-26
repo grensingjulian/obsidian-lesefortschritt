@@ -1,9 +1,10 @@
 // Bibellesen und Bibelleseplan: Stellen lesen, Protokoll, Verteilung auf Tage. Reine Logik ohne Obsidian.
-import { bibelstellen, buchKurz, BUCHZAHL, buchZu, kapitelzahl, NAMEN, zeigeStellen, type Bibelstelle } from './bibel.ts';
+import { bibelstellen, buchKurz, buchName, BUCHZAHL, buchZu, kapitelzahl, NAMEN, zeigeStellen, type Bibelstelle } from './bibel.ts';
 import { VERSE } from './bibelverse.ts';
 import { haengeAn, istDatum, letzteTage, PROTOKOLL } from './kern.ts';
 import { ersetze } from './leseplan.ts';
 import { plusTage, tageBis } from './lernen.ts';
+import { tr } from './sprache.ts';
 
 /** Buch × 1000 + Kapitel */
 export type Kapitel = number;
@@ -38,6 +39,12 @@ const dabei = (buch: number) => spaet || !SPAET.has(buch);
 export const GRUPPEN: { name: string; erzaehlt: boolean; propheten: boolean; buecher: () => number[] }[] = ([['Mose¦Bücher', 'Gen', 'Dtn'], ['Geschichtsbücher', 'Jos', '2 Makk'], ['Weisheit und Psalmen', 'Ijob', 'Sir'], ['Propheten', 'Jes', 'Mal'],
   ['Evangelien und Apostelgeschichte', 'Mt', 'Apg'], ['Paulusbriefe', 'Röm', 'Phlm'], ['Weitere Briefe und Offenbarung', 'Hebr', 'Offb']] as const)
   .map(([name, von, bis]) => ({ name, erzaehlt: ['Gen', 'Jos', 'Mt'].includes(von), propheten: von === 'Jes', buecher: () => Array.from({ length: nr(bis) - nr(von) + 1 }, (_, i) => nr(von) + i).filter(dabei) }));
+/** So viele Gruppen gehören zum Alten Testament. */
+export const GRUPPEN_AT = 4;
+/** Die beiden Testamente und darunter die Gruppen, zum Auswählen */
+export const TEILE: { name: string; buecher: () => number[] }[] = [
+  { name: 'Altes Testament', buecher: () => GRUPPEN.slice(0, GRUPPEN_AT).flatMap((g) => g.buecher()) },
+  { name: 'Neues Testament', buecher: () => GRUPPEN.slice(GRUPPEN_AT).flatMap((g) => g.buecher()) }, ...GRUPPEN];
 export const kapitelVon = (buch: number): Kapitel[] => Array.from({ length: umfang(buch) }, (_, i) => buch * 1000 + i + 1);
 export const alleKapitel = () => Array.from({ length: BUCHZAHL }, (_, i) => i).filter(dabei).flatMap(kapitelVon);
 const verse = (x: Kapitel) => VERSE[Math.floor(x / 1000)]![x % 1000 - 1]!;
@@ -344,6 +351,73 @@ export function verteileTage(kapitel: Kapitel[], tage: number): Kapitel[][] {
   }
   return r;
 }
+
+// ---------- Umfang eines Plans auswählen ----------
+
+/** Wie `stellenText`, aber „Gen–Mal“ überspringt Spätschriften, die nicht dazugehören. So liest es auch `liesStellen`. */
+function umfangText(stellen: Bibelstelle[]): string {
+  const alle = verbunden(stellen), r: string[] = [];
+  const ganz = (s?: Bibelstelle) => !!s && s.von === 1000 && s.bis === umfang(s.buch) * 1000 + 999;
+  const folgt = (a: Bibelstelle, b: Bibelstelle) => { let i = a.buch + 1; while (i < b.buch && !dabei(i)) i++; return i === b.buch; };
+  for (let i = 0; i < alle.length; i++) {
+    let j = i;
+    while (ganz(alle[j]) && ganz(alle[j + 1]) && folgt(alle[j]!, alle[j + 1]!)) j++;
+    r.push(j > i ? `${buchKurz(alle[i]!.buch)}–${buchKurz(alle[j]!.buch)}` : ganz(alle[i]) ? buchKurz(alle[i]!.buch) : eineStelle(alle[i]!));
+    i = j;
+  }
+  return r.join('; ');
+}
+
+/**
+ * Nimmt Bücher in den Umfang auf (`true` ganz, sonst von Kapitel bis Kapitel) oder heraus (`false`). Was schon da ist, bleibt an seinem Platz.
+ * Neues kommt in die Reihe mit den nächsten Verwandten, dort an seine Stelle in der Bibel. Hat die Reihe eine eigene Ordnung, kommt es ans Ende.
+ */
+export function setzeBuecher(text: string, buecher: number[], wahl: boolean | [von: number, bis: number]): string {
+  const straenge = text.split('+').map((x) => liesStellen(x).stellen).filter((x) => x.length);
+  const fern = (a: number, b: number) => Math.abs(a - b) + (a < nr('Mt') === b < nr('Mt') ? 0 : BUCHZAHL);
+  for (const buch of buecher) {
+    const neu = wahl === false ? [] : [wahl === true ? ganze(buch, 1, umfang(buch)) : ganze(buch, ...wahl)];
+    const da = straenge.find((x) => x.some((s) => s.buch === buch));
+    if (da) da.splice(da.findIndex((s) => s.buch === buch), 1, ...neu);
+    for (const x of straenge) for (let i = x.length - 1; i >= 0; i--) if (x[i]!.buch === buch && x[i] !== neu[0]) x.splice(i, 1);
+    if (da || !neu.length) continue;
+    const weit = straenge.map((x) => Math.min(...x.map((s) => fern(s.buch, buch)))), ziel = straenge[weit.indexOf(Math.min(...weit))];
+    if (!ziel?.length) { straenge.push(neu); continue; }
+    const danach = ziel.every((s, i) => !i || ziel[i - 1]!.buch <= s.buch) ? ziel.findIndex((s) => s.buch > buch) : -1;
+    ziel.splice(danach < 0 ? ziel.length : danach, 0, ...neu);
+  }
+  return straenge.filter((x) => x.length).map(umfangText).join(' + ');
+}
+
+export interface Buchwahl { stand: 'ganz' | 'teils' | 'nicht'; /** Gewählte Kapitel */ kapitel: Kapitel[]; /** „Röm 1–8“, bei mehreren Stücken „Ps …“ */ text: string }
+/** Was von jedem Buch im Umfang steht */
+export function buchwahl(text: string): (buch: number) => Buchwahl {
+  const je = new Map<number, Bibelstelle[]>();
+  for (const s of text.split('+').flatMap((x) => liesStellen(x).stellen)) je.set(s.buch, [...(je.get(s.buch) ?? []), s]);
+  return (buch) => {
+    const stellen = je.get(buch) ?? [], kapitel = kapitelIn(stellen), da = new Set(kapitel), kurz = zeigeStellen(buchKurz(buch));
+    const stand = !kapitel.length ? 'nicht' : kapitelVon(buch).every((x) => da.has(x)) ? 'ganz' : 'teils';
+    const teil = stand === 'teils' ? stellenAnzeige(stellen) : kurz;
+    return { stand, kapitel, text: teil.includes(';') ? `${kurz} …` : teil };
+  };
+}
+
+/** Name für einen Plan mit diesem Umfang: „Paulusbriefe, Psalmen“ */
+export function planName(text: string): string {
+  const wahl = buchwahl(text), offen = new Set(reihen(text).flat().map((x) => Math.floor(x / 1000))), namen: string[] = [];
+  for (const t of [{ name: 'Ganze Bibel', buecher: () => TEILE.slice(0, 2).flatMap((x) => x.buecher()) }, ...TEILE]) {
+    const buecher = t.buecher();
+    if (!buecher.every((x) => offen.has(x) && wahl(x).stand === 'ganz')) continue;
+    namen.push(tr(t.name));
+    for (const x of buecher) offen.delete(x);
+  }
+  for (const x of offen) namen.push(wahl(x).stand === 'ganz' ? buchName(x) : wahl(x).text);
+  let n = namen.length;
+  while (n > 1 && namen.slice(0, n).join(', ').length > 45) n--;
+  return `${namen.slice(0, n).join(', ')}${n < namen.length ? ' …' : ''}`;
+}
+/** Vorschlag für die Dauer: etwa drei Kapitel am Tag, wie bei der Bibel in einem Jahr */
+export const vorschlagTage = (text: string) => Math.max(1, Math.round(reihen(text).flat().length / 3));
 
 export type Tagstand = 'frei' | 'puenktlich' | 'spaet' | 'offen' | 'heute' | 'kommt';
 export interface Plantag { datum: string; kapitel: Kapitel[]; stand: Tagstand }

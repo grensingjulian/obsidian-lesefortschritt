@@ -4,12 +4,13 @@ import * as b from './bibellesen.ts';
 import * as k from './kern.ts';
 import { tageBis } from './lernen.ts';
 import type Lesefortschritt from './main.ts';
-import { knopf, loeschknopf, meldung, Zeile } from './bausteine.ts';
+import { bildknopf, knopf, loeschknopf, meldung, Zeile } from './bausteine.ts';
 import type { Uhr } from './typen.ts';
 import { alleBuecher, liesStrichliste, strichName } from './strichliste.ts';
 import { FotoLesen } from './foto.ts';
 import { liesStriche, strichauftrag } from './scan.ts';
 import { beruehrt, zeigeStellen, zumSpeichern } from './bibel.ts';
+import { bibelauswahl } from './bibelauswahl.ts';
 import { gebiet, tr } from './sprache.ts';
 
 const anzahl = (n: number) => (n === 1 ? tr('1\u00a0Kapitel') : tr`${n.toLocaleString(gebiet())}\u00a0Kapitel`);
@@ -83,25 +84,52 @@ export class BibelplanDialog extends Modal {
     const vorlagen = b.VORLAGEN.map((v) => ({ ...v, name: tr(v.name), text: zeigeStellen(v.text) })), erste = vorlagen[0]!;
     const p: b.Bibelplan = alt ? { ...alt, text: zeigeStellen(alt.text) } : { name: erste.name, von: heute, bis: b.endeNach(heute, erste.tage), text: erste.text, neuAb: '' };
     const felder: Partial<Record<'name' | 'text' | 'von' | 'bis', { setValue(v: string): unknown }>> = {};
-    if (!alt) new Zeile(el).setName(tr('Vorlage')).addDropdown((d) => d
-      .addOptions({ ...Object.fromEntries(vorlagen.map((v, i) => [String(i), v.name])), [EIGENE]: tr('Eigene Auswahl') }).setValue('0').onChange((v) => {
-        const vorlage = vorlagen[Number(v)];
-        Object.assign(p, vorlage ? { name: vorlage.name, text: vorlage.text, bis: b.endeNach(p.von, vorlage.tage) } : { name: '', text: '' });
-        for (const f of ['name', 'text', 'bis'] as const) felder[f]!.setValue(p[f]);
-        zeige();
-      }));
+    /** Bei eigener Auswahl folgen Name und Ende dem Umfang, bis man sie selbst ändert. */
+    let eigene = !!alt, nameVorschlag = '', endeVorschlag = p.bis;
+    const passe = () => {
+      if (alt || !eigene) return;
+      if (!p.name.trim() || p.name === nameVorschlag) felder.name!.setValue(p.name = nameVorschlag = b.planName(p.text));
+      if (p.bis === endeVorschlag && k.istDatum(p.von) && b.reihen(p.text).length) felder.bis!.setValue(p.bis = endeVorschlag = b.endeNach(p.von, b.vorschlagTage(p.text)));
+    };
+    const waehle = (v: string) => {
+      const vorlage = vorlagen[Number(v)];
+      eigene = !vorlage;
+      nameVorschlag = '';
+      Object.assign(p, vorlage ? { name: vorlage.name, text: vorlage.text, bis: endeVorschlag = b.endeNach(p.von, vorlage.tage) } : { name: '', text: '' });
+      for (const f of ['name', 'text', 'bis'] as const) felder[f]!.setValue(p[f]);
+      zeige();
+    };
+    let vorlagenfeld: { setValue(v: string): unknown } | null = null;
+    if (!alt) new Zeile(el).setName(tr('Vorlage')).addDropdown((d) => {
+      vorlagenfeld = d.addOptions({ ...Object.fromEntries(vorlagen.map((v, i) => [String(i), v.name])), [EIGENE]: tr('Eigene Auswahl') }).setValue('0').onChange(waehle);
+    });
     const feld = (name: string, f: 'name' | 'text' | 'von' | 'bis', hinweis = '') => new Zeile(el).setName(name).addText((t) => {
       felder[f] = t;
       if (f === 'von' || f === 'bis') t.inputEl.type = 'date';
       t.setPlaceholder(hinweis).setValue(p[f]).onChange((v) => {
         // Ein späterer Beginn verschiebt den ganzen Plan.
-        if (f === 'von' && k.istDatum(v) && k.istDatum(p.von) && k.istDatum(p.bis) && !alt) { p.bis = b.endeNach(v, tageBis(p.von, p.bis) + 1); felder.bis!.setValue(p.bis); }
+        if (f === 'von' && k.istDatum(v) && k.istDatum(p.von) && k.istDatum(p.bis) && !alt) {
+          const vorgeschlagen = p.bis === endeVorschlag;
+          felder.bis!.setValue(p.bis = b.endeNach(v, tageBis(p.von, p.bis) + 1));
+          if (vorgeschlagen) endeVorschlag = p.bis;
+        }
         p[f] = v;
+        if (f === 'text') passe();
         zeige();
       });
     });
     feld(tr('Name'), 'name', tr('Fastenzeit, Hauskreis …'));
     feld(tr('Was'), 'text', tr('Mk; Röm 1–8 + Ps'));
+    const teile = el.createDiv(), zurAuswahl = bildknopf(teile, 'list', tr('Teile der Bibel wählen'), () => {
+      vorlagenfeld?.setValue(EIGENE);
+      waehle(EIGENE);
+      wahlfeld.querySelector('button')?.focus();
+    }, 'lf-zurauswahl');
+    const wahlfeld = teile.createDiv(), zeigeWahl = bibelauswahl(wahlfeld, () => p.text, (text) => {
+      felder.text!.setValue(p.text = zeigeStellen(text));
+      passe();
+      zeige();
+    });
     const hilfe = el.createDiv({ cls: 'lf-leise', text: tr('Strichpunkt heißt nacheinander, Plus heißt nebeneinander: „Gen–Mal + Mt–Offb“ gibt jeden Tag etwas aus beiden Testamenten.') });
     hilfe.addClass('lf-planhilfe');
     feld(tr('Beginn'), 'von');
@@ -117,6 +145,9 @@ export class BibelplanDialog extends Modal {
       return tage < 1 ? tr('Das Ende liegt vor dem Beginn.') : tage > b.HOECHSTENS ? tr('Ein Plan darf höchstens fünf Jahre dauern.') : '';
     };
     const zeige = () => {
+      zurAuswahl.hidden = eigene;
+      wahlfeld.hidden = !eigene;
+      if (eigene) zeigeWahl();
       schau.empty();
       const f = fehler();
       if (f) return void schau.createDiv({ cls: 'lf-leise', text: f });

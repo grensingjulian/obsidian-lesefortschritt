@@ -1222,7 +1222,7 @@ const breiten = async (h: Seite) => {
 };
 
 /** Vom leeren Vault bis zum ersten Leseplan: abhaken, zurücknehmen, Bibelkarte, Uhr. */
-const bibel = async ({ s, zuBereich, notiz, hinweis, zu }: Seite) => {
+const bibel = async ({ s, thema, breit, zuBereich, notiz, hinweis, zu }: Seite) => {
   const bibelnotiz = () => s.evaluate(() => (window as any).texte['Lesenotizen/Bibellesen.md'] as string | undefined);
   const steht = (x: string, da = true) => s.waitForFunction(([y, z]: [string, boolean]) => ((window as any).texte['Lesenotizen/Bibellesen.md'] ?? '').includes(y) === z, [x, da] as [string, boolean]);
   const kachel = (buch: string, stand: string) => s.getByLabel(`${buch}: ${stand} Kapiteln gelesen`);
@@ -1239,6 +1239,43 @@ const bibel = async ({ s, zuBereich, notiz, hinweis, zu }: Seite) => {
   await s.getByText('Speichern', { exact: true }).click();
   await s.getByText('Heute: Gen 1–3').waitFor();
   await steht('- Bibel in einem Jahr | 2026-12-24 bis 2027-12-23 | Gen–Offb');
+  // Eigene Auswahl: Teile antippen, Name und Ende folgen, bis man sie selbst ändert
+  await s.getByText('Weiterer Plan').click();
+  const dialog = s.locator('.modal'), chip = (x: string) => dialog.getByRole('button', { name: x, exact: true }), was = dialog.getByLabel('Was');
+  const felder = async (...x: string[]) => assert.deepEqual([await was.inputValue(), await dialog.getByLabel('Name').inputValue(), await dialog.getByLabel('Ende', { exact: true }).inputValue()], x);
+  assert.equal(await chip('Paulusbriefe').isVisible(), false, 'Vorlagen brauchen keine Auswahl');
+  await chip('Teile der Bibel wählen').click();
+  assert.equal(await chip('Teile der Bibel wählen').isVisible(), false);
+  await dialog.getByText('Bitte angeben, was gelesen werden soll.').waitFor();
+  await chip('Neues Testament').click();
+  await felder('Mt–Offb', 'Neues Testament', '2027-03-20');
+  assert.equal(await chip('Paulusbriefe').getAttribute('aria-pressed'), 'true');
+  await chip('Neues Testament').click();
+  await felder('', '', '2027-03-20');
+  await chip('Paulusbriefe').click();
+  await dialog.getByText('Einzelne Bücher und Kapitel').click();
+  await chip('Psalmen').click();
+  await dialog.getByLabel('Letztes Kapitel').selectOption('41');
+  await felder('Ps 1–41; Röm–Phlm', 'Paulusbriefe, Ps 1–41', '2027-02-04');
+  assert.equal(await chip('Weisheit und Psalmen').getAttribute('aria-pressed'), 'mixed');
+  await dialog.getByLabel('Erstes Kapitel').selectOption('50');
+  assert.equal(await was.inputValue(), 'Ps 50; Röm–Phlm');
+  await dialog.getByLabel('Letztes Kapitel').selectOption('72');
+  await chip('Römer').click();
+  await dialog.getByLabel('Name').fill('Winter');
+  await chip('Hebräer').click();
+  assert.equal(await breit(), 390);
+  await s.screenshot({ path: `vorschau/bibelauswahl-${thema}.png` });
+  await felder('Ps 50–72; 1 Kor–Hebr', 'Winter', '2027-01-28');
+  await s.getByText('Speichern', { exact: true }).click();
+  await steht('- Winter | 2026-12-24 bis 2027-01-28 | Ps 50–72; 1 Kor–Hebr');
+  // Beim Ändern steht die Auswahl gleich da, Name und Ende bleiben
+  await s.getByLabel('Leseplan Winter ändern').click();
+  await chip('Evangelien und Apostelgeschichte').click();
+  await felder('Ps 50–72; Mt–Apg; 1 Kor–Hebr', 'Winter', '2027-01-28');
+  await dialog.getByText('Löschen', { exact: true }).click();
+  await dialog.getByText('Wirklich löschen?').click();
+  await steht('- Winter', false);
   // Ein Kapitel abhaken, den Haken zurücknehmen, dann den ganzen Tag
   await s.getByLabel('Gen 1: offen').click();
   await s.getByText('Heute: Gen 2–3').waitFor();
@@ -1523,6 +1560,15 @@ async function englisch({ s }: Seite, thema: string) {
   await s.getByLabel(/^Hebrews, written: 60–70\sAD \(uncertain\)\. The author is unknown/).click();
   await pruefe('Timeline');
   await dialog('Another plan');
+  await s.getByText('Another plan', { exact: true }).click();
+  await s.getByText('Choose parts of the Bible', { exact: true }).click();
+  await s.getByText('Single books and chapters', { exact: true }).click();
+  await s.getByRole('button', { name: 'Romans', exact: true }).click();
+  await s.getByLabel('Last chapter').selectOption('8');
+  assert.equal(await s.getByLabel('What', { exact: true }).inputValue(), 'Rom 1–8');
+  await pruefe('Parts of the Bible');
+  await s.keyboard.press('Escape');
+  await s.locator('.modal').waitFor({ state: 'detached' });
   await dialog('Enter or paste');
   assert.equal(await notizen(), vorher, 'die Notizen bleiben');
   // Englische Eingabe, deutsche Notiz
