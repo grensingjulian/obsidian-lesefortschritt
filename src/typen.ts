@@ -1,6 +1,7 @@
 // Was die Teile der Oberfläche gemeinsam kennen.
 import type { TFile } from 'obsidian';
 import type * as k from './kern.ts';
+import * as aw from './auswertung.ts';
 import type * as scan from './scan.ts';
 import type * as n from './notizen.ts';
 import type { Ziel } from './rueckblick.ts';
@@ -17,7 +18,7 @@ export type Buchreiter = 'kapitel' | 'notizen' | 'verlauf' | 'buch';
 export interface Uhr extends k.Lauf { pfad: string; abschnitt: string; seite: number | null;
   /** Zeitzone beim Start, in Minuten östlich von UTC. Fehlt bei Uhren aus Versionen vor 0.17. */
   versatz?: number }
-export interface Daten { uhr: Uhr | null; buch: string; mass: k.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; /** Lesenotizen, die noch nicht gespeichert sind, je Buchpfad; `entwurf` nur noch zum Übernehmen */ entwuerfe: n.Entwuerfe['entwuerfe']; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe; thema: string; stand: '' | k.Stand; lehrstueck: string; zitat: boolean;
+export interface Daten { uhr: Uhr | null; buch: string; mass: aw.Mass; menge: 'minuten' | 'seiten'; verlauf: 'tage' | 'monate'; zeitraum: '7' | '30' | '365' | 'alles'; ordnung: 'zuletzt' | 'titel' | 'fortschritt'; buchordner: string; notizordner: string; /** Lesenotizen, die noch nicht gespeichert sind, je Buchpfad; `entwurf` nur noch zum Übernehmen */ entwuerfe: n.Entwuerfe['entwuerfe']; entwurf: { pfad: string; text: string } | null; tiefe: scan.Tiefe; thema: string; stand: '' | k.Stand; lehrstueck: string; zitat: boolean;
   /** Form der Fundstelle beim Kopieren von Zitaten, `literatur` hängt die Bücher an */
   fundstelle: Fundstelle; literatur: boolean;
   /** Pfade von Büchern, die trotz Ähnlichkeit verschieden sind */

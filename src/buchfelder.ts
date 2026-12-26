@@ -1,6 +1,7 @@
 // Felder, die beim Anlegen und Bearbeiten eines Buchs gleich sind.
 import { Modal, Notice, type App } from 'obsidian';
 import * as k from './kern.ts';
+import { liesInhalt } from './inhalt.ts';
 import * as isbn from './isbn.ts';
 import * as scan from './scan.ts';
 import * as doi from './doi.ts';
@@ -98,7 +99,7 @@ export function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v:
   const zeige = () => {
     vorschau.empty();
     if (!feld.value.trim()) return;
-    const inhalt = k.liesInhalt(feld.value, einheit(), gesamt());
+    const inhalt = liesInhalt(feld.value, einheit(), gesamt());
     for (const h of inhalt.hinweise) vorschau.createDiv({ cls: 'lf-hinweis', text: h });
     const roh = ergebnis();
     const buch = k.parseBuch(inhalt.ende && einheit() !== '%' ? roh.replace(/^---\n/, `---\nseiten: ${inhalt.ende}\n`) : roh);
@@ -106,7 +107,7 @@ export function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v:
     // Lange Verzeichnisse einklappen, sonst rutscht der Knopf zum Anlegen weit aus dem Bild.
     const liste = vorschau.createEl('details');
     liste.open = buch.abschnitte.length <= 8;
-    liste.createEl('summary', { text: tr`${k.kapitelzahl(buch.abschnitte.length)} erkannt${buch.endeOffen ? (einheit() ? tr(', letzte Nummer fehlt') : tr(', Seitenzahl des Buchs fehlt')) : ''}` });
+    liste.createEl('summary', { text: tr`${k.kapitelText(buch.abschnitte.length)} erkannt${buch.endeOffen ? (einheit() ? tr(', letzte Nummer fehlt') : tr(', Seitenzahl des Buchs fehlt')) : ''}` });
     for (const a of buch.abschnitte) {
       liste.createDiv({ text: `${k.kapitelname(a)}: ${!a.seiten ? (einheit() ? tr('ohne Angabe') : tr('ohne Seite')) : a === letztes && buch.endeOffen ? tr`ab ${k.ortFest(a.seiten.von, einheit())}, Ende unklar` : k.seitenFest(a.seiten)}` });
     }

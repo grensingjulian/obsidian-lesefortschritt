@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as k from '../src/kern.ts';
+import * as aw from '../src/auswertung.ts';
 import * as n from '../src/notizen.ts';
 import * as r from '../src/rueckblick.ts';
 
@@ -72,8 +73,8 @@ test('Monatsblatt: meistgelesenes Buch zuerst, fertige auch ohne Lesezeit', () =
 
 test('Über Mitternacht zählen beide Tage, auch über den Jahreswechsel', () => {
   const b = buch([s('2026-12-30', 90, '23:30'), s('2026-12-31', 90, '23:30')], ['Theologie']);
-  assert.deepEqual([...k.minutenJeTag(b.buch.sitzungen)], [['2026-12-30', 30], ['2026-12-31', 90], ['2027-01-01', 60]]);
-  assert.deepEqual([...k.minutenJeTag(k.parseBuch(`- [ ] A (ab S. 1)\n\n## Leseprotokoll\n${s('2026-12-30', 1440, '23:00')}`).sitzungen)], [['2026-12-30', 60], ['2026-12-31', 1380]]);
+  assert.deepEqual([...aw.minutenJeTag(b.buch.sitzungen)], [['2026-12-30', 30], ['2026-12-31', 90], ['2027-01-01', 60]]);
+  assert.deepEqual([...aw.minutenJeTag(k.parseBuch(`- [ ] A (ab S. 1)\n\n## Leseprotokoll\n${s('2026-12-30', 1440, '23:00')}`).sitzungen)], [['2026-12-30', 60], ['2026-12-31', 1380]]);
   assert.deepEqual([...r.monatsblatt([b], '2027-01')].map(([t, x]) => [t, x[0]!.minuten]), [['2027-01-01', 60]]);
   const [alt, neu] = [r.jahr([b], '2026'), r.jahr([b], '2027')];
   assert.deepEqual([alt.minuten, alt.tage, alt.serie, alt.monate[11]], [120, 2, 2, 120]);

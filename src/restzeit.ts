@@ -1,5 +1,6 @@
 // Wie lange ein Buch noch dauert, reine Logik.
-import { minutenJeTag, seitenzahl, summe, letzteTage, type Buch, type Sitzung, type Wert } from './kern.ts';
+import { seitenzahl, type Buch, type Sitzung, type Wert } from './kern.ts';
+import { minutenJeTag, summe, letzteTage } from './auswertung.ts';
 import { plusTage, tageBis } from './lernen.ts';
 import { gebiet, tr } from './sprache.ts';
 

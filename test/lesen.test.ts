@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as k from '../src/kern.ts';
+import * as aw from '../src/auswertung.ts';
 import { zitatDesTages } from '../src/notizen.ts';
 import { passendesZiel } from '../src/rueckblick.ts';
 
@@ -23,7 +24,7 @@ test('Weiterlesen nimmt das zuletzt gelesene Buch, das noch offen ist', () => {
 
 test('Zitat des Tages bleibt am selben Tag und wechselt zwischen den Tagen', () => {
   const alle = Array.from({ length: 12 }, (_, i) => ({ art: i % 3 ? 'Zitat' : 'Gedanke', text: `Text ${i}` }));
-  const tage = k.letzteTage('2026-12-31', 60).map((t) => zitatDesTages(alle, t)!);
+  const tage = aw.letzteTage('2026-12-31', 60).map((t) => zitatDesTages(alle, t)!);
   assert.ok(tage.every((e) => e.art === 'Zitat'));
   assert.ok(new Set(tage).size >= 7, `nur ${new Set(tage).size} von 8`);
   assert.equal(zitatDesTages([...alle].reverse(), '2026-12-24'), zitatDesTages(alle, '2026-12-24'));

@@ -6,6 +6,7 @@ import { EN } from '../src/englisch.ts';
 import * as bibel from '../src/bibel.ts';
 import * as b from '../src/bibellesen.ts';
 import * as k from '../src/kern.ts';
+import { liesInhalt } from '../src/inhalt.ts';
 import * as n from '../src/notizen.ts';
 import * as q from '../src/quelle.ts';
 import * as z from '../src/bibelzeit.ts';
@@ -65,7 +66,7 @@ test('Auch Texte aus festen Listen sind übersetzt', () => {
   const buecher = Array.from({ length: bibel.BUCHZAHL }, (_, i) => z.buchzeit(i)).flatMap((x) => [x.wer, x.dazu]);
   const listen = [...zeiten, ...buecher, ...b.GRUPPEN.map((g) => g.name), ...b.KARTEN.map((x) => x[1]), ...Object.values(b.LEGENDE).flat(), ...b.VORLAGEN.map((v) => v.name),
     ...q.WERKARTEN.map((x) => x[1]), ...q.VERLAGSFELDER.map((x) => x[1]), ...k.STAENDE, ...n.ARTEN, ...Object.values(n.MEHRZAHL), ...feste('buchfelder', 'VORSCHLAEGE'), ...feste('buchfelder', 'AUTOR'),
-    ...feste('ansichten', 'LEHRSTUECKE'), ...feste('ansichten', 'WOCHENTAGE'), ...feste('ansichten', 'MONATE'), ...feste('bibelansicht', 'MONATE'), ...feste('notizdialog', 'HINWEISE')];
+    ...feste('planen', 'LEHRSTUECKE'), ...feste('kalender', 'WOCHENTAGE'), ...feste('kalender', 'MONATE'), ...feste('bibelansicht', 'MONATE'), ...feste('notizdialog', 'HINWEISE')];
   assert.deepEqual(listen.filter((x) => x && /\p{L}/u.test(x) && !(x in EN)), []);
 });
 
@@ -127,7 +128,7 @@ test('Scan-Aufträge folgen der Sprache, die Antworten werden in beiden gelesen'
   // Auch nach dem Zurückschalten
   for (const s of ['en', 'de'] as const) {
     setzeSprache(s);
-    const inhalt = k.liesInhalt('# Part 1\nPreface p. IX\n1. Doctrine of God 55\na. Baptism 190?\nEnd 243');
+    const inhalt = liesInhalt('# Part 1\nPreface p. IX\n1. Doctrine of God 55\na. Baptism 190?\nEnd 243');
     assert.deepEqual(inhalt.zeilen.map((z) => [z.titel, z.teil, z.von]), [['Part 1', true, null], ['Preface', false, k.liesZahl('IX')], ['1. Doctrine of God', false, 55], ['a. Baptism', false, 190]]);
     assert.equal(inhalt.ende, 243);
     assert.deepEqual(liesAbschrift('By faith alone.\n\nPage 123'), { text: 'By faith alone.', seite: '123' });
@@ -143,9 +144,9 @@ test('Keine verwaisten Übersetzungen', () => {
 });
 
 test('Einzahl und Namen, die vom Plugin stammen', () => {
-  assert.deepEqual([k.mitWort(1), k.mitWort(2, 'Nr.'), k.kapitelzahl(1), k.lesezeitzahl(1), k.tageText(1)], ['1\u00a0Seite', '2\u00a0Nummern', '1\u00a0Kapitel', '1 Lesezeit', '1\u00a0Tag']);
+  assert.deepEqual([k.mitWort(1), k.mitWort(2, 'Nr.'), k.kapitelText(1), k.lesezeitzahl(1), k.tageText(1)], ['1\u00a0Seite', '2\u00a0Nummern', '1\u00a0Kapitel', '1 Lesezeit', '1\u00a0Tag']);
   setzeSprache('en');
-  assert.deepEqual([k.mitWort(1), k.mitWort(2), k.kapitelzahl(1), k.kapitelzahl(2), k.lesezeitzahl(1), k.tageText(1)], ['1\u00a0page', '2\u00a0pages', '1\u00a0chapter', '2\u00a0chapters', '1 session', '1\u00a0day']);
+  assert.deepEqual([k.mitWort(1), k.mitWort(2), k.kapitelText(1), k.kapitelText(2), k.lesezeitzahl(1), k.tageText(1)], ['1\u00a0page', '2\u00a0pages', '1\u00a0chapter', '2\u00a0chapters', '1 session', '1\u00a0day']);
   assert.deepEqual(['Ganzes Buch', 'Ganzer Aufsatz', 'Vorspann', 'Gotteslehre'].map(k.kapitelwort), ['Whole book', 'Whole article', 'Front matter', 'Gotteslehre']);
   assert.deepEqual(['Muster, Eva', 'Muster, Eva; Beispiel, Max', 'Muster, Eva et al.'].map(q.alsHg), ['Muster, Eva (ed.)', 'Muster, Eva; Beispiel, Max (eds.)', 'Muster, Eva et al. (eds.)']);
   const quelle = { ...q.OHNE_ANGABEN, titel: 'Gnade', autor: 'Muster, Eva; Beispiel, Max (Hg.)', isbn: '', doi: '', werkart: '' as const, jahr: '2005' };

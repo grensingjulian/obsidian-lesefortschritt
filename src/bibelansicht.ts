@@ -3,6 +3,7 @@ import { Notice, setIcon } from 'obsidian';
 import * as b from './bibellesen.ts';
 import { buchKuerzel, buchName, jeKapitel, kapitelText } from './bibel.ts';
 import * as k from './kern.ts';
+import * as aw from './auswertung.ts';
 import { tageBis } from './lernen.ts';
 import { reihe } from './rueckblick.ts';
 import type Lesefortschritt from './main.ts';
@@ -13,7 +14,7 @@ import { strichName } from './strichliste.ts';
 import { zeittafel } from './zeittafel.ts';
 import { gebiet, tr } from './sprache.ts';
 
-const { datumLang, kapitelzahl: anzahl, tageText } = k;
+const { datumLang, kapitelText: anzahl, tageText } = k;
 const MONATE = ['Jän', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
 export function bibelAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[], offen: Set<string>) {
@@ -140,7 +141,7 @@ function jahresblatt(el: HTMLElement, plugin: Lesefortschritt, heute: string) {
   karte.addClass('lf-bibelfarben');
   const minuten = new Map<string, number>();
   for (const l of lesungen) minuten.set(l.datum, (minuten.get(l.datum) ?? 0) + l.minuten);
-  const felder = new Map(k.letzteTage(`${j}-12-31`, tageBis(`${j}-01-01`, `${j}-12-31`) + 1).map((tag) => {
+  const felder = new Map(aw.letzteTage(`${j}-12-31`, tageBis(`${j}-01-01`, `${j}-12-31`) + 1).map((tag) => {
     const x = je.get(tag) ?? [];
     return [tag, { cls: tag > heute ? 'lf-plan-kommt' : `lf-zeit-${b.tagesstufe(x.length)}`, text: `${datumLang(tag)}: ${x.length ? [b.kapitelFest(x), minuten.get(tag) ? k.dauer(minuten.get(tag)!) : ''].filter(Boolean).join(', ') : tag > heute ? tr('kommt noch') : tr('nichts eingetragen')}` }];
   }));
@@ -194,7 +195,7 @@ function bibelkarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]
       z.createSpan({ text: buchKuerzel(x) });
       const streifen = z.createDiv({ cls: 'lf-streifen', attr: { 'aria-hidden': 'true' } });
       // Gleiche Nachbarn zusammen: Aus 1189 Feldern werden wenige.
-      for (const l of k.laeufe(eigene.map(stufe))) streifen.createDiv({ cls: klasse(eigene[l.ab]!) }).style.flexGrow = String(l.laenge);
+      for (const l of aw.laeufe(eigene.map(stufe))) streifen.createDiv({ cls: klasse(eigene[l.ab]!) }).style.flexGrow = String(l.laenge);
       z.addEventListener('click', () => { plugin.bibelwahl.clear(); zeige(plugin.bibelbuch === x ? null : x, true); });
       kacheln.set(x, z);
     }

@@ -1,5 +1,7 @@
 import * as b from '../src/bibellesen.ts';
-import { neueNotiz, trageEin, setzeStatus, parseBuch, letzteTage, type Status } from '../src/kern.ts';
+import { trageEin, setzeStatus, parseBuch, type Status } from '../src/kern.ts';
+import { letzteTage } from '../src/auswertung.ts';
+import { neueNotiz } from '../src/inhalt.ts';
 const T = `# § 1 Prolegomena
 1.1 Begriff der Dogmatik 1
 1.2 Schrift und Tradition 25

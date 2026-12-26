@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as k from '../src/kern.ts';
+import { bearbeiteKapitel } from '../src/inhalt.ts';
 import * as l from '../src/lernen.ts';
 
 const s = (datum: string, von: number, bis: number, abschnitt: string, minuten = 30): k.Sitzung => ({ datum, zeit: '20:00', minuten, seiten: { von, bis }, abschnitt });
@@ -13,7 +14,7 @@ test('Marken lesen, setzen und beim Bearbeiten behalten', () => {
   const t = k.setzeMarken(NOTIZ, 'A', ['lehrstück/Taufe']);
   assert.match(t, /- \[ \] A \(ab S\. 1\) #lehrstück\/Taufe\n/);
   assert.match(k.setzeMarken(t, 'A', []), /- \[ \] A \(ab S\. 1\)\n/);
-  assert.match(k.bearbeiteKapitel(t, [{ id: 'A', titel: 'A neu', von: 2, weg: false }], new Map()).text, /- \[ \] A neu \(ab S\. 2\) #lehrstück\/Taufe\n/);
+  assert.match(bearbeiteKapitel(t, [{ id: 'A', titel: 'A neu', von: 2, weg: false }], new Map()).text, /- \[ \] A neu \(ab S\. 2\) #lehrstück\/Taufe\n/);
   assert.match(k.setzeStatus(t, 'A', 'x'), /- \[x\] A \(ab S\. 1\) #lehrstück\/Taufe\n/);
 });
 

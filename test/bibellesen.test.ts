@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as b from '../src/bibellesen.ts';
 import { buchZu, kapitelzahl, kapitelText, BUCHZAHL } from '../src/bibel.ts';
 import { VERSE } from '../src/bibelverse.ts';
-import { letzteTage } from '../src/kern.ts';
+import { letzteTage } from '../src/auswertung.ts';
 
 const lies = (t: string) => b.stellenText(b.liesStellen(t).stellen);
 const kap = (t: string) => b.kapitelIn(b.liesStellen(t).stellen);

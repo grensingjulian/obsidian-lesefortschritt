@@ -1,7 +1,8 @@
 // Bibellesen und Bibelleseplan: Stellen lesen, Protokoll, Verteilung auf Tage. Reine Logik ohne Obsidian.
 import { bibelstellen, buchKurz, BUCHZAHL, buchZu, kapitelzahl, NAMEN, zeigeStellen, type Bibelstelle } from './bibel.ts';
 import { VERSE } from './bibelverse.ts';
-import { haengeAn, istDatum, letzteTage, PROTOKOLL } from './kern.ts';
+import { haengeAn, istDatum, PROTOKOLL } from './kern.ts';
+import { letzteTage } from './auswertung.ts';
 import { ersetze } from './leseplan.ts';
 import { plusTage, tageBis } from './lernen.ts';
 

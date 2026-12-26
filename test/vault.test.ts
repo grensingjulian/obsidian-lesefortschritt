@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lesezeiten } from '../src/ausgabe.ts';
 import * as k from '../src/kern.ts';
+import { bearbeiteKapitel, ergaenzeKapitel } from '../src/inhalt.ts';
 import * as p from '../src/leseplan.ts';
 import * as n from '../src/notizen.ts';
 import { ergaenzeSitzungen, fehlende, zwillinge } from '../src/zwilling.ts';
@@ -27,8 +28,8 @@ test('Windows-Zeilenenden: jede Änderung wirkt wie bei \\n und behält \\r\\n',
   const notiz: n.NeuerEintrag = { seite: 3, art: 'Zitat', kapitel: 'A', text: 'x\ny', datum: '2026-12-02', quelle: 'Q' };
   const tut: ((t: string) => string)[] = [
     (t) => k.setzeStatus(t, 'Teil 1 › A', 'x'), (t) => k.setzeMarken(t, 'Teil 1 › B', ['termin/Neu']), (t) => k.bucheSitzung(t, s(11, 50), null),
-    (t) => k.aendereSitzung(t, alt, null), (t) => k.ergaenzeKapitel(t, 'C 80'),
-    (t) => k.bearbeiteKapitel(t, [{ id: 'Teil 1 › A', titel: 'Neu', von: 1, weg: false }], new Map([['Teil 1', 'Teil I']])).text,
+    (t) => k.aendereSitzung(t, alt, null), (t) => ergaenzeKapitel(t, 'C 80'),
+    (t) => bearbeiteKapitel(t, [{ id: 'Teil 1 › A', titel: 'Neu', von: 1, weg: false }], new Map([['Teil 1', 'Teil I']])).text,
     (t) => n.fuegeNotizEin(t, notiz), (t) => p.setzeTermin(t, [], { marke: 'termin/X', datum: '2027-01-01' }),
   ];
   for (const f of tut) {

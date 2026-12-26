@@ -2,6 +2,8 @@
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as k from '../src/kern.ts';
+import * as aw from '../src/auswertung.ts';
+import { bearbeiteKapitel } from '../src/inhalt.ts';
 import * as l from '../src/lernen.ts';
 import * as r from '../src/rueckblick.ts';
 import * as z from '../src/zeit.ts';
@@ -88,7 +90,7 @@ test('Über die Datumsgrenze nach Westen: Lesezeit von „morgen“ zählt zu de
   assert.equal(heute, '2026-12-25');
   assert.equal(z.stichtag(kir, jetzt), '2026-12-26');
   assert.equal(r.lesereihe(kir, jetzt).jetzt, 3);
-  assert.equal(k.summe(k.minutenJeTag(kir), k.letzteTage(z.stichtag(kir, jetzt), 7)), 90);
+  assert.equal(aw.summe(aw.minutenJeTag(kir), aw.letzteTage(z.stichtag(kir, jetzt), 7)), 90);
   // Wiederholen: nicht erst in zwei Tagen
   const buch = k.parseBuch(k.setzeStatus(lies(kir[2]!), 'A', '>'));
   assert.equal(l.wiederholungen([{ buch }], heute)[0]!.faellig, '2026-12-26');
@@ -127,7 +129,7 @@ test('Ändern, Umbenennen, Zusammenführen und Ausgeben behalten die Zeitzone', 
   const t = lies(dort('America/New_York', '2026-12-26T01:30:00Z', 20, null, null)), [alt] = k.parseBuch(t).sitzungen;
   assert.equal(protokoll(k.aendereSitzung(t, alt!, { ...alt!, minuten: 25 }))[0], '- 2026-12-25 20:30 | 25 min | – | A | UTC-05:00');
   const edits = k.parseBuch(t).abschnitte.map((a) => ({ id: a.id, titel: a.titel === 'A' ? 'Neu' : a.titel, von: a.seiten!.von, weg: false }));
-  assert.equal(protokoll(k.bearbeiteKapitel(t, edits, new Map()).text)[0], '- 2026-12-25 20:30 | 20 min | – | Neu | UTC-05:00');
+  assert.equal(protokoll(bearbeiteKapitel(t, edits, new Map()).text)[0], '- 2026-12-25 20:30 | 20 min | – | Neu | UTC-05:00');
   const zusammen = ergaenzeSitzungen(BUCH, k.parseBuch(t));
   assert.deepEqual(protokoll(zusammen), protokoll(t));
   assert.deepEqual(fehlende(k.parseBuch(zusammen), k.parseBuch(t)), []);
@@ -140,8 +142,8 @@ test('Ändern, Umbenennen, Zusammenführen und Ausgeben behalten die Zeitzone', 
 
 test('Kalender, Tagesziel und „Wann ich lese“ nehmen die Ortszeit', () => {
   const s = dort('Asia/Tokyo', '2026-12-24T22:00:00Z', 60, 1, 10); // dort Freitag, 7 Uhr
-  assert.deepEqual([...k.minutenJeTag([s])], [['2026-12-25', 60]]);
-  assert.equal(k.wochenraster([s])[4]![2], 60);
+  assert.deepEqual([...aw.minutenJeTag([s])], [['2026-12-25', 60]]);
+  assert.equal(aw.wochenraster([s])[4]![2], 60);
 });
 
 test('Zurückgestellte Geräteuhr ergibt keine negative Dauer', () => {
@@ -171,7 +173,7 @@ test('Links auf eine Zeile im Protokoll überstehen Zeitzone, Ändern und Umbene
   assert.equal(protokoll(k.aendereSitzung(t, ny!, { ...ny!, minuten: 25 }))[0], '- 2026-12-25 20:30 | 25 min | – | A | UTC-05:00 ^abc123');
   assert.equal(protokoll(k.aendereSitzung(t, wien!, { ...wien!, abschnitt: 'B' }))[1], '- 2026-12-27 20:00 | 30 min | S. 1–20 | B ^def');
   const edits = k.parseBuch(t).abschnitte.map((a) => ({ id: a.id, titel: a.titel === 'A' ? 'Neu' : a.titel, von: a.seiten!.von, weg: false }));
-  assert.deepEqual(protokoll(k.bearbeiteKapitel(t, edits, new Map()).text), ['- 2026-12-25 20:30 | 20 min | – | Neu | UTC-05:00 ^abc123', '- 2026-12-27 20:00 | 30 min | S. 1–20 | Neu ^def']);
+  assert.deepEqual(protokoll(bearbeiteKapitel(t, edits, new Map()).text), ['- 2026-12-25 20:30 | 20 min | – | Neu | UTC-05:00 ^abc123', '- 2026-12-27 20:00 | 30 min | S. 1–20 | Neu ^def']);
 });
 
 test('Zusammenführen: Unterwegs Gelesenes bleibt im laufenden Durchgang', () => {

@@ -1,6 +1,7 @@
 // Buch anlegen, bearbeiten, Kapitel ergänzen.
 import { Modal, Notice, setIcon, type App } from 'obsidian';
 import * as k from './kern.ts';
+import { bearbeiteKapitel, ergaenzeKapitel, liesInhalt, neueNotiz, setzeSpanne } from './inhalt.ts';
 import * as isbn from './isbn.ts';
 import * as doi from './doi.ts';
 import type Lesefortschritt from './main.ts';
@@ -93,7 +94,7 @@ export class NeuesBuch extends Modal {
     const oeffnen = knopf(el, tr('Abschnitte eintragen'), () => { abschnitte = true; zeigeArt(); });
     const kapitel = el.createDiv();
     const letzte = () => (werkart ? Math.max(0, spanne()?.bis ?? 0) : Number(w.seiten)) || null;
-    const zeige = inhaltsfeld(this.plugin, kapitel, (v) => { w.gliederung = v; merker.sichere(); }, () => k.neueNotiz(w.gliederung, { seiten: letzte(), format: werkart ? 'Buch' : format }, spanne()), einheit, letzte, w.gliederung);
+    const zeige = inhaltsfeld(this.plugin, kapitel, (v) => { w.gliederung = v; merker.sichere(); }, () => neueNotiz(w.gliederung, { seiten: letzte(), format: werkart ? 'Buch' : format }, spanne()), einheit, letzte, w.gliederung);
     neuRechnen = zeige;
     const zeigeArt = () => {
       isbnZeile.zeige(werkart !== 'Aufsatz');
@@ -110,7 +111,7 @@ export class NeuesBuch extends Modal {
       if (laeuft) return;
       const name = dateiname(w.titel);
       if (!name) return void new Notice(tr('Bitte einen Titel angeben.'));
-      const seiten = einheit() === '%' || werkart ? null : k.liesInhalt(w.gliederung, einheit()).ende ?? (w.seiten.trim() ? Number(w.seiten) : null);
+      const seiten = einheit() === '%' || werkart ? null : liesInhalt(w.gliederung, einheit()).ende ?? (w.seiten.trim() ? Number(w.seiten) : null);
       if (seiten !== null && !(Number.isInteger(seiten) && seiten >= 1 && seiten <= 9999)) return void new Notice(tr('Die Seitenzahl passt nicht.'));
       laeuft = true;
       b.setButtonText(tr('Legt an …'));
@@ -118,7 +119,7 @@ export class NeuesBuch extends Modal {
         const pfad = await this.plugin.imOrdner(this.plugin.daten.buchordner, `${name}.md`);
         if (this.app.vault.getAbstractFileByPath(pfad)) throw new Error(tr`Es gibt schon eine Notiz „${name}“. Bitte den Titel ändern.`);
         const titelbild = fund && werkart !== 'Aufsatz' ? await this.plugin.holeBild(fund.nummer, fund.cover, pfad) : undefined;
-        const datei = await this.app.vault.create(pfad, k.neueNotiz(kapitel.hidden ? '' : w.gliederung, { titel: titelfeld(w.titel), autor: w.autor.trim(), isbn: werkart === 'Aufsatz' ? '' : fund?.nummer, seiten, titelbild, themen,
+        const datei = await this.app.vault.create(pfad, neueNotiz(kapitel.hidden ? '' : w.gliederung, { titel: titelfeld(w.titel), autor: w.autor.trim(), isbn: werkart === 'Aufsatz' ? '' : fund?.nummer, seiten, titelbild, themen,
           format: werkart ? 'Buch' : format, werkart, doi: doi.liesDoi(doiZeile.wert()) ?? doiZeile.wert().trim(), ...quelle.werte() }, spanne()));
         if (fund && !werkart && !titelbild) new Notice(tr('Kein Titelbild gefunden. Du kannst in der Notiz unter „titelbild“ ein eigenes Bild eintragen.'));
         Object.assign(this.plugin, { lesen: false, reiter: 'kapitel' });
@@ -275,9 +276,9 @@ export class Bearbeiten extends Modal {
         const geaendert = new Map([...teile].filter(([a, b]) => a !== b.trim()).map(([a, b]) => [a, b.trim()]));
         let ids = new Map<string, string>();
         await this.plugin.aendere(g.datei, (t) => {
-          const r = k.bearbeiteKapitel(t, edits, geaendert);
+          const r = bearbeiteKapitel(t, edits, geaendert);
           ids = r.ids;
-          return neueSpanne ? k.setzeSpanne(r.text, neueSpanne) : r.text;
+          return neueSpanne ? setzeSpanne(r.text, neueSpanne) : r.text;
         });
         const { uhr } = plugin.daten;
         if (uhr?.pfad === g.datei.path && ids.has(uhr.abschnitt)) uhr.abschnitt = ids.get(uhr.abschnitt)!;
@@ -329,16 +330,16 @@ export class KapitelErgaenzen extends Modal {
     let eingabe = alt?.pfad === path ? alt.text : '', roh = '', laeuft = false;
     const el = this.contentEl;
     if (eingabe) entwurfZeile(el, () => { merker.verwirf(); el.empty(); this.onOpen(); });
-    const zeige = inhaltsfeld(this.plugin, el, (v) => { eingabe = v; merker.sichere(); }, () => k.ergaenzeKapitel(roh, eingabe), () => this.g.buch.einheit, () => this.g.buch.gesamt, eingabe);
+    const zeige = inhaltsfeld(this.plugin, el, (v) => { eingabe = v; merker.sichere(); }, () => ergaenzeKapitel(roh, eingabe), () => this.g.buch.einheit, () => this.g.buch.gesamt, eingabe);
     // Der Entwurf eines anderen Buchs bleibt stehen, bis hier etwas eingegeben wird.
     const merker = entwurf(this.app, el, ENTWURF_KAPITEL, () => (eingabe.trim() ? { pfad: path, text: eingabe } : alt && alt.pfad !== path ? alt : null));
     void this.app.vault.cachedRead(this.g.datei).then((t) => { roh = t.replace(/\r\n/g, '\n'); if (eingabe) zeige(); }).catch(meldung);
     new Zeile(el).addButton((b) => b.setButtonText(tr('Speichern')).setCta().onClick(async () => {
-      const inhalt = k.liesInhalt(eingabe, this.g.buch.einheit, this.g.buch.gesamt);
+      const inhalt = liesInhalt(eingabe, this.g.buch.einheit, this.g.buch.gesamt);
       if (laeuft || (!inhalt.zeilen.length && !inhalt.ende)) return;
       laeuft = true;
       try {
-        if (inhalt.zeilen.length) await this.plugin.aendere(this.g.datei, (t) => k.ergaenzeKapitel(t, eingabe));
+        if (inhalt.zeilen.length) await this.plugin.aendere(this.g.datei, (t) => ergaenzeKapitel(t, eingabe));
         if (inhalt.ende && this.g.buch.einheit !== '%') await this.app.fileManager.processFrontMatter(this.g.datei, (f) => { f[this.g.buch.einheit ? 'nummern' : 'seiten'] = inhalt.ende; });
         merker.verwirf();
         this.close();

@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as k from '../src/kern.ts';
+import * as aw from '../src/auswertung.ts';
+import { bearbeiteKapitel, ergaenzeKapitel } from '../src/inhalt.ts';
 
 let zustand = 7;
 const wuerfel = (n: number) => {
@@ -51,20 +53,20 @@ test('Zufällige Notizen: Nichts geht verloren und keine Lesezeit wandert', () =
       const auf = [...k.verteile(b, s).values()];
       if (auf.length) assert.ok(Math.abs(auf.reduce((n, x) => n + x.minuten, 0) - s.minuten) < 1e-6, t);
     }
-    assert.equal([...k.minutenJeTag(b.sitzungen).values()].reduce((n, x) => n + x, 0), minuten(b), t);
+    assert.equal([...aw.minutenJeTag(b.sitzungen).values()].reduce((n, x) => n + x, 0), minuten(b), t);
 
     const a = eines(b.abschnitte), anders = k.setzeStatus(t, a.id, k.naechsterStatus(a.status));
     assert.equal(k.setzeStatus(anders, a.id, a.status), t);
     assert.equal(k.setzeMarken(k.setzeMarken(t, a.id, ['termin/Q']), a.id, a.marken), t);
 
     const gleich = b.abschnitte.map((x) => ({ id: x.id, titel: x.titel, von: x.seiten?.von ?? null, weg: false }));
-    assert.equal(k.bearbeiteKapitel(t, gleich, new Map()).text, t);
+    assert.equal(bearbeiteKapitel(t, gleich, new Map()).text, t);
     const edits = gleich.map((x) => (wuerfel(4) ? x : wuerfel(3) ? { ...x, titel: eines(NEU) } : { ...x, weg: true }));
-    const neu = k.parseBuch(k.bearbeiteKapitel(t, edits, new Map()).text), bleibt = edits.filter((x) => !x.weg).map((x) => x.id);
+    const neu = k.parseBuch(bearbeiteKapitel(t, edits, new Map()).text), bleibt = edits.filter((x) => !x.weg).map((x) => x.id);
     assert.deepEqual(neu.sitzungen.map((s) => neu.abschnitte.findIndex((x) => x.id === s.abschnitt)), b.sitzungen.map((s) => bleibt.indexOf(s.abschnitt)), t);
     assert.deepEqual(neu.sitzungen.map((s) => [s.minuten, s.zone, s.runde]), b.sitzungen.map((s) => [s.minuten, s.zone, s.runde]), t);
 
-    const mehr = k.ergaenzeKapitel(t, `${eines(NEU)} ${1 + wuerfel(150)}`);
+    const mehr = ergaenzeKapitel(t, `${eines(NEU)} ${1 + wuerfel(150)}`);
     assert.ok(enthaelt(mehr, t), t);
     assert.equal(minuten(k.parseBuch(mehr)), minuten(b), t);
   }

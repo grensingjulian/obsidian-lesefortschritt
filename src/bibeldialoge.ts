@@ -12,7 +12,7 @@ import { liesStriche, strichauftrag } from './scan.ts';
 import { beruehrt, zeigeStellen, zumSpeichern } from './bibel.ts';
 import { tr } from './sprache.ts';
 
-const { kapitelzahl: anzahl } = k;
+const { kapitelText: anzahl } = k;
 const beispiel = () => zeigeStellen('Röm 3–5; Ps 23; Joh 1,1–18');
 
 /** Mit `alt` wird ein Eintrag geändert, mit `uhr` die laufende Lesezeit beendet. */

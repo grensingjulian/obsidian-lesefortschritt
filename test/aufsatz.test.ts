@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as k from '../src/kern.ts';
+import { ergaenzeKapitel, neueNotiz, setzeSpanne } from '../src/inhalt.ts';
 import { adressen, liesAntwort, liesCsl, liesDoi } from '../src/doi.ts';
 import { bibtex, buchtitel, fehlendes, liesSpanne, liesWerkart, mitSeite, OHNE_ANGABEN, werkzahl, zitation, type Quelle } from '../src/quelle.ts';
 import { fuegeNotizEin, neueNotizdatei, parseNotizen } from '../src/notizen.ts';
@@ -49,19 +50,19 @@ test('DOI erkennen und Antworten lesen', () => {
 
 test('Aufsatz ohne Kapitel: anlegen, lesen, Seiten ändern', () => {
   const daten = { autor: 'Muster, Eva', werkart: 'Aufsatz', zeitschrift: 'ZThK' };
-  let t = k.neueNotiz('', daten, liesSpanne('123-145'));
+  let t = neueNotiz('', daten, liesSpanne('123-145'));
   assert.match(t, /werkart: "Aufsatz"\nzeitschrift: "ZThK"\nseiten: 145\n---\n\n- \[ \] Ganzer Aufsatz \(S\. 123–145\)\n/);
   assert.equal(k.weiterlesen(k.parseBuch(t))!.seite, 123);
   t = k.bucheSitzung(t, { datum: '2026-12-24', zeit: '20:00', minuten: 40, seiten: { von: 123, bis: 145 }, abschnitt: 'Ganzer Aufsatz' }, null);
   const b = k.parseBuch(t);
   assert.deepEqual([k.fortschritt(k.werte(b)), k.fertigLaut(b)], [1, '2026-12-24']);
-  assert.match(k.setzeSpanne(t, { von: 123, bis: 150 }), /- \[x\] Ganzer Aufsatz \(S\. 123–150\)\n/);
+  assert.match(setzeSpanne(t, { von: 123, bis: 150 }), /- \[x\] Ganzer Aufsatz \(S\. 123–150\)\n/);
   // Ohne Seiten lässt er sich trotzdem starten
-  assert.equal(k.weiterlesen(k.parseBuch(k.neueNotiz('', daten)))!.abschnitt.titel, 'Ganzer Aufsatz');
+  assert.equal(k.weiterlesen(k.parseBuch(neueNotiz('', daten)))!.abschnitt.titel, 'Ganzer Aufsatz');
   // Mit Abschnitten endet der letzte dort, wo der Aufsatz endet; ein einzelner lässt sich später ersetzen
-  const teile = k.parseBuch(k.neueNotiz('Einleitung 123\nHauptteil 130', daten, liesSpanne('123-145')));
+  const teile = k.parseBuch(neueNotiz('Einleitung 123\nHauptteil 130', daten, liesSpanne('123-145')));
   assert.deepEqual(teile.abschnitte.map((a) => k.seitenText(a.seiten)), ['S. 123–129', 'S. 130–145']);
-  assert.deepEqual(k.parseBuch(k.ergaenzeKapitel(k.neueNotiz('', daten, liesSpanne('123-145')), 'Einleitung 123\nHauptteil 130')).abschnitte.map((a) => k.seitenText(a.seiten)), ['S. 123–129', 'S. 130–145']);
+  assert.deepEqual(k.parseBuch(ergaenzeKapitel(neueNotiz('', daten, liesSpanne('123-145')), 'Einleitung 123\nHauptteil 130')).abschnitte.map((a) => k.seitenText(a.seiten)), ['S. 123–129', 'S. 130–145']);
 });
 
 // ---------- Schwierige Fälle ----------
@@ -116,7 +117,7 @@ test('DOI aus einem Satz kopiert', () => {
 
 test('Beiträge aus einem Sammelband sind keine doppelten Bücher', () => {
   const isbn = '978-3-16-148410-0';
-  const b = (werkart: '' | 'Beitrag', seitenspanne: string) => ({ isbn, quelle: { werkart, seitenspanne }, buch: k.parseBuch(k.neueNotiz('', { werkart }, liesSpanne(seitenspanne))) });
+  const b = (werkart: '' | 'Beitrag', seitenspanne: string) => ({ isbn, quelle: { werkart, seitenspanne }, buch: k.parseBuch(neueNotiz('', { werkart }, liesSpanne(seitenspanne))) });
   assert.equal(zwillinge([b('Beitrag', '1-20'), b('Beitrag', '21-40'), b('Beitrag', ''), b('Beitrag', ''), b('', '')]).length, 0);
   assert.equal(zwillinge([b('Beitrag', '1-20'), b('Beitrag', '1-20')]).length, 1);
   assert.equal(zwillinge([b('', ''), b('', '')]).length, 1);
@@ -132,10 +133,10 @@ test('Was 0.16.0 geschrieben hat, bleibt lesbar', () => {
 });
 
 test('Neue Seiten lassen fremde Zusätze stehen, Kapitel ersetzen den ganzen Aufsatz ohne Verlust', () => {
-  const t = k.neueNotiz('', { werkart: 'Aufsatz' }, { von: 123, bis: 145 }).replace('S. 123–145)', 'S. 123–145) ✅ 2026-12-24 ^block1');
-  assert.match(k.setzeSpanne(t, { von: 123, bis: 150 }), /- \[ \] Ganzer Aufsatz \(S\. 123–150\) ✅ 2026-12-24 \^block1\n/);
+  const t = neueNotiz('', { werkart: 'Aufsatz' }, { von: 123, bis: 145 }).replace('S. 123–145)', 'S. 123–145) ✅ 2026-12-24 ^block1');
+  assert.match(setzeSpanne(t, { von: 123, bis: 150 }), /- \[ \] Ganzer Aufsatz \(S\. 123–150\) ✅ 2026-12-24 \^block1\n/);
   const gelesen = k.bucheSitzung(t, { datum: '2026-12-24', zeit: '20:00', minuten: 40, seiten: { von: 123, bis: 128 }, abschnitt: 'Ganzer Aufsatz' }, null);
-  const neu = k.parseBuch(k.ergaenzeKapitel(gelesen, 'Hauptteil 130'));
+  const neu = k.parseBuch(ergaenzeKapitel(gelesen, 'Hauptteil 130'));
   assert.deepEqual(neu.abschnitte.map((a) => `${a.titel} ${k.seitenText(a.seiten)}`), ['Vorspann S. 123–129', 'Hauptteil S. 130–145']);
   assert.equal(neu.sitzungen[0]!.minuten, 40);
 });

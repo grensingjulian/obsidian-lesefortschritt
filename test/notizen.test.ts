@@ -1,20 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as k from '../src/kern.ts';
+import { ergaenzeKapitel, liesInhalt, neueNotiz } from '../src/inhalt.ts';
 import * as n from '../src/notizen.ts';
 
 const seiten = (t: string) => k.parseBuch(t).abschnitte.map((a) => [a.titel, a.seiten?.von ?? 0, a.seiten?.bis ?? 0]);
 
 test('Inhaltsverzeichnis: nur Hauptkapitel und Anfangsseiten', () => {
-  const t = k.neueNotiz('Vorwort\n§ 1 Einleitung ......... 9\n2. Gotteslehre\t33\n- Kirche im 20. Jahrhundert, S. 121\nLuther 1517 200', { seiten: 320 });
+  const t = neueNotiz('Vorwort\n§ 1 Einleitung ......... 9\n2. Gotteslehre\t33\n- Kirche im 20. Jahrhundert, S. 121\nLuther 1517 200', { seiten: 320 });
   assert.deepEqual(seiten(t), [['Vorwort', 0, 0], ['§ 1 Einleitung', 9, 32], ['2. Gotteslehre', 33, 120], ['Kirche im 20. Jahrhundert', 121, 199], ['Luther 1517', 200, 320]]);
-  assert.deepEqual(k.liesInhalt('A 50\nB 20\nC').hinweise.length, 2);
-  assert.equal(k.liesInhalt('A 9\nEnde 300').ende, 300);
-  assert.equal(k.liesInhalt('123').zeilen[0]!.von, null);
+  assert.deepEqual(liesInhalt('A 50\nB 20\nC').hinweise.length, 2);
+  assert.equal(liesInhalt('A 9\nEnde 300').ende, 300);
+  assert.equal(liesInhalt('123').zeilen[0]!.von, null);
 });
 
 test('ohne Seitenzahl des Buchs wächst das letzte Kapitel mit', () => {
-  const t = k.neueNotiz('A 1\nB 10');
+  const t = neueNotiz('A 1\nB 10');
   assert.equal(k.parseBuch(t).endeOffen, true);
   const mit = k.trageEin(t, { datum: '2026-12-01', zeit: '10:00', minuten: 30, seiten: { von: 8, bis: 25 }, abschnitt: 'A' });
   // Eine Seite mehr als gelesen, sonst wäre das Buch nach der ersten Lesezeit fertig.
@@ -23,7 +24,7 @@ test('ohne Seitenzahl des Buchs wächst das letzte Kapitel mit', () => {
 
 test('Buch nur mit Titel lässt sich lesen und ist nach der ersten Lesezeit nicht fertig', () => {
   for (const format of ['Buch', 'Randnummern', 'E-Book'] as const) {
-    let t = k.neueNotiz('', { format });
+    let t = neueNotiz('', { format });
     assert.deepEqual(k.weiterlesen(k.parseBuch(t))?.seite, 1);
     const einheit = k.einheitVon(format);
     t = k.bucheSitzung(t, { datum: '2026-12-01', zeit: '10:00', minuten: 30, seiten: k.bereich(1, 25, einheit), abschnitt: 'Ganzes Buch' }, null);
@@ -37,19 +38,19 @@ test('Buch nur mit Titel lässt sich lesen und ist nach der ersten Lesezeit nich
 test('Geschützte Leerzeichen nur in der Anzeige, nie in der Notiz', () => {
   const s = { datum: '2026-12-01', zeit: '10:00', minuten: 75, seiten: { von: 1, bis: 25 }, abschnitt: 'Ganzes Buch' };
   assert.deepEqual([k.ortFest(9), k.seitenFest(s.seiten), k.dauer(75)], ['S.\u00a09', 'S.\u00a01–25', '1\u00a0h\u00a015\u00a0min']);
-  assert.doesNotMatch(k.bucheSitzung(k.neueNotiz('A 1\nB 10', { seiten: 20 }), s, null), /\u00a0/);
+  assert.doesNotMatch(k.bucheSitzung(neueNotiz('A 1\nB 10', { seiten: 20 }), s, null), /\u00a0/);
 });
 
 test('Kapitel nachträglich ergänzen', () => {
-  const t = k.neueNotiz('# Teil 1\nA 1\n# Teil 2\nB 100', { seiten: 200 });
-  const neu = k.ergaenzeKapitel(t, 'A.2 50\nB 100\nC 150');
+  const t = neueNotiz('# Teil 1\nA 1\n# Teil 2\nB 100', { seiten: 200 });
+  const neu = ergaenzeKapitel(t, 'A.2 50\nB 100\nC 150');
   assert.deepEqual(seiten(neu), [['A', 1, 49], ['A.2', 50, 99], ['B', 100, 149], ['C', 150, 200]]);
   assert.deepEqual(k.parseBuch(neu).abschnitte.map((a) => a.teil), ['Teil 1', 'Teil 1', 'Teil 2', 'Teil 2']);
   // Aus „Ganzes Buch“ werden Kapitel, die gelesene Zeit bleibt über die Seiten zugeordnet
-  const ganz = k.trageEin(k.neueNotiz('', { seiten: 200 }), { datum: '2026-12-01', zeit: '10:00', minuten: 40, seiten: { von: 1, bis: 20 }, abschnitt: 'Ganzes Buch' });
-  const b = k.parseBuch(k.ergaenzeKapitel(ganz, 'A 11\nB 100'));
+  const ganz = k.trageEin(neueNotiz('', { seiten: 200 }), { datum: '2026-12-01', zeit: '10:00', minuten: 40, seiten: { von: 1, bis: 20 }, abschnitt: 'Ganzes Buch' });
+  const b = k.parseBuch(ergaenzeKapitel(ganz, 'A 11\nB 100'));
   assert.deepEqual(k.werte(b).map((w) => [w.abschnitt.titel, w.minuten]), [['Vorspann', 20], ['A', 20], ['B', 0]]);
-  assert.deepEqual(seiten(k.ergaenzeKapitel('Text\n', 'A 1\nEnde 5')).length, 1);
+  assert.deepEqual(seiten(ergaenzeKapitel('Text\n', 'A 1\nEnde 5')).length, 1);
 });
 
 test('Lesenotizen nach Seite geordnet', () => {

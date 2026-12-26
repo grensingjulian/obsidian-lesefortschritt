@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as i from '../src/isbn.ts';
-import { neueNotiz, parseBuch } from '../src/kern.ts';
+import { parseBuch } from '../src/kern.ts';
+import { neueNotiz } from '../src/inhalt.ts';
 
 const satz = (felder: string) => `<record xmlns="http://www.loc.gov/MARC21/slim" type="Bibliographic">${felder}</record>`;
 const feld = (tag: string, sub: Record<string, string>) =>

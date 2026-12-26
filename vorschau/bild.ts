@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { beispiel, bibelbeispiel } from './beispiel.ts';
-import { letzteTage, neueNotiz, trageEin } from '../src/kern.ts';
+import { trageEin } from '../src/kern.ts';
+import { letzteTage } from '../src/auswertung.ts';
+import { neueNotiz } from '../src/inhalt.ts';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const HEUTE = '2026-12-24';

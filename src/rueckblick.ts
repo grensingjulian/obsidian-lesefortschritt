@@ -1,5 +1,6 @@
 // Leseziele und Jahresrückblick, reine Logik ohne Obsidian.
-import { kapitelname, minutenJeTag, seitenzahl, summe, verteile, zeitpunkt, type Buch, type Sitzung } from './kern.ts';
+import { kapitelname, seitenzahl, verteile, zeitpunkt, type Buch, type Sitzung } from './kern.ts';
+import { minutenJeTag, summe } from './auswertung.ts';
 import { plusTage } from './lernen.ts';
 import { ausgefallen, geraeteversatz, lokal, stichtag } from './zeit.ts';
 

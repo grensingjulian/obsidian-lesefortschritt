@@ -1,5 +1,119 @@
 // Englische Texte der Oberfläche. Links steht der deutsche Text aus dem Code, {0} und {1} sind seine eingesetzten Werte.
 export const EN: Record<string, string> = {
+  // In mehreren Dateien
+  'Pausiert': 'Paused',
+  'Gedanke': 'Thought',
+  'Zitat': 'Quote',
+  'Frage': 'Question',
+  'Bibellesen': 'Bible reading',
+  'Verwerfen': 'Discard',
+  'Wirklich verwerfen?': 'Really discard?',
+  'Noch einmal lesen': 'Read again',
+  'Lesezeit nachtragen': 'Add past session',
+  'Ohne Thema': 'No topic',
+  'Thema': 'Topic',
+  'Doppeltes Buch?': 'Duplicate book?',
+  'Lesezeit': 'Reading time',
+  'heute': 'today',
+  'Seiten': 'Pages',
+  'je Seite': 'per page',
+  'Kapitel': 'Chapters',
+  'Verlauf': 'History',
+  'Buch': 'Book',
+  'Intensität je {0}': 'Intensity per {0}',
+  'Weitergeben': 'Export',
+  'Art': 'Type',
+  'Autor': 'Author',
+  'Themen': 'Topics',
+  'Gedrucktes Buch': 'Printed book',
+  'Untertitel': 'Subtitle',
+  'Zeitschrift': 'Journal',
+  'Heft': 'Issue',
+  'Sammelband': 'Edited volume',
+  'Herausgeber': 'Editor',
+  'Letzte Nummer': 'Last number',
+  'Auflage': 'Edition',
+  'Verlag': 'Publisher',
+  'Jahr': 'Year',
+  'Heute': 'Today',
+  'Bücher fertig': 'Books finished',
+  'Aufsätze fertig': 'Articles finished',
+  'Zeitraum': 'Period',
+  'Meine Bücher': 'My books',
+  'Filter': 'Filter',
+  'Neues Buch anlegen': 'Add new book',
+  'Lesestatus': 'Reading status',
+  'noch nicht gelesen': 'not read yet',
+  'Lesezeit für {0} starten': 'Start session for {0}',
+  'zuletzt {0}': 'last read {0}',
+  'Kapitel ergänzen': 'Add chapters',
+  'Noch keine Lesezeit erfasst': 'No reading time recorded yet',
+  'nicht gelesen': 'not read',
+  '1 Notiz': '1 note',
+  '{0} Notizen': '{0} notes',
+  'Neue Notiz': 'New note',
+  'Ohne Seite': 'No page',
+  'offene Frage': 'open question',
+  'Mi': 'Wed',
+  'Leseprotokoll ({0})': 'Reading log ({0})',
+  'Wann': 'When',
+  'Dauer': 'Duration',
+  'Kapitel¦eins': 'Chapter',
+  'fertig gelesen': 'finished',
+  'Speichern': 'Save',
+  'ab {0}': 'from {0}',
+  '1 Tag': '1 day',
+  '{0} Tagen': '{0} days',
+  'Termine': 'Deadlines',
+  'noch {0}': '{0} left',
+  '{0}: gelesen': '{0}: read',
+  'Alles gelesen': 'All read',
+  '{0} von {1} Kapiteln gelesen': '{0} of {1} chapters read',
+  'Name': 'Name',
+  'Datum': 'Date',
+  'Suchen': 'Search',
+  'Alle': 'All',
+  'Löschen': 'Delete',
+  'Bitte einen Namen angeben.': 'Please enter a name.',
+  '„{0}“': '“{0}”',
+  'Bitte ein Datum angeben.': 'Please enter a date.',
+  'Lesenotizen': 'Reading notes',
+  'Bibelstelle': 'Bible passage',
+  'heute gelesen': 'read today',
+  'heute noch offen': 'not yet today',
+  '{0} von {1}': '{0} of {1}',
+  'Leseziele': 'Reading goals',
+  'Alle Bücher': 'All books',
+  'Minuten': 'Minutes',
+  'Juni': 'June',
+  'Prozent': 'percent',
+  'Seite': 'page',
+  'Beginn': 'Start',
+  'Kopiert.': 'Copied.',
+  ' und {0} weitere': ' and {0} more',
+  'Ganze Bibel': 'Whole Bible',
+  '{0}×\u00a0gelesen': 'read {0}×',
+  'gelesen': 'read',
+  'offen': 'unread',
+  '1 Buch': '1 book',
+  '{0} Bücher': '{0} books',
+  'Was': 'What',
+  'Lesezeit beenden': 'Finish session',
+  'Das war weniger als eine Minute. Aus Versehen gestartet?': 'That was less than a minute. Started by accident?',
+  '{0} Wie lange hast du wirklich gelesen?': '{0} How long did you really read?',
+  'Die Uhrzeit des Geräts wurde inzwischen zurückgestellt.': 'The device’s clock has been set back in the meantime.',
+  'Die Uhr lief {0}.': 'The timer ran for {0}.',
+  'ungefähr': 'roughly',
+  'optional': 'optional',
+  'Strichliste': 'Tally',
+  '1 Zeile': '1 line',
+  '{0} Zeilen': '{0} lines',
+  'Quellenangabe': 'Reference',
+  'Nummer': 'number',
+  'Zitate': 'Quotes',
+  'Altes Testament': 'Old Testament',
+  'Neues Testament': 'New Testament',
+
   // ansicht.ts
   'Letzte Nummer fehlt': 'Last number missing',
   'Seitenzahl fehlt': 'Page count missing',
@@ -12,17 +126,10 @@ export const EN: Record<string, string> = {
   'Oder Bibel lesen': 'Or read the Bible',
   'Zum Buch': 'To the book',
   'ab\u00a0{0}': 'from\u00a0{0}',
-  'Pausiert': 'Paused',
   'Tagesziel': 'daily goal',
   'Wochenziel': 'weekly goal',
-  'Gedanke': 'Thought',
-  'Zitat': 'Quote',
-  'Frage': 'Question',
   'Foto': 'Photo',
   'Zurück': 'Back',
-  // einstellungen.ts
-  'Bibellesen': 'Bible reading',
-  // ansicht.ts
   'Weiter': 'Resume',
   'Pause': 'Pause',
   'Beenden': 'Finish',
@@ -32,128 +139,30 @@ export const EN: Record<string, string> = {
   'Buchnotiz nicht gefunden': 'Book note not found',
   'Buch zur laufenden Lesezeit': 'Book for the running session',
   'Buch wählen': 'Choose a book',
-  // lesezeitdialog.ts
-  'Verwerfen': 'Discard',
-  'Wirklich verwerfen?': 'Really discard?',
-  // ansicht.ts
   'Gerade nicht lesbar und darum hier nicht dabei: {0}. An den Dateien wurde nichts geändert.': 'Can’t be read right now and therefore missing here: {0}. The files were not changed.',
   'Noch einmal versuchen': 'Try again',
   'Fortschritt in {0}': 'Progress in {0}',
   'Fertig gelesen': 'Finished',
   'Zur Lesezeit': 'To the timer',
-  // ansichten.ts
-  'Noch einmal lesen': 'Read again',
-  // lesezeitdialog.ts
-  'Lesezeit nachtragen': 'Add past session',
-  // ansicht.ts
   'Bereiche': 'Sections',
   'Ab {0}': 'From {0}',
   'Anfangen': 'Start',
   'Weiterlesen': 'Continue reading',
   'Jahresrückblick': 'Year in review',
-  'Ohne Thema': 'No topic',
-  // ansichten.ts
-  'Thema': 'Topic',
-  // ansicht.ts
   'Alle Themen': 'All topics',
-  // doppelt.ts
-  'Doppeltes Buch?': 'Duplicate book?',
-  // ansicht.ts
   'Vergleichen': 'Compare',
   '„{0}“ liegt vermutlich zweimal im Vault.': '“{0}” is probably in your vault twice.',
   '„{0}“ und „{1}“ sind vermutlich dasselbe Buch.': '“{0}” and “{1}” are probably the same book.',
   '{0}. Durchgang': 'Read-through {0}',
   'Ab {0} lesen': 'Read from {0}',
-  // ansichten.ts
-  'Lesezeit': 'Reading time',
-  'heute': 'today',
-  // ansicht.ts
   'in 7 Tagen': 'in 7 days',
-  // buchdialoge.ts
-  'Seiten': 'Pages',
-  // ansicht.ts
-  'je Seite': 'per page',
   'Bereiche des Buchs': 'Sections of the book',
-  // buchfelder.ts
-  'Kapitel': 'Chapters',
-  // ansicht.ts
   'Notizen{0}': 'Notes{0}',
-  'Verlauf': 'History',
-  // ausgabe.ts
-  'Buch': 'Book',
-  // ansicht.ts
-  'Intensität je {0}': 'Intensity per {0}',
   'Bearbeiten': 'Edit',
   'Buchnotiz öffnen': 'Open book note',
-  // weitergeben.ts
-  'Weitergeben': 'Export',
-  // ansicht.ts
   'Angaben': 'Details',
-  // notizdialog.ts
-  'Art': 'Type',
-  // buchdialoge.ts
-  'Autor': 'Author',
-  'Themen': 'Topics',
-  // ansicht.ts
   'Format': 'Format',
-  // buchdialoge.ts
-  'Gedrucktes Buch': 'Printed book',
-  // ansicht.ts
-  'Untertitel': 'Subtitle',
-  // quelle.ts
-  'Zeitschrift': 'Journal',
-  // ansicht.ts
-  'Heft': 'Issue',
-  // quelle.ts
-  'Sammelband': 'Edited volume',
-  // ansicht.ts
-  'Herausgeber': 'Editor',
-  // buchdialoge.ts
-  'Letzte Nummer': 'Last number',
-  // ansicht.ts
-  'Auflage': 'Edition',
-  // quelle.ts
-  'Verlag': 'Publisher',
-  // bibelansicht.ts
-  'Jahr': 'Year',
-  // ansicht.ts
-  // ansichten.ts
-  'Heute': 'Today',
-  // ansicht.ts
-  'Letzte 7 Tage': 'Last 7 days',
-  'von {0}': 'of {0}',
-  'heute {0}': 'today {0}',
-  'Lesezeit gesamt': 'Total reading time',
-  // ansichten.ts
-  'Bücher fertig': 'Books finished',
-  'Aufsätze fertig': 'Articles finished',
-  // ansicht.ts
-  'Tempo': 'Pace',
-  // ansichten.ts
-  'Zeitraum': 'Period',
-  // ansicht.ts
-  'Gesamt': 'All time',
-  'Letzte 365 Tage': 'Last 365 days',
-  'Letzte 30 Tage': 'Last 30 days',
-  'In diesem Zeitraum ist keine Lesezeit erfasst.': 'No reading time recorded in this period.',
-  'Weniger anzeigen': 'Show less',
-  'Alle {0} anzeigen': 'Show all {0}',
-  'Lesezeit je Buch': 'Reading time per book',
-  'Lesezeit je Thema': 'Reading time per topic',
-  'Noch keine Themen vergeben. Öffne ein Buch, tippe auf „Bearbeiten“ und wähle zum Beispiel Theologie oder Biografie.': 'No topics yet. Open a book, tap “Edit” and choose for example Theology or Biography.',
-  'Bücher mit mehreren Themen zählen bei jedem davon.': 'Books with several topics count towards each of them.',
-  'Themen im Verlauf': 'Topics over time',
-  'Lesezeit je Thema und Monat': 'Reading time per topic and month',
-  'Lesezeit je Monat. Tippe auf ein Feld für den genauen Wert.': 'Reading time per month. Tap a square for the exact value.',
   'Zitate, Quellen, Lesezeiten': 'Quotes, sources, sessions',
-  // ansichten.ts
-  'Meine Bücher': 'My books',
-  'Filter': 'Filter',
-  // main.ts
-  'Neues Buch anlegen': 'Add new book',
-  // ansichten.ts
-  'Lesestatus': 'Reading status',
-  // ansicht.ts
   'Jeder Status': 'Any status',
   'Reihenfolge': 'Order',
   'Zuletzt gelesen': 'Recently read',
@@ -170,300 +179,32 @@ export const EN: Record<string, string> = {
   'Noch kein Buch angelegt.': 'No books yet.',
   'Dieses Buch hat noch keine Kapitel.': 'This book has no chapters yet.',
   'Kapitel eintragen': 'Enter chapters',
-  // bibelansicht.ts
-  'noch nicht gelesen': 'not read yet',
-  // ansicht.ts
   '{0}, keine Seitenangabe': '{0}, no pages given',
   'Die {0}, darum ist das Ende des letzten Kapitels unklar. Unter „Kapitel ergänzen“ kannst du z. B. „Ende {1}“ eintragen.': 'The {0}, so the end of the last chapter is unclear. Under “Add chapters” you can enter, for example, “End {1}”.',
   'letzte Nummer fehlt': 'last number is missing',
   'Seitenzahl des Buchs fehlt': 'page count of the book is missing',
   '{0}: {1}. Tippen zum Ändern': '{0}: {1}. Tap to change',
-  // ansichten.ts
-  'Lesezeit für {0} starten': 'Start session for {0}',
-  // bibelansicht.ts
-  'zuletzt {0}': 'last read {0}',
-  // buchdialoge.ts
-  'Kapitel ergänzen': 'Add chapters',
-  // ansicht.ts
   'Maß': 'Measure',
   'Farbe: Minuten pro {0}': 'Color: minutes per {0}',
   'Farbe: Minuten gesamt': 'Color: total minutes',
-  'kein Kapitel': 'no chapter',
-  'Am intensivsten: {0}, {1}, {2}\u00a0{3}': 'Most intensive: {0}, {1}, {2}\u00a0{3}',
-  'Noch keine Lesezeit erfasst': 'No reading time recorded yet',
-  // zeittafel.ts
-  'nicht gelesen': 'not read',
-  // ansichten.ts
-  '1 Notiz': '1 note',
-  '{0} Notizen': '{0} notes',
-  // ansicht.ts
-  'ab {0} {1}': 'from {0} {1}',
-  'am intensivsten': 'most intensive',
-  '▾ Lesenotiz auf dieser Seite': '▾ Reading note on this page',
-  '{0} gleichmäßig auf das Kapitel verteilt.': '{0} spread evenly across the chapter.',
-  '1 Lesezeit ohne Seitenangabe ist': '1 session without pages is',
-  '{0} Lesezeiten ohne Seitenangabe sind': '{0} sessions without pages are',
-  '{0} ohne passende Seite sind nicht in der Karte.': '{0} without a matching page is not on the map.',
   'Lesenotizen{0}': 'Reading notes{0}',
-  // ansichten.ts
-  'Neue Notiz': 'New note',
-  // ansicht.ts
   'Gedanken, Zitate, Fragen, Thesen und Definitionen mit Seitenzahl. Sie stehen in einer eigenen Notiz{0}.': 'Thoughts, quotes, questions, theses and definitions with page numbers. They are kept in a separate note{0}.',
   ' im Ordner „{0}“': ' in the folder “{0}”',
-  'Ohne Seite': 'No page',
-  // ansichten.ts
-  'offene Frage': 'open question',
-  // ansicht.ts
   'Alle {0} in der Notiz lesen': 'Read all {0} in the note',
   'Lesenotizen öffnen': 'Open reading notes',
-  'Wie viel ich lese': 'How much I read',
-  'Menge': 'Quantity',
-  'Zeit': 'Time',
-  '30 Tage': '30 days',
-  '12 Monate': '12 months',
-  'jetzt': 'now',
-  ', gelesen an 1 Tag': ', read on 1 day',
-  ', gelesen an {0} Tagen': ', read on {0} days',
-  'Wann ich lese': 'When I read',
-  'Mo': 'Mon',
-  'Di': 'Tue',
-  'Mi': 'Wed',
-  'Do': 'Thu',
-  'Fr': 'Fri',
-  'Sa': 'Sat',
-  'So': 'Sun',
-  '{0} {1}–{2} Uhr: {3}': '{0} {1}:00–{2}:00: {3}',
-  'Am meisten: {0}': 'Most: {0}',
-  'Lesezeit nach Wochentag und Uhrzeit': 'Reading time by weekday and time of day',
-  '{0} zu keinem Kapitel (umbenannt?). Sie zählen mit, erscheinen aber nicht in der Farbkarte.': '{0} to no chapter (renamed?). The time still counts, but doesn’t appear on the color map.',
-  '1 Lesezeit gehört': '1 session belongs',
-  '{0} Lesezeiten gehören': '{0} sessions belong',
-  '{0} nicht mit.': '{0} not counted.',
-  '1 Zeile im Leseprotokoll ist nicht lesbar und zählt': '1 line in the reading log can’t be read and is',
-  '{0} Zeilen im Leseprotokoll sind nicht lesbar und zählen': '{0} lines in the reading log can’t be read and are',
-  // bibelansicht.ts
-  'Leseprotokoll ({0})': 'Reading log ({0})',
-  // ansicht.ts
-  'Noch keine Lesezeit erfasst.': 'No reading time recorded yet.',
-  // bibelansicht.ts
-  'Wann': 'When',
-  'Dauer': 'Duration',
-  // lesezeitdialog.ts
-  'Kapitel¦eins': 'Chapter',
-  // ansicht.ts
-  'Lesezeit vom {0} {1} ändern': 'Edit session from {0} {1}',
-  '{0}Mit dem Stift änderst oder löschst du eine.': '{0}Use the pencil to edit or delete one.',
-  'Die letzten 200 Lesezeiten. ': 'The last 200 sessions. ',
-  // ansichten.ts
-  'Automatisch': 'Automatic',
-  'Automatisch: {0}': 'Automatic: {0}',
-  'Fertig am {0}': 'Finished on {0}',
-  'Bewertung ändern': 'Edit rating',
-  'Bewerten': 'Rate',
-  '{0}. Durchgang: {1}': 'Read-through {0}: {1}',
-  'fertig am {0}': 'finished on {0}',
-  'fertig gelesen': 'finished',
-  'nicht fertig gelesen': 'not finished',
-  '{0} von 5 Sternen': '{0} of 5 stars',
-  '„{0}“ beginnt von vorne, der Fortschritt steht wieder bei 0 %.': '“{0}” starts from the beginning, progress goes back to 0%.',
-  'Lesezeiten, Fertig-Datum, Bewertung und Fazit von bisher bleiben in der Buchnotiz und zählen in der Statistik weiter mit. Kapitel mit „nochmal lesen“ bleiben auch unter „Heute wiederholen“.': 'Your sessions, finish date, rating and takeaway so far stay in the book note and still count in the statistics. Chapters marked “read again” also stay under “Review today”.',
-  'Von vorne beginnen': 'Start over',
-  'Buch bewerten': 'Rate book',
-  'Sterne': 'Stars',
-  '1 Stern': '1 star',
-  '{0} Sterne': '{0} stars',
-  'Fertig am': 'Finished on',
-  'Fazit': 'Takeaway',
-  'Dein Fazit in ein, zwei Sätzen': 'Your takeaway in a sentence or two',
-  // notizdialog.ts
-  'Speichern': 'Save',
-  // ansichten.ts
-  'Lesezeit für {0} nachtragen': 'Add past session for {0}',
-  // lesezeitdialog.ts
-  'ab {0}': 'from {0}',
-  // bibelansicht.ts
-  '1\u00a0Tag': '1\u00a0day',
-  '{0}\u00a0Tage': '{0}\u00a0days',
-  // ansichten.ts
-  'Heute wiederholen ({0})': 'Review today ({0})',
-  'Heute wiederholen': 'Review today',
-  'Tippe in einem Buch auf den Kreis vor einem Kapitel, bis „nochmal lesen“ erscheint. Das Kapitel kommt dann hier wieder, zuerst nach einem Tag, später nach {0} und {1} Tagen.': 'In a book, tap the circle in front of a chapter until “read again” appears. The chapter then comes back here, first after one day, later after {0} and {1} days.',
-  'Heute ist nichts fällig.': 'Nothing is due today.',
-  'angefangen{0}': 'started{0}',
-  '1-mal gelesen': 'read once',
-  '{0}-mal gelesen': 'read {0} times',
-  'noch nicht ganz gelesen': 'not fully read yet',
-  '{0} nicht mehr wiederholen': 'Stop reviewing {0}',
-  'seit {0} fällig': '{0} overdue',
-  // bibeldialoge.ts
-  '1 Tag': '1 day',
-  '{0} Tagen': '{0} days',
-  // ansichten.ts
-  'heute fällig': 'due today',
-  'Demnächst': 'Coming up',
-  'und {0} weitere': 'and {0} more',
-  'Termine': 'Deadlines',
-  'Neuer Termin': 'New deadline',
-  'Für Prüfung, Predigt, Sitzung oder Lesekreis: Wähle Kapitel aus einem oder mehreren Büchern und ein Datum. Du siehst dann, wie viel du am Tag lesen musst.': 'For an exam, sermon, meeting or reading group: choose chapters from one or more books and a date. You’ll then see how much you need to read each day.',
-  'Termin {0} ändern': 'Edit deadline {0}',
-  'Kein Datum gesetzt': 'No date set',
-  'noch {0}': '{0} left',
-  'vorbei': 'past',
-  // bibelansicht.ts
-  '{0}: gelesen': '{0}: read',
-  // ansichten.ts
-  'noch {0} von {1} {2}': '{0} of {1} {2} left',
-  '{0} ohne Angabe offen': '{0} without page numbers unread',
-  // bibelansicht.ts
-  'Alles gelesen': 'All read',
-  // ansichten.ts
-  'Heute geschafft: {0} von {1}\u00a0{2}': 'Done for today: {0} of {1}\u00a0{2}',
-  'Heute: {0} von {1}\u00a0{2}{3}': 'Today: {0} of {1}\u00a0{2}{3}',
-  ', etwa {0}': ', about {0}',
-  'als Nächstes': 'up next',
-  // doppelt.ts
-  '{0} von {1} Kapiteln gelesen': '{0} of {1} chapters read',
-  // ansichten.ts
-  '1 weiteres Kapitel': '1 more chapter',
-  '{0} weitere Kapitel': '{0} more chapters',
-  'Sammlungen': 'Collections',
-  'Sammlung': 'Collection',
-  'Sammlung {0} ändern': 'Edit collection {0}',
-  'Neu': 'New',
-  'Stell Kapitel zum selben Thema aus mehreren Büchern zusammen, zum Beispiel alles zur Rechtfertigung oder zur Zellteilung.': 'Gather chapters on the same topic from several books, for example everything on justification or cell division.',
-  '{0}, {1} gelesen': '{0}, {1} read',
-  'Termin ändern': 'Edit deadline',
-  'Sammlung ändern': 'Edit collection',
-  'Neue Sammlung': 'New collection',
-  // bibeldialoge.ts
-  'Name': 'Name',
-  // ansichten.ts
-  'Prüfung, Predigt, Lesekreis …': 'Exam, sermon, reading group …',
-  'Rechtfertigung': 'Justification',
-  // lesezeitdialog.ts
-  'Datum': 'Date',
-  // buchfelder.ts
-  'Suchen': 'Search',
-  // ansichten.ts
-  'Kapitel, Buch oder Sammlung': 'Chapter, book or collection',
-  // weitergeben.ts
-  'Alle': 'All',
-  // ansichten.ts
-  'Keines': 'None',
-  '{0} gewählt{1}': '{0} selected{1}',
-  'Kein Kapitel gefunden.': 'No chapter found.',
-  // lesezeitdialog.ts
-  'Löschen': 'Delete',
-  // bibeldialoge.ts
-  'Bitte einen Namen angeben.': 'Please enter a name.',
-  // ansichten.ts
-  '„{0}“': '“{0}”',
-  '„{0}“ gibt es schon.': '“{0}” already exists.',
-  // bibeldialoge.ts
-  'Bitte ein Datum angeben.': 'Please enter a date.',
-  // ansichten.ts
-  'Bitte mindestens ein Kapitel wählen.': 'Please choose at least one chapter.',
-  'Zitat mit Fundstelle kopieren': 'Copy quote with citation',
-  'Zitat mit Fundstelle kopiert.': 'Quote copied with citation.',
-  'Alle Arten': 'All types',
-  'Offene Fragen': 'Open questions',
-  'Lesenotizen': 'Reading notes',
-  'Filter: {0}': 'Filter: {0}',
-  'Noch keine Lesenotizen zu {0}.': 'No reading notes on {0} yet.',
-  'Noch keine Lesenotizen. Halte beim Lesen Gedanken, Zitate und Fragen mit der Seite fest, dann findest du sie hier wieder.': 'No reading notes yet. Note down thoughts, quotes and questions with their page while you read, and you’ll find them here.',
-  'Stichwort': 'Tag',
-  'Alle Stichworte': 'All tags',
-  // notizdialog.ts
-  'Bibelstelle': 'Bible passage',
-  // ansichten.ts
-  'Alle Bibelstellen': 'All Bible passages',
-  'Suchen, auch „Röm 3“': 'Search, also “Rom 3”',
-  'Notizen durchsuchen': 'Search notes',
-  'Mehr anzeigen': 'Show more',
-  '{0} in Folge': '{0} in a row',
-  // bibelansicht.ts
-  'heute gelesen': 'read today',
-  'heute noch offen': 'not yet today',
-  // ansichten.ts
-  'diese Woche': 'this week',
-  // bibelansicht.ts
-  '{0} von {1}': '{0} of {1}',
-  // ansichten.ts
-  'Leseziele': 'Reading goals',
-  'Neues Ziel': 'New goal',
-  'Zum Beispiel 30 Minuten am Tag oder 5 Stunden Theologie in der Woche.': 'For example 30 minutes per day or 5 hours of theology per week.',
-  'Alle Bücher': 'All books',
-  'am Tag': 'per day',
-  'in der Woche': 'per week',
-  'Ziel {0} ändern': 'Edit goal {0}',
-  'Diese Woche': 'This week',
-  '{0} {1}, es fehlen noch {2}': '{0} {1}, {2} to go',
-  '{0} {1}, geschafft': '{0} {1}, done',
-  '{0} am Tag bis Sonntag': '{0} per day until Sunday',
-  '{0} {1} in Folge geschafft': 'Goal met {0} {1} in a row',
-  'Tage': 'days',
-  'Wochen': 'weeks',
-  'Leseziel ändern': 'Edit reading goal',
-  'Neues Leseziel': 'New reading goal',
-  'Am Tag': 'Per day',
-  'In der Woche': 'Per week',
-  'Stunden': 'Hours',
-  // lesezeitdialog.ts
-  'Minuten': 'Minutes',
-  // ansichten.ts
-  'Die Zeit passt nicht.': 'That time isn’t valid.',
-  'Ein Ziel für „{0}“ {1} gibt es schon. Ändere es mit dem Stift.': 'There’s already a goal for “{0}” ({1}). Edit it with the pencil.',
-  'Voriger Monat': 'Previous month',
-  'Nächster Monat': 'Next month',
-  'Nur {0}: ': 'Only {0}: ',
-  '1 Lesetag': '1 reading day',
-  '{0} Lesetage': '{0} reading days',
-  'keine Lesezeit in diesem Monat': 'no reading time this month',
-  'Gerade {0} in Folge gelesen, am längsten': 'Currently {0} in a row, longest streak',
-  'Am längsten in Folge:': 'Longest streak:',
-  ' (alle Bücher)': ' (all books)',
-  'Tippe auf einen Tag für die Einzelheiten.{0}': 'Tap a day for details.{0}',
-  ' Ein Haken heißt: Buch fertig gelesen.': ' A check mark means: book finished.',
-  'Mein Lesejahr {0}': 'My reading year {0}',
-  'Gelesene Seiten': 'Pages read',
-  'Lesetage': 'Reading days',
-  'Am längsten in Folge': 'Longest streak',
-  'Bibelkapitel': 'Bible chapters',
-  'In diesem Jahr ist noch nichts erfasst.': 'Nothing recorded this year yet.',
-  'Lesezeit je Monat': 'Reading time per month',
-  'Jänner': 'January',
-  'Juni': 'June',
-  'Dezember': 'December',
-  'Am meisten: {0}, {1}': 'Most: {0}, {1}',
-  'Keine Lesezeit erfasst': 'No reading time recorded',
-  'Fertig gelesen ({0})': 'Finished ({0})',
-  'Meistgelesene Bücher': 'Most read books',
-  'Intensivste Kapitel': 'Most intensive chapters',
-  // kern.ts
-  'Prozent': 'percent',
+
   // ausgabe.ts
   'Randnummer': 'paragraph',
-  // kern.ts
-  'Seite': 'page',
-  // lesezeitdialog.ts
-  'Beginn': 'Start',
-  // ausgabe.ts
   'Von': 'From',
   'Bis': 'To',
   'Einheit': 'Unit',
   'Zeitzone': 'Time zone',
-  // einstellungen.ts
-  'Kopiert.': 'Copied.',
+
   // bausteine.ts
   'Wirklich löschen?': 'Really delete?',
-  // bibeldialoge.ts
-  '1\u00a0Kapitel': '1\u00a0chapter',
-  '{0}\u00a0Kapitel': '{0}\u00a0chapters',
+
   // bibelansicht.ts
   'In der Notiz „Bibellesen“ nicht ganz lesbar: {0}{1}': 'Not fully readable in the note “Bibellesen”: {0}{1}',
-  // bibeldialoge.ts
-  ' und {0} weitere': ' and {0} more',
-  // bibelansicht.ts
   'Gelesenes eintragen': 'Add reading',
   'Weiterer Plan': 'Another plan',
   'Leseplan wählen': 'Choose a reading plan',
@@ -472,10 +213,6 @@ export const EN: Record<string, string> = {
   'am längsten {0}': 'longest {0}',
   'Im Jahr {0}': 'In {0}',
   'an {0}': 'on {0}',
-  'Ganze Bibel': 'Whole Bible',
-  // kern.ts
-  '{0}×\u00a0gelesen': 'read {0}×',
-  // bibelansicht.ts
   '{0} von {1}n': '{0} of {1}',
   'unter 1\u00a0%': 'under 1%',
   'Leseplan {0} ändern': 'Edit reading plan {0}',
@@ -496,13 +233,7 @@ export const EN: Record<string, string> = {
   '{0} Tage sind': '{0} days are',
   'Leseplan {0}': 'Reading plan {0}',
   '{0}Tippe auf einen Tag, um zu sehen, was dran ist.': '{0}Tap a day to see what’s scheduled.',
-  // kern.ts
-  'gelesen': 'read',
-  // bibelansicht.ts
   'nachgeholt': 'caught up',
-  // kern.ts
-  'offen': 'unread',
-  // bibelansicht.ts
   'kommt noch': 'still to come',
   '{0} hast du am {1} gelesen. Ändern kannst du es unten im Leseprotokoll.': 'You read {0} on {1}. You can change it in the reading log below.',
   '{0} offen geblieben': '{0} left unread',
@@ -526,10 +257,6 @@ export const EN: Record<string, string> = {
   '{0} Bücher haben': '{0} books have',
   '{0}{1} von {2}n{3}{4}': '{0}{1} of {2}{3}{4}',
   ', {0} ganz': ', {0} complete',
-  // quelle.ts
-  '1 Buch': '1 book',
-  '{0} Bücher': '{0} books',
-  // bibelansicht.ts
   ', am häufigsten {0} ({1}×)': ', most often {0} ({1}×)',
   '{0}: {1} von {2} Kapiteln {3}': '{0}: {1} of {2} chapters {3}',
   'mit Lesenotizen': 'with reading notes',
@@ -555,9 +282,6 @@ export const EN: Record<string, string> = {
   '{0} löschen': 'Delete {0}',
   '{0}: einmal mehr': '{0}: once more',
   '{0} weitere stehen in der Notiz „Bibellesen“.': '{0} more are in the note “Bibellesen”.',
-  // bibeldialoge.ts
-  'Was': 'What',
-  // bibelansicht.ts
   '{0} vom {1} ändern': 'Edit {0} from {1}',
   '{0}Mit dem Stift änderst oder löschst du einen.': '{0}Use the pencil to edit or delete one.',
   'Die letzten 200 Einträge. ': 'The last 200 entries. ',
@@ -565,20 +289,10 @@ export const EN: Record<string, string> = {
   'heute, {0} offen': 'today, {0} behind',
   'heute in der Bibel': 'today in the Bible',
   'heute steht nichts an': 'nothing scheduled today',
-  // lesezeitdialog.ts
-  'Lesezeit beenden': 'Finish session',
+
   // bibeldialoge.ts
   'Eintrag ändern': 'Edit entry',
   'Bibellesen eintragen': 'Add Bible reading',
-  // lesezeitdialog.ts
-  'Das war weniger als eine Minute. Aus Versehen gestartet?': 'That was less than a minute. Started by accident?',
-  '{0} Wie lange hast du wirklich gelesen?': '{0} How long did you really read?',
-  'Die Uhrzeit des Geräts wurde inzwischen zurückgestellt.': 'The device’s clock has been set back in the meantime.',
-  'Die Uhr lief {0}.': 'The timer ran for {0}.',
-  'ungefähr': 'roughly',
-  // notizdialog.ts
-  'optional': 'optional',
-  // bibeldialoge.ts
   'Nicht erkannt: {0}': 'Not recognized: {0}',
   'Mehrere Stellen mit Strichpunkt trennen. Ein Buchname allein meint das ganze Buch.': 'Separate several passages with semicolons. A book name alone means the whole book.',
   'Nicht erkannt: {0}. Zum Beispiel: {1}': 'Not recognized: {0}. For example: {1}',
@@ -603,7 +317,6 @@ export const EN: Record<string, string> = {
   'Einen Plan „{0}“ gibt es schon.': 'There’s already a plan called “{0}”.',
   'Schon früher gelesen': 'Read in the past',
   'Eine Zeile je Buch, Kapitel oder Stelle, dahinter wie oft: als Zahl oder mit Strichen. Du kannst auch eine fertige Liste oder Tabelle einfügen.': 'One line per book, chapter or passage, followed by how often: as a number or as tally marks. You can also paste a finished list or table.',
-  'Strichliste': 'Tally',
   'Röm: 5\nPs 23 ||||\nJoh 3,16 12x\nNT: 2': 'Rom: 5\nPs 23 ||||\nJohn 3:16 12x\nNT: 2',
   'Alle Bücher zum Ausfüllen': 'All books to fill in',
   'Liste vom Foto': 'List from photo',
@@ -622,12 +335,12 @@ export const EN: Record<string, string> = {
   'Striche haben kein Datum und zählen zusätzlich zum Leseprotokoll.': 'Tally marks have no date and count in addition to the reading log.',
   'Bitte angeben, was du gelesen hast, zum Beispiel „Röm: 5“.': 'Please enter what you read, for example “Rom: 5”.',
   'Gespeichert: {0}. Nicht erkannt: {1}, bitte verbessern.': 'Saved: {0}. Not recognized: {1}, please correct.',
-  '1 Zeile': '1 line',
-  '{0} Zeilen': '{0} lines',
+
   // bibelzeit.ts
   '{0} v.\u00a0Chr.': '{0}\u00a0BC',
   '{0} n.\u00a0Chr.': '{0}\u00a0AD',
   'um {0}': 'c.\u00a0{0}',
+
   // buchdialoge.ts
   'Neues Buch oder Aufsatz': 'New book or article',
   'Das gibt es schon: „{0}“.': 'This already exists: “{0}”.',
@@ -666,6 +379,7 @@ export const EN: Record<string, string> = {
   'Eine Überschrift ist leer.': 'A heading is empty.',
   'Es gibt schon eine Notiz „{0}“.': 'There’s already a note called “{0}”.',
   'Kein Titelbild gefunden.': 'No cover found.',
+
   // buchdienst.ts
   'Zeitüberschreitung': 'Timed out',
   'Antwort {0}': 'Response {0}',
@@ -674,13 +388,11 @@ export const EN: Record<string, string> = {
   'Zu dieser ISBN wurde nichts gefunden. Du kannst das Buch händisch anlegen.': 'Nothing was found for this ISBN. You can add the book by hand.',
   'Zu dieser DOI wurde nichts gefunden. Du kannst die Angaben händisch eintragen.': 'Nothing was found for this DOI. You can enter the details by hand.',
   'Die Suche ist nicht erreichbar. Besteht eine Internetverbindung?': 'The search can’t be reached. Are you online?',
+
   // buchfelder.ts
   'Diese {0} stimmt nicht. Bitte noch einmal prüfen.': 'This {0} isn’t correct. Please check it again.',
   'Sucht …': 'Searching …',
   'Zu dieser {0} gibt es mehrere Bücher. Welches ist es?': 'There are several books with this {0}. Which one is it?',
-  // weitergeben.ts
-  'Quellenangabe': 'Reference',
-  // buchfelder.ts
   'Kapitel (freiwillig): je Zeile Titel und Anfangsseite, wie im Inhaltsverzeichnis. Hauptkapitel genügen, das Ende wird berechnet. Zeilen mit # fassen Kapitel zu Teilen zusammen. Soll das Register nicht mitzählen, schreib als letzte Zeile „Ende 690“. Römische Seiten gehen auch: „Vorwort IX–XVIII“.': 'Chapters (optional): one line each with title and first page, as in the table of contents. Main chapters are enough, the ends are calculated. Lines starting with # group chapters into parts. If the index shouldn’t count, make the last line “End 690”. Roman page numbers work too: “Preface IX–XVIII”.',
   'Inhaltsverzeichnis scannen': 'Scan table of contents',
   'Einleitung 9\nGotteslehre 33\nChristologie 121': 'Introduction 9\nDoctrine of God 33\nChristology 121',
@@ -703,8 +415,28 @@ export const EN: Record<string, string> = {
   'Änderungen verwerfen?': 'Discard changes?',
   'Du hast etwas geändert und noch nicht gespeichert.': 'You’ve changed something and haven’t saved it yet.',
   'Weiter bearbeiten': 'Keep editing',
-  // quelle.ts
-  '{0} (Hg.)': '{0} (ed.)',
+
+  // buchstand.ts
+  'Automatisch': 'Automatic',
+  'Automatisch: {0}': 'Automatic: {0}',
+  'Fertig am {0}': 'Finished on {0}',
+  'Bewertung ändern': 'Edit rating',
+  'Bewerten': 'Rate',
+  '{0}. Durchgang: {1}': 'Read-through {0}: {1}',
+  'fertig am {0}': 'finished on {0}',
+  'nicht fertig gelesen': 'not finished',
+  '{0} von 5 Sternen': '{0} of 5 stars',
+  '„{0}“ beginnt von vorne, der Fortschritt steht wieder bei 0 %.': '“{0}” starts from the beginning, progress goes back to 0%.',
+  'Lesezeiten, Fertig-Datum, Bewertung und Fazit von bisher bleiben in der Buchnotiz und zählen in der Statistik weiter mit. Kapitel mit „nochmal lesen“ bleiben auch unter „Heute wiederholen“.': 'Your sessions, finish date, rating and takeaway so far stay in the book note and still count in the statistics. Chapters marked “read again” also stay under “Review today”.',
+  'Von vorne beginnen': 'Start over',
+  'Buch bewerten': 'Rate book',
+  'Sterne': 'Stars',
+  '1 Stern': '1 star',
+  '{0} Sterne': '{0} stars',
+  'Fertig am': 'Finished on',
+  'Fazit': 'Takeaway',
+  'Dein Fazit in ein, zwei Sätzen': 'Your takeaway in a sentence or two',
+
   // doppelt.ts
   'Diese beiden Notizen gehören vermutlich zum selben Buch. Solange beide zählen, sind gemeinsame Lesezeiten in der Statistik doppelt.': 'These two notes probably belong to the same book. As long as both count, shared sessions are counted twice in the statistics.',
   ', {0} davon nur hier': ', {0} of them only here',
@@ -713,6 +445,7 @@ export const EN: Record<string, string> = {
   'Diese behalten': 'Keep this one',
   'Beim Behalten kommen Lesezeiten dazu, die nur in der anderen Notiz stehen. Status, Bewertung und eigener Text werden nicht übertragen. Die andere Notiz bleibt im Vault, zählt aber nicht mehr mit.': 'Keeping one adds the sessions that are only in the other note. Status, rating and your own text are not transferred. The other note stays in the vault but no longer counts.',
   'Es sind zwei verschiedene Bücher': 'They are two different books',
+
   // einstellungen.ts
   'Gilt für neue Notizen. Leer heißt Hauptebene. Vorhandene darfst du frei verschieben und umbenennen.': 'Applies to new notes. Empty means the top level. You’re free to move and rename existing ones.',
   'Zurzeit {0}. Lesezeiten aus anderen Zeitzonen bekommen im Leseprotokoll einen Vermerk wie „UTC-05:00“, damit auf Reisen nichts durcheinanderkommt. Nur ändern, wenn das Plugin beim ersten Start unterwegs war.': 'Currently {0}. Sessions from other time zones get a mark such as “UTC-05:00” in the reading log, so nothing gets mixed up when you travel. Only change this if you were traveling when the plugin first started.',
@@ -733,6 +466,7 @@ export const EN: Record<string, string> = {
   'Auf {0} ändern': 'Change to {0}',
   'Claude-API-Schlüssel': 'Claude API key',
   'Freiwillig, zum Scannen von Inhaltsverzeichnissen und Zitaten. Erstellen unter platform.claude.com, die Nutzung kostet dort Guthaben. Der Schlüssel bleibt auf diesem Gerät und wird nicht mit dem Vault synchronisiert.': 'Optional, for scanning tables of contents and quotes. Create one at platform.claude.com, usage costs credit there. The key stays on this device and isn’t synced with the vault.',
+
   // foto.ts
   '„{0}“ lässt sich nicht als Bild öffnen.': '“{0}” can’t be opened as an image.',
   'Oder über die Claude-App': 'Or via the Claude app',
@@ -746,13 +480,8 @@ export const EN: Record<string, string> = {
   'Fotos': 'Photos',
   'Bitte höchstens {0} Fotos auf einmal.': 'Please choose at most {0} photos at once.',
   'Fertig. Bitte kurz mit dem Buch vergleichen.': 'Done. Please check it briefly against the book.',
-  // kern.ts
-  'angefangen': 'started',
-  'nochmal lesen': 'read again',
-  'Seiten¦klein': 'pages',
-  'Nummer': 'number',
-  'Nummern': 'numbers',
-  'Kapitel nicht gefunden: {0}': 'Chapter not found: {0}',
+
+  // inhalt.ts
   '„{0}“: {1} liegt hinter der letzten {2} ({3}) und zählt darum zum Titel. Schreib die richtige Zahl dahinter.': '“{0}”: {1} is beyond the last {2} ({3}) and is therefore treated as part of the title. Write the correct number after it.',
   '„{0}“ hat keine {1}.': '“{0}” has no {1}.',
   'Seitenzahl': 'page number',
@@ -762,7 +491,48 @@ export const EN: Record<string, string> = {
   '„{0}“: Seite {1} war schlecht lesbar. Bitte im Buch prüfen.': '“{0}”: page {1} was hard to read. Please check it in the book.',
   'Das Ende von „{0}“ fehlt. Schreib zum Beispiel „{1} IX–XVIII“.': 'The end of “{0}” is missing. Write, for example, “{1} IX–XVIII”.',
   '„{0}“ zählt so nicht mehr als Kapitel. Bitte anders benennen: ohne Frist wie 📅, ohne #aufgabe und nicht unter einer Überschrift wie „Aufgaben“.': '“{0}” would no longer count as a chapter. Please name it differently: without a due date such as 📅, without #aufgabe or #task, and not under a heading such as “Tasks”.',
+
+  // kalender.ts
+  'Voriger Monat': 'Previous month',
+  'Nächster Monat': 'Next month',
+  'Nur {0}: ': 'Only {0}: ',
+  '1 Lesetag': '1 reading day',
+  '{0} Lesetage': '{0} reading days',
+  'keine Lesezeit in diesem Monat': 'no reading time this month',
+  'Gerade {0} in Folge gelesen, am längsten': 'Currently {0} in a row, longest streak',
+  'Am längsten in Folge:': 'Longest streak:',
+  ' (alle Bücher)': ' (all books)',
+  'Tippe auf einen Tag für die Einzelheiten.{0}': 'Tap a day for details.{0}',
+  ' Ein Haken heißt: Buch fertig gelesen.': ' A check mark means: book finished.',
+  'Mein Lesejahr {0}': 'My reading year {0}',
+  'Gelesene Seiten': 'Pages read',
+  'Lesetage': 'Reading days',
+  'Am längsten in Folge': 'Longest streak',
+  'Bibelkapitel': 'Bible chapters',
+  'In diesem Jahr ist noch nichts erfasst.': 'Nothing recorded this year yet.',
+  'Lesezeit je Monat': 'Reading time per month',
+  'Jänner': 'January',
+  'Dezember': 'December',
+  'Am meisten: {0}, {1}': 'Most: {0}, {1}',
+  'Keine Lesezeit erfasst': 'No reading time recorded',
+  'Fertig gelesen ({0})': 'Finished ({0})',
+  'Meistgelesene Bücher': 'Most read books',
+  'Intensivste Kapitel': 'Most intensive chapters',
+
+  // kern.ts
+  '1\u00a0Tag': '1\u00a0day',
+  '{0}\u00a0Tage': '{0}\u00a0days',
+  '1\u00a0Kapitel': '1\u00a0chapter',
+  '{0}\u00a0Kapitel': '{0}\u00a0chapters',
+  'angefangen': 'started',
+  'nochmal lesen': 'read again',
+  'Seiten¦klein': 'pages',
+  'Nummern': 'numbers',
+  'Kapitel nicht gefunden: {0}': 'Chapter not found: {0}',
   'Dieser Eintrag wurde inzwischen geändert. Bitte noch einmal öffnen.': 'This entry has been changed in the meantime. Please open it again.',
+  '1 Lesezeit': '1 session',
+  '{0} Lesezeiten': '{0} sessions',
+
   // lesezeitdialog.ts
   'Lesezeit ändern': 'Edit session',
   'Bis {0}': 'To {0}',
@@ -788,6 +558,7 @@ export const EN: Record<string, string> = {
   'Deine Lesezeit läuft seit {0}: {1}': 'Your session has been running for {0}: {1}',
   'Nein, beenden': 'No, finish',
   'Ja, weiter': 'Yes, continue',
+
   // main.ts
   'Lesefortschritt öffnen': 'Open Lesefortschritt',
   'Übersicht öffnen': 'Open overview',
@@ -799,8 +570,6 @@ export const EN: Record<string, string> = {
   'Aus der Strichliste gelöscht: {0}': 'Removed from the tally: {0}',
   ' Die Lesenotizen der anderen stehen weiter in „{0}“.': ' The other one’s reading notes are still in “{0}”.',
   '{0} übernommen. „{1}“ zählt nicht mehr mit.{2}': '{0} added. “{1}” no longer counts.{2}',
-  '1 Lesezeit': '1 session',
-  '{0} Lesezeiten': '{0} sessions',
   'Der Ordner „{0}“ lässt sich nicht anlegen. Gibt es ihn schon in anderer Schreibweise? ({1})': 'The folder “{0}” can’t be created. Does it already exist with different capitalization? ({1})',
   'In diesem Buch läuft gerade eine Lesezeit. Bitte zuerst beenden.': 'A session is currently running in this book. Please finish it first.',
   '{0}: {1}. Durchgang begonnen': '{0}: read-through {1} started',
@@ -812,6 +581,22 @@ export const EN: Record<string, string> = {
   'Kein Buch zum Weiterlesen gefunden.': 'No book to continue found.',
   'Die Buchnotiz lässt sich gerade nicht lesen. Die Lesezeit läuft weiter, versuch es gleich noch einmal.': 'The book note can’t be read right now. The session keeps running, try again in a moment.',
   'Die Buchnotiz wurde nicht gefunden. Wähle neben der Uhr das richtige Buch.': 'The book note wasn’t found. Choose the right book next to the timer.',
+
+  // notizansicht.ts
+  'Zitat mit Fundstelle kopieren': 'Copy quote with citation',
+  'Zitat mit Fundstelle kopiert.': 'Quote copied with citation.',
+  'Alle Arten': 'All types',
+  'Offene Fragen': 'Open questions',
+  'Filter: {0}': 'Filter: {0}',
+  'Noch keine Lesenotizen zu {0}.': 'No reading notes on {0} yet.',
+  'Noch keine Lesenotizen. Halte beim Lesen Gedanken, Zitate und Fragen mit der Seite fest, dann findest du sie hier wieder.': 'No reading notes yet. Note down thoughts, quotes and questions with their page while you read, and you’ll find them here.',
+  'Stichwort': 'Tag',
+  'Alle Stichworte': 'All tags',
+  'Alle Bibelstellen': 'All Bible passages',
+  'Suchen, auch „Röm 3“': 'Search, also “Rom 3”',
+  'Notizen durchsuchen': 'Search notes',
+  'Mehr anzeigen': 'Show more',
+
   // notizdialog.ts
   'Das Bild ist noch nicht gespeichert. Noch einmal schließen verwirft es.': 'The image isn’t saved yet. Closing again discards it.',
   'Die Bilder sind noch nicht gespeichert. Noch einmal schließen verwirft sie.': 'The images aren’t saved yet. Closing again discards them.',
@@ -833,18 +618,68 @@ export const EN: Record<string, string> = {
   'Die Seite passt nicht.': 'The page isn’t valid.',
   'Gespeichert.': 'Saved.',
   'Speichern und nächste': 'Save and next',
+
+  // planen.ts
+  'Lesezeit für {0} nachtragen': 'Add past session for {0}',
+  'Heute wiederholen ({0})': 'Review today ({0})',
+  'Heute wiederholen': 'Review today',
+  'Tippe in einem Buch auf den Kreis vor einem Kapitel, bis „nochmal lesen“ erscheint. Das Kapitel kommt dann hier wieder, zuerst nach einem Tag, später nach {0} und {1} Tagen.': 'In a book, tap the circle in front of a chapter until “read again” appears. The chapter then comes back here, first after one day, later after {0} and {1} days.',
+  'Heute ist nichts fällig.': 'Nothing is due today.',
+  'angefangen{0}': 'started{0}',
+  '1-mal gelesen': 'read once',
+  '{0}-mal gelesen': 'read {0} times',
+  'noch nicht ganz gelesen': 'not fully read yet',
+  '{0} nicht mehr wiederholen': 'Stop reviewing {0}',
+  'seit {0} fällig': '{0} overdue',
+  'heute fällig': 'due today',
+  'Demnächst': 'Coming up',
+  'und {0} weitere': 'and {0} more',
+  'Neuer Termin': 'New deadline',
+  'Für Prüfung, Predigt, Sitzung oder Lesekreis: Wähle Kapitel aus einem oder mehreren Büchern und ein Datum. Du siehst dann, wie viel du am Tag lesen musst.': 'For an exam, sermon, meeting or reading group: choose chapters from one or more books and a date. You’ll then see how much you need to read each day.',
+  'Termin {0} ändern': 'Edit deadline {0}',
+  'Kein Datum gesetzt': 'No date set',
+  'vorbei': 'past',
+  'noch {0} von {1} {2}': '{0} of {1} {2} left',
+  '{0} ohne Angabe offen': '{0} without page numbers unread',
+  'Heute geschafft: {0} von {1}\u00a0{2}': 'Done for today: {0} of {1}\u00a0{2}',
+  'Heute: {0} von {1}\u00a0{2}{3}': 'Today: {0} of {1}\u00a0{2}{3}',
+  ', etwa {0}': ', about {0}',
+  'als Nächstes': 'up next',
+  '1 weiteres Kapitel': '1 more chapter',
+  '{0} weitere Kapitel': '{0} more chapters',
+  'Sammlungen': 'Collections',
+  'Sammlung': 'Collection',
+  'Sammlung {0} ändern': 'Edit collection {0}',
+  'Neu': 'New',
+  'Stell Kapitel zum selben Thema aus mehreren Büchern zusammen, zum Beispiel alles zur Rechtfertigung oder zur Zellteilung.': 'Gather chapters on the same topic from several books, for example everything on justification or cell division.',
+  '{0}, {1} gelesen': '{0}, {1} read',
+  'Termin ändern': 'Edit deadline',
+  'Sammlung ändern': 'Edit collection',
+  'Neue Sammlung': 'New collection',
+  'Prüfung, Predigt, Lesekreis …': 'Exam, sermon, reading group …',
+  'Rechtfertigung': 'Justification',
+  'Kapitel, Buch oder Sammlung': 'Chapter, book or collection',
+  'Keines': 'None',
+  '{0} gewählt{1}': '{0} selected{1}',
+  'Kein Kapitel gefunden.': 'No chapter found.',
+  '„{0}“ gibt es schon.': '“{0}” already exists.',
+  'Bitte mindestens ein Kapitel wählen.': 'Please choose at least one chapter.',
+
   // quelle.ts
+  '{0} (Hg.)': '{0} (ed.)',
   'S. {0}': 'p. {0}',
   'Heft {0}': 'no. {0}',
   '{0} und Jahr fehlen': '{0} and year are missing',
   '1 Aufsatz': '1 article',
   '{0} Aufsätze': '{0} articles',
   'hier ': 'at ',
+
   // restzeit.ts
   '{0} Minuten': '{0} minutes',
   '{0} Stunden': '{0} hours',
   'Noch etwa {0}{1}': 'About {0} left{1}',
   ', bei deinem Tempo fertig um den {0}': ', at your pace finished around {0}',
+
   // scan.ts
   'Der API-Schlüssel wird nicht angenommen. Bitte in den Einstellungen prüfen.': 'The API key isn’t accepted. Please check it in the settings.',
   'Dieser API-Schlüssel darf das Modell nicht benutzen.': 'This API key isn’t allowed to use the model.',
@@ -861,6 +696,66 @@ export const EN: Record<string, string> = {
   'Auf den Fotos war kein Inhaltsverzeichnis zu erkennen.': 'No table of contents could be recognized in the photos.',
   'Auf dem Foto war kein Text zu erkennen.': 'No text could be recognized in the photo.',
   'Auf den Fotos war keine Strichliste zu erkennen.': 'No tally could be recognized in the photos.',
+
+  // seitenkarte.ts
+  'kein Kapitel': 'no chapter',
+  'Am intensivsten: {0}, {1}, {2}\u00a0{3}': 'Most intensive: {0}, {1}, {2}\u00a0{3}',
+  'ab {0} {1}': 'from {0} {1}',
+  'am intensivsten': 'most intensive',
+  '▾ Lesenotiz auf dieser Seite': '▾ Reading note on this page',
+  '{0} gleichmäßig auf das Kapitel verteilt.': '{0} spread evenly across the chapter.',
+  '1 Lesezeit ohne Seitenangabe ist': '1 session without pages is',
+  '{0} Lesezeiten ohne Seitenangabe sind': '{0} sessions without pages are',
+  '{0} ohne passende Seite sind nicht in der Karte.': '{0} without a matching page is not on the map.',
+
+  // statistik.ts
+  'Letzte 7 Tage': 'Last 7 days',
+  'von {0}': 'of {0}',
+  'heute {0}': 'today {0}',
+  'Lesezeit gesamt': 'Total reading time',
+  'Tempo': 'Pace',
+  'Gesamt': 'All time',
+  'Letzte 365 Tage': 'Last 365 days',
+  'Letzte 30 Tage': 'Last 30 days',
+  'In diesem Zeitraum ist keine Lesezeit erfasst.': 'No reading time recorded in this period.',
+  'Weniger anzeigen': 'Show less',
+  'Alle {0} anzeigen': 'Show all {0}',
+  'Lesezeit je Buch': 'Reading time per book',
+  'Lesezeit je Thema': 'Reading time per topic',
+  'Noch keine Themen vergeben. Öffne ein Buch, tippe auf „Bearbeiten“ und wähle zum Beispiel Theologie oder Biografie.': 'No topics yet. Open a book, tap “Edit” and choose for example Theology or Biography.',
+  'Bücher mit mehreren Themen zählen bei jedem davon.': 'Books with several topics count towards each of them.',
+  'Themen im Verlauf': 'Topics over time',
+  'Lesezeit je Thema und Monat': 'Reading time per topic and month',
+  'Lesezeit je Monat. Tippe auf ein Feld für den genauen Wert.': 'Reading time per month. Tap a square for the exact value.',
+  'Wie viel ich lese': 'How much I read',
+  'Menge': 'Quantity',
+  'Zeit': 'Time',
+  '30 Tage': '30 days',
+  '12 Monate': '12 months',
+  'jetzt': 'now',
+  ', gelesen an 1 Tag': ', read on 1 day',
+  ', gelesen an {0} Tagen': ', read on {0} days',
+  'Wann ich lese': 'When I read',
+  'Mo': 'Mon',
+  'Di': 'Tue',
+  'Do': 'Thu',
+  'Fr': 'Fri',
+  'Sa': 'Sat',
+  'So': 'Sun',
+  '{0} {1}–{2} Uhr: {3}': '{0} {1}:00–{2}:00: {3}',
+  'Am meisten: {0}': 'Most: {0}',
+  'Lesezeit nach Wochentag und Uhrzeit': 'Reading time by weekday and time of day',
+  '{0} zu keinem Kapitel (umbenannt?). Sie zählen mit, erscheinen aber nicht in der Farbkarte.': '{0} to no chapter (renamed?). The time still counts, but doesn’t appear on the color map.',
+  '1 Lesezeit gehört': '1 session belongs',
+  '{0} Lesezeiten gehören': '{0} sessions belong',
+  '{0} nicht mit.': '{0} not counted.',
+  '1 Zeile im Leseprotokoll ist nicht lesbar und zählt': '1 line in the reading log can’t be read and is',
+  '{0} Zeilen im Leseprotokoll sind nicht lesbar und zählen': '{0} lines in the reading log can’t be read and are',
+  'Noch keine Lesezeit erfasst.': 'No reading time recorded yet.',
+  'Lesezeit vom {0} {1} ändern': 'Edit session from {0} {1}',
+  '{0}Mit dem Stift änderst oder löschst du eine.': '{0}Use the pencil to edit or delete one.',
+  'Die letzten 200 Lesezeiten. ': 'The last 200 sessions. ',
+
   // weitergeben.ts
   '1 Zitat': '1 quote',
   '{0} Zitate': '{0} quotes',
@@ -885,7 +780,6 @@ export const EN: Record<string, string> = {
   'Keine': 'None',
   'Zitate mit Fundstelle': 'Quotes with citation',
   'Welche Zitate brauchst du?': 'Which quotes do you need?',
-  'Zitate': 'Quotes',
   'Fundstelle': 'Citation',
   'Volle Angabe': 'Full reference',
   'Kurze Angabe': 'Short reference',
@@ -913,11 +807,10 @@ export const EN: Record<string, string> = {
   'Kopieren': 'Copy',
   'Teilen': 'Share',
   'Gespeichert: {0}': 'Saved: {0}',
+
   // zeittafel.ts
   'Zeittafel': 'Timeline',
   'Testament': 'Testament',
-  'Altes Testament': 'Old Testament',
-  'Neues Testament': 'New Testament',
   'Zeit der Balken': 'Time shown by the bars',
   'Handlung und Entstehung': 'Events and writing',
   'Nur Entstehung': 'Writing only',
@@ -941,9 +834,34 @@ export const EN: Record<string, string> = {
   'ganz gelesen': 'fully read',
   'Traditionelle Datierung nach MacArthur Study Bible und ESV Global Study Bible, viele Jahre sind ungefähr. „?“ heißt: auch nach der Überlieferung unsicher.{0}': 'Traditional dating following the MacArthur Study Bible and the ESV Global Study Bible, many years are approximate. “?” means: uncertain even by tradition.{0}',
   ' Vor dem Auszug ist die Zeit gestaucht.': ' Time before the Exodus is compressed.',
+
+  // ziele.ts
+  '{0} in Folge': '{0} in a row',
+  'diese Woche': 'this week',
+  'Neues Ziel': 'New goal',
+  'Zum Beispiel 30 Minuten am Tag oder 5 Stunden Theologie in der Woche.': 'For example 30 minutes per day or 5 hours of theology per week.',
+  'am Tag': 'per day',
+  'in der Woche': 'per week',
+  'Ziel {0} ändern': 'Edit goal {0}',
+  'Diese Woche': 'This week',
+  '{0} {1}, es fehlen noch {2}': '{0} {1}, {2} to go',
+  '{0} {1}, geschafft': '{0} {1}, done',
+  '{0} am Tag bis Sonntag': '{0} per day until Sunday',
+  '{0} {1} in Folge geschafft': 'Goal met {0} {1} in a row',
+  'Tage': 'days',
+  'Wochen': 'weeks',
+  'Leseziel ändern': 'Edit reading goal',
+  'Neues Leseziel': 'New reading goal',
+  'Am Tag': 'Per day',
+  'In der Woche': 'Per week',
+  'Stunden': 'Hours',
+  'Die Zeit passt nicht.': 'That time isn’t valid.',
+  'Ein Ziel für „{0}“ {1} gibt es schon. Ändere es mit dem Stift.': 'There’s already a goal for “{0}” ({1}). Edit it with the pencil.',
+
   // zitate.ts
   '{0} u. a.': '{0} et al.',
   '\n\nLiteratur\n\n{0}': '\n\nBibliography\n\n{0}',
+
   // Feste Wörter
   'Mose': 'Moses',
   'Kap. 1–11 reichen bis zur Schöpfung zurück, der Balken beginnt mit Abraham': 'ch. 1–11 go back to creation, the bar begins with Abraham',

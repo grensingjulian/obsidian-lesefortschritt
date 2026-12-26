@@ -1,24 +1,30 @@
 // Die Ansicht in der Seitenleiste oder im Reiter: Übersicht, Buch, Lesen.
 import { ItemView, setIcon, type WorkspaceLeaf } from 'obsidian';
 import * as k from './kern.ts';
+import * as aw from './auswertung.ts';
 import * as n from './notizen.ts';
 import type Lesefortschritt from './main.ts';
-import { abschnittKarte, ablesung, auswahl, balken, bildknopf, kacheln, klappkarte, knopf, komma, loeschknopf, meldung, merkeFokus, prozent, rang, reiter, saeulen, symbol, titelbild } from './bausteine.ts';
+import { abschnittKarte, auswahl, balken, bildknopf, endeUnklar, kapitelSeiten, knopf, komma, loeschknopf, meldung, merkeFokus, prozent, reiter, symbol, SYMBOLE, titelbild } from './bausteine.ts';
 import { restText, restzeit } from './restzeit.ts';
-import { endeUnklar, jahresAnsicht, kalender, kapitelSeiten, NochmalLesen, planAnsicht, notizAnsicht, notizzeile, startblock, SYMBOLE, zeigeBilder, standKarte, zielKarte, type Startziel } from './ansichten.ts';
 import { passendesZiel, zielstand } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
 import { NotizSchreiben } from './notizdialog.ts';
 import { ohneHg, WERKARTEN } from './quelle.ts';
 import { Weitergeben } from './weitergeben.ts';
 import { Vergleichen } from './doppelt.ts';
-import { stichtag, vermerk, wann } from './zeit.ts';
 import { bibelAnsicht } from './bibelansicht.ts';
 import { zeigeStellen } from './bibel.ts';
 import { ANSICHT, BIBEL, type Daten, type Geladen, type Buchreiter } from './typen.ts';
 import { NeuesBuch, Bearbeiten, KapitelErgaenzen } from './buchdialoge.ts';
-import { Eintrag } from './lesezeitdialog.ts';
+import { stichtag } from './zeit.ts';
 import { gebiet, tr } from './sprache.ts';
+import { jahresAnsicht, kalender } from './kalender.ts';
+import { lesekacheln, protokoll, raster, themenverlauf, verlauf, zeitJeBuch, zeitJeThema } from './statistik.ts';
+import { NochmalLesen, standKarte } from './buchstand.ts';
+import { notizAnsicht, notizzeile, zeigeBilder } from './notizansicht.ts';
+import { planAnsicht } from './planen.ts';
+import { startblock, type Startziel, zielKarte } from './ziele.ts';
+import { zeigeSeitenkarte } from './seitenkarte.ts';
 
 export const ALLE = '';
 const STATISTIK = '#statistik'; // kein gültiger Pfad einer Notiz
@@ -257,15 +263,15 @@ export class Ansicht extends ItemView {
     if (this.plugin.themen.length) waehle(kopf);
     knopf(kopf, tr('Jahresrückblick'), () => { this.plugin.jahr = ''; this.merke({ buch: JAHR }); });
     const sitzungen = passende.flatMap((b) => b.buch.sitzungen);
-    this.kacheln(el, null, sitzungen, passende);
+    lesekacheln(el, null, sitzungen, passende);
     zielKarte(el, this.plugin, buecher);
     kalender(el, this.plugin, passende, buecher, name);
-    this.jeThema(el, buecher);
-    this.jeBuch(el, passende);
-    this.verlauf(el, sitzungen, false);
-    this.themenverlauf(el, buecher);
-    this.raster(el, sitzungen);
-    this.protokoll(el, passende);
+    zeitJeThema(el, this.plugin, this.offen, buecher, () => { this.contentEl.scrollTop = 0; });
+    zeitJeBuch(el, this.plugin, this.offen, passende);
+    verlauf(el, this.plugin, sitzungen, false);
+    themenverlauf(el, this.plugin, this.offen, buecher);
+    raster(el, this.offen, sitzungen);
+    protokoll(el, this.plugin, this.offen, passende);
   }
 
   private gehe(wohin: Startziel) {
@@ -322,27 +328,27 @@ export class Ansicht extends ItemView {
 
     const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
     const seiten = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
-    const heute = k.lokal(new Date()).datum, min = k.minutenJeTag(sitzungen);
+    const heute = k.lokal(new Date()).datum, min = aw.minutenJeTag(sitzungen);
     const zahlen = el.createDiv({ cls: 'lf-zahlen' });
     const zahl = (wert: string, name: string) => { const d = zahlen.createDiv(); d.createDiv({ cls: 'lf-zahl', text: wert }); d.createDiv({ cls: 'lf-leise', text: name }); };
     zahl(k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)), tr('Lesezeit'));
     // E-Books, Hörbücher und Dokumente mit Randnummern haben keine Seiten, die man zählen könnte.
-    if (einheit) { zahl(k.dauer(min.get(heute) ?? 0), tr('heute')); zahl(k.dauer(k.summe(min, k.letzteTage(stichtag(sitzungen), 7))), tr('in 7 Tagen')); } else {
+    if (einheit) { zahl(k.dauer(min.get(heute) ?? 0), tr('heute')); zahl(k.dauer(aw.summe(min, aw.letzteTage(stichtag(sitzungen), 7))), tr('in 7 Tagen')); } else {
       zahl(seiten.toLocaleString(gebiet()), tr('Seiten'));
       zahl(seiten ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / seiten)}\u00a0min` : '–', tr('je Seite'));
     }
     reiter<Buchreiter>(el, tr('Bereiche des Buchs'), [['kapitel', tr('Kapitel'), 'list'], ['notizen', tr`Notizen${g.notizen.length ? ` ${g.notizen.length}` : ''}`, 'sticky-note'], ['verlauf', tr('Verlauf'), 'chart-column'], ['buch', tr('Buch'), 'settings-2']],
       plugin.reiter, (id) => { plugin.reiter = id; plugin.zeichne(); });
 
-    const karte = k.seitenkarte(g.buch);
+    const karte = aw.seitenkarte(g.buch);
     if (plugin.reiter === 'kapitel') this.kapitel(el, g, karte);
     if (plugin.reiter === 'notizen') this.notizen(el, g);
     if (plugin.reiter === 'verlauf') {
-      if (karte) this.seitenkarte(abschnittKarte(el, tr`Intensität je ${k.WORT[einheit].eins}`), g, karte, false);
-      this.kacheln(el, g, sitzungen, [g]);
-      this.verlauf(el, sitzungen, !!einheit);
-      this.raster(el, sitzungen);
-      this.protokoll(el, [g]);
+      if (karte) zeigeSeitenkarte(abschnittKarte(el, tr`Intensität je ${k.WORT[einheit].eins}`), g, karte, false);
+      lesekacheln(el, g, sitzungen, [g]);
+      verlauf(el, this.plugin, sitzungen, !!einheit);
+      raster(el, this.offen, sitzungen);
+      protokoll(el, this.plugin, this.offen, [g]);
     }
     if (plugin.reiter === 'buch') {
       const reihe = el.createDiv({ cls: 'lf-kopf lf-buchknoepfe' });
@@ -363,95 +369,6 @@ export class Ansicht extends ItemView {
         z.createSpan({ text: wert });
       }
     }
-  }
-
-  private kacheln(el: HTMLElement, g: Geladen | null, sitzungen: k.Sitzung[], buecher: Geladen[]) {
-    const heute = k.lokal(new Date()).datum;
-    const woche = k.letzteTage(stichtag(sitzungen), 7);
-    const min = k.minutenJeTag(sitzungen), seiten = k.seitenJeTag(sitzungen);
-    const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
-    const n = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
-    const kachel = kacheln(el);
-    const tag = k.dauer(min.get(heute) ?? 0), sieben = k.dauer(k.summe(min, woche));
-    if (g) {
-      // Fortschritt, Lesezeit, Seiten und Tempo stehen auf der Buchseite schon oben.
-      kachel(tr('Heute'), tag);
-      kachel(tr('Letzte 7 Tage'), sieben, g.buch.einheit ? '' : k.mitWort(k.summe(seiten, woche)));
-      return;
-    }
-    const fertige = (name: string, x: Geladen[]) => kachel(name, String(x.filter((b) => k.wieOft(b)).length), tr`von ${x.length}`);
-    const aufsaetze = buecher.filter((b) => b.quelle.werkart);
-    kachel(tr('Letzte 7 Tage'), sieben, tr`heute ${tag}`);
-    kachel(tr('Lesezeit gesamt'), k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)), k.mitWort(n));
-    fertige(tr('Bücher fertig'), buecher.filter((b) => !b.quelle.werkart));
-    if (aufsaetze.length) fertige(tr('Aufsätze fertig'), aufsaetze);
-    kachel(tr('Tempo'), n ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / n)}\u00a0min` : '–', tr('je Seite'));
-  }
-
-  /** Rangliste nach Lesezeit im gewählten Zeitraum, Antippen führt weiter. */
-  private rangliste(el: HTMLElement, titel: string, eintraege: { name: string; sitzungen: k.Sitzung[]; tut: () => void }[]) {
-    const { zeitraum } = this.plugin.daten;
-    const karte = abschnittKarte(el, titel, (rechts) =>
-      auswahl(rechts, tr('Zeitraum'), [['alles', tr('Gesamt')], ['365', tr('Letzte 365 Tage')], ['30', tr('Letzte 30 Tage')], ['7', tr('Letzte 7 Tage')]], zeitraum,
-        (v) => this.merke({ zeitraum: v as Daten['zeitraum'] })));
-    const ab = zeitraum === 'alles' ? '' : k.letzteTage(stichtag(eintraege.flatMap((e) => e.sitzungen)), Number(zeitraum))[0]!;
-    const zeiten = eintraege.map((e) => {
-      let minuten = 0;
-      for (const [tag, m] of k.minutenJeTag(e.sitzungen)) if (tag >= ab) minuten += m;
-      return { ...e, minuten };
-    }).filter((x) => x.minuten).sort((x, y) => y.minuten - x.minuten);
-    if (!zeiten.length) karte.createDiv({ cls: 'lf-leise', text: tr('In diesem Zeitraum ist keine Lesezeit erfasst.') });
-    const alle = this.offen.has(titel);
-    rang(karte, zeiten, alle ? Infinity : 5);
-    if (zeiten.length > 5) knopf(karte, alle ? tr('Weniger anzeigen') : tr`Alle ${zeiten.length} anzeigen`, () => {
-      if (alle) this.offen.delete(titel); else this.offen.add(titel);
-      this.plugin.zeichne();
-    }).classList.add('lf-breit');
-    return karte;
-  }
-
-  private jeBuch(el: HTMLElement, buecher: Geladen[]) {
-    this.rangliste(el, tr('Lesezeit je Buch'), buecher.map((b) => ({ name: b.titel, sitzungen: b.buch.sitzungen, tut: () => this.merke({ buch: b.datei.path }) })));
-  }
-
-  private themen(buecher: Geladen[]) {
-    return [...k.jeThema(buecher.map((b) => ({ themen: b.themen, sitzungen: b.buch.sitzungen })))]
-      .map(([id, sitzungen]) => ({ id, name: id === k.OHNE_THEMA ? tr('Ohne Thema') : id, sitzungen }));
-  }
-
-  /** Zeigt immer alle Themen, damit der Vergleich auch bei gesetztem Filter bleibt. */
-  private jeThema(el: HTMLElement, buecher: Geladen[]) {
-    if (!this.plugin.themen.length) {
-      abschnittKarte(el, tr('Lesezeit je Thema')).createDiv({ cls: 'lf-leise', text: tr('Noch keine Themen vergeben. Öffne ein Buch, tippe auf „Bearbeiten“ und wähle zum Beispiel Theologie oder Biografie.') });
-      return;
-    }
-    const karte = this.rangliste(el, tr('Lesezeit je Thema'), this.themen(buecher).map((x) => ({ ...x, tut: () => {
-      this.contentEl.scrollTop = 0; // Filter und gefilterte Zahlen stehen oben
-      this.merke({ thema: x.id });
-    } })));
-    if (buecher.some((b) => b.themen.length > 1)) karte.createDiv({ cls: 'lf-leise', text: tr('Bücher mit mehreren Themen zählen bei jedem davon.') });
-  }
-
-  private themenverlauf(el: HTMLElement, buecher: Geladen[]) {
-    if (!this.plugin.themen.length) return;
-    const monate = k.letzteMonate(k.lokal(new Date()).datum, 12);
-    const zeilen = this.themen(buecher).map((x) => ({ ...x, je: k.jeMonat(k.minutenJeTag(x.sitzungen)) }))
-      .map((x) => ({ ...x, summe: k.summe(x.je, monate) })).filter((x) => x.summe).sort((x, y) => y.summe - x.summe);
-    if (!zeilen.length) return;
-    const max = Math.max(...zeilen.flatMap((x) => monate.map((m) => x.je.get(m) ?? 0)));
-    const verlauf = klappkarte(el, tr('Themen im Verlauf'), 'themenverlauf', this.offen);
-    const netz = verlauf.createDiv({ cls: 'lf-raster lf-themenraster' });
-    netz.createDiv();
-    for (const m of monate) netz.createDiv({ cls: 'lf-leise', text: 'JFMAMJJASOND'[Number(m.slice(5)) - 1]! });
-    const felder: [HTMLElement, string][] = [];
-    for (const x of zeilen) {
-      netz.createDiv({ cls: 'lf-leise lf-rang-name', text: x.name });
-      for (const m of monate) {
-        const minuten = x.je.get(m) ?? 0;
-        felder.push([netz.createDiv({ cls: `lf-zelle lf-zeit-${k.stufe(minuten, max)}` }), `${x.name}, ${Number(m.slice(5))}/${m.slice(0, 4)}: ${k.dauer(minuten)}`]);
-      }
-    }
-    ablesung(verlauf, netz, tr('Lesezeit je Thema und Monat'), felder, 12, tr('Lesezeit je Monat. Tippe auf ein Feld für den genauen Wert.'));
   }
 
   /** Zitate, Quellenangaben und Lesezeiten aller gezeigten Bücher. */
@@ -522,7 +439,7 @@ export class Ansicht extends ItemView {
     zeige();
   }
 
-  private kapitel(el: HTMLElement, g: Geladen, karte: k.Seitenkarte | null) {
+  private kapitel(el: HTMLElement, g: Geladen, karte: aw.Seitenkarte | null) {
     const { plugin } = this;
     const { mass } = plugin.daten;
     if (!g.werte.length) {
@@ -530,9 +447,9 @@ export class Ansicht extends ItemView {
       knopf(el.createDiv({ cls: 'lf-kopf' }), tr('Kapitel eintragen'), () => new KapitelErgaenzen(this.app, plugin, g).open(), true);
       return;
     }
-    if (karte) this.seitenkarte(el.createDiv(), g, karte, true);
+    if (karte) zeigeSeitenkarte(el.createDiv(), g, karte, true);
     const je = `min/${k.WORT[g.buch.einheit].eins}`;
-    const werte = g.werte.map((w) => ({ w, v: k.intensitaet(w, mass) }));
+    const werte = g.werte.map((w) => ({ w, v: aw.intensitaet(w, mass) }));
     // Pro Seite gilt dieselbe Farbskala wie in der Karte, sonst hieße dasselbe Rot zweierlei.
     const max = mass === 'proSeite' && karte ? karte.max : Math.max(0, ...werte.map((x) => (x.w.minuten ? x.v ?? 0 : 0)));
     const wertText = (w: k.Wert, v: number | null) =>
@@ -564,7 +481,7 @@ export class Ansicht extends ItemView {
       const st = zeile.createEl('button', { cls: 'lf-status', attr: { 'aria-label': tr`${k.kapitelname(a)}: ${k.STATUS[w.stand]}. Tippen zum Ändern` } });
       setIcon(st, SYMBOLE[w.stand]);
       st.addEventListener('click', () => void plugin.wechsleStatus(g.datei, a, k.wirksam(k.naechsterStatus(w.stand), w.auto)).catch(meldung));
-      zeile.createDiv({ cls: `lf-marke lf-stufe-${k.stufe(v, max)}` });
+      zeile.createDiv({ cls: `lf-marke lf-stufe-${aw.stufe(v, max)}` });
       const mitte = zeile.createEl('button', { cls: 'lf-mitte lf-kapitel', attr: { 'aria-expanded': String(this.auf.has(merker)) } });
       mitte.createDiv({ text: k.kapitelname(a) });
       mitte.createDiv({ cls: 'lf-leise', text: [kapitelSeiten(g, a), kurz(w)].filter(Boolean).join(' · ') });
@@ -581,93 +498,7 @@ export class Ansicht extends ItemView {
     }
     const unten = el.createDiv({ cls: 'lf-kopf' });
     knopf(unten, tr('Kapitel ergänzen'), () => new KapitelErgaenzen(this.app, plugin, g).open());
-    auswahl(unten, tr('Maß'), [['proSeite', tr`Farbe: Minuten pro ${k.WORT[g.buch.einheit].eins}`], ['gesamt', tr('Farbe: Minuten gesamt')]], mass, (v) => this.merke({ mass: v as k.Mass }));
-  }
-
-  /** `schmal`: nur der Streifen mit den Kapitelgrenzen, die Ablesung erscheint beim Antippen. */
-  private seitenkarte(karte: HTMLElement, g: Geladen, s: k.Seitenkarte, schmal: boolean) {
-    const { buch } = g;
-    const { eins } = k.WORT[buch.einheit];
-    const je = `min/${eins}`;
-    const anzahl = s.minuten.length;
-    const ort = (platz: number) => `${(platz / anzahl) * 100}%`;
-    const laeufe = k.laeufe(s.minuten);
-    const mitSeite = g.notizen.filter((e) => e.seite && k.kartenplatz(s, e.seite) >= 0);
-    if (mitSeite.length && !schmal) {
-      const reihe = karte.createDiv({ cls: 'lf-notizmarken' });
-      for (const seite of new Set(mitSeite.map((e) => e.seite!))) reihe.createDiv({ cls: 'lf-notizmarke' }).style.left = ort(k.kartenplatz(s, seite) + 0.5);
-    }
-    const flaeche = karte.createDiv({ cls: `lf-karte-flaeche${schmal ? ' lf-schmal' : ''}` });
-    for (const l of laeufe) {
-      if (!l.wert) continue;
-      const d = flaeche.createDiv({ cls: `lf-lauf lf-stufe-${k.stufe(l.wert, s.max)}` });
-      d.style.left = ort(l.ab);
-      d.style.width = `${(l.laenge / anzahl) * 100}%`;
-    }
-    const marken = karte.createDiv({ cls: 'lf-marken lf-leise' });
-    marken.hidden = schmal;
-    let teil: string | null = null, letzte = -Infinity;
-    for (const a of buch.abschnitte) {
-      const platz = a.seiten ? k.kartenplatz(s, a.seiten.von) : -1;
-      if (platz < 0) continue;
-      const neuerTeil = a.teil !== teil;
-      teil = a.teil;
-      if (platz) flaeche.createDiv({ cls: `lf-grenze${neuerTeil ? ' lf-grenze-teil' : ''}` }).style.left = ort(platz);
-      const m = marken.createDiv({ cls: neuerTeil ? 'lf-tick lf-tick-teil' : 'lf-tick' });
-      m.style.left = ort(platz);
-      const stelle = platz / anzahl;
-      const kurz = /^(?:§\s*)?[\dIVX]+\b/.exec(a.teil)?.[0];
-      // Beschriftung nur, wo sie Platz hat; der volle Name steht in der Ablesezeile.
-      if (neuerTeil && kurz && stelle - letzte > 0.09 && stelle < 0.95) { m.createSpan({ text: kurz }); letzte = stelle; }
-    }
-    const zeiger = flaeche.createDiv({ cls: 'lf-zeiger' });
-    zeiger.hidden = true;
-
-    const spitze = laeufe.reduce((a, b) => (b.wert > a.wert ? b : a));
-    const von = k.kartenseite(s, spitze.ab), bis = k.kartenseite(s, spitze.ab + spitze.laenge - 1);
-    const spitzeText = von === bis || von < 0 !== bis < 0 ? k.ortFest(von, buch.einheit) : k.seitenFest(k.bereich(von, bis, buch.einheit));
-    const name = (seite: number) => { const a = k.abschnittZuSeite(buch, seite); return a ? k.kapitelname(a) : tr('kein Kapitel'); };
-    const zeile = karte.createDiv({
-      cls: 'lf-ablesung',
-      text: schmal ? '' : spitze.wert ? tr`Am intensivsten: ${spitzeText}, ${name(von)}, ${komma(spitze.wert)}\u00a0${je}` : tr('Noch keine Lesezeit erfasst'),
-    });
-    let platz = spitze.wert ? spitze.ab : 0;
-    const zeige = (neu: number) => {
-      platz = Math.min(anzahl - 1, Math.max(0, neu));
-      const seite = k.kartenseite(s, platz), m = s.minuten[platz]!;
-      const notizen = mitSeite.filter((e) => e.seite === seite).length;
-      const text = `${k.ortFest(seite, buch.einheit)}, ${name(seite)}: ${m ? `${komma(m)}\u00a0min` : tr('nicht gelesen')}${notizen ? `, ${notizen === 1 ? tr('1 Notiz') : tr`${notizen} Notizen`}` : ''}`;
-      zeile.setText(text);
-      zeiger.hidden = false;
-      zeiger.style.left = ort(platz + 0.5);
-      flaeche.setAttribute('aria-valuenow', String(platz));
-      flaeche.setAttribute('aria-valuetext', text);
-    };
-    for (const [name, wert] of Object.entries({ role: 'slider', 'aria-label': tr`Intensität je ${eins}`, 'data-tooltip-delay': '100000', 'aria-valuemin': 0, 'aria-valuemax': anzahl - 1, 'aria-valuenow': platz })) flaeche.setAttribute(name, String(wert));
-    flaeche.tabIndex = 0;
-    const vonZeiger = (e: PointerEvent) => {
-      const r = flaeche.getBoundingClientRect();
-      zeige(Math.floor(((e.clientX - r.left) / r.width) * anzahl));
-    };
-    flaeche.addEventListener('pointerdown', vonZeiger);
-    flaeche.addEventListener('pointermove', vonZeiger);
-    // Wischen über die Karte soll nicht die Seitenleiste von Obsidian öffnen.
-    for (const art of ['touchstart', 'touchmove']) flaeche.addEventListener(art, (e) => e.stopPropagation(), { passive: true });
-    flaeche.addEventListener('keydown', (e) => {
-      const schritt = { ArrowRight: 1, ArrowLeft: -1, PageDown: 10, PageUp: -10 }[e.key];
-      if (!schritt) return;
-      e.preventDefault();
-      zeige(platz + schritt);
-    });
-
-    if (schmal) return;
-    const legende = karte.createDiv({ cls: 'lf-legende lf-leise' });
-    legende.createSpan({ text: tr('nicht gelesen') });
-    for (let i = 0; i <= 4; i++) legende.createSpan({ cls: `lf-feld lf-stufe-${i}` });
-    legende.createSpan({ text: s.max ? tr`ab ${komma(s.max * 0.75)} ${je}` : tr('am intensivsten') });
-    if (mitSeite.length) karte.createDiv({ cls: 'lf-leise', text: tr('▾ Lesenotiz auf dieser Seite') });
-    if (s.geschaetzt) karte.createDiv({ cls: 'lf-leise', text: tr`${s.geschaetzt === 1 ? tr('1 Lesezeit ohne Seitenangabe ist') : tr`${s.geschaetzt} Lesezeiten ohne Seitenangabe sind`} gleichmäßig auf das Kapitel verteilt.` });
-    if (s.ohne) karte.createDiv({ cls: 'lf-leise', text: tr`${k.dauer(s.ohne)} ohne passende Seite sind nicht in der Karte.` });
+    auswahl(unten, tr('Maß'), [['proSeite', tr`Farbe: Minuten pro ${k.WORT[g.buch.einheit].eins}`], ['gesamt', tr('Farbe: Minuten gesamt')]], mass, (v) => this.merke({ mass: v as aw.Mass }));
   }
 
   private notizen(el: HTMLElement, g: Geladen) {
@@ -689,65 +520,5 @@ export class Ansicht extends ItemView {
       z.addEventListener('click', () => zu(e.zeile));
     }
     knopf(karte, g.notizen.length > 30 ? tr`Alle ${g.notizen.length} in der Notiz lesen` : tr('Lesenotizen öffnen'), () => zu(0));
-  }
-
-  private verlauf(el: HTMLElement, sitzungen: k.Sitzung[], nurZeit: boolean) {
-    const { verlauf } = this.plugin.daten;
-    const menge = nurZeit ? 'minuten' : this.plugin.daten.menge;
-    const heute = k.lokal(new Date()).datum;
-    const jeTag = menge === 'minuten' ? k.minutenJeTag(sitzungen) : k.seitenJeTag(sitzungen);
-    const tage = verlauf === 'tage';
-    const spalten = tage ? k.letzteTage(stichtag(sitzungen), 30) : k.letzteMonate(heute, 12);
-    const daten = tage ? jeTag : k.jeMonat(jeTag);
-    const name = (s: string) => (tage ? k.datumKurz(s) : `${Number(s.slice(5))}/${s.slice(0, 4)}`);
-    const text = (n: number) => (menge === 'minuten' ? k.dauer(n) : k.mitWort(n));
-    const karte = abschnittKarte(el, tr('Wie viel ich lese'), (rechts) => {
-      if (!nurZeit) auswahl(rechts, tr('Menge'), [['minuten', tr('Zeit')], ['seiten', tr('Seiten')]], menge, (v) => this.merke({ menge: v as Daten['menge'] }));
-      auswahl(rechts, tr('Verlauf'), [['tage', tr('30 Tage')], ['monate', tr('12 Monate')]], verlauf, (v) => this.merke({ verlauf: v as Daten['verlauf'] }));
-    });
-    const gelesen = spalten.filter((t) => daten.get(t)).length;
-    saeulen(karte, tr('Wie viel ich lese'), spalten.map((t) => ({ name: name(t), wert: daten.get(t) ?? 0 })), [name(spalten[0]!), name(spalten[Math.floor((spalten.length - 1) / 2)]!), tage ? tr('heute') : tr('jetzt')], text,
-      `${tage ? tr('30 Tage') : tr('12 Monate')}: ${text(k.summe(daten, spalten))}${tage ? (gelesen === 1 ? tr(', gelesen an 1 Tag') : tr`, gelesen an ${gelesen} Tagen`) : ''}`);
-  }
-
-  private raster(el: HTMLElement, sitzungen: k.Sitzung[]) {
-    const r = k.wochenraster(sitzungen);
-    const max = Math.max(...r.flat());
-    const karte = klappkarte(el, tr('Wann ich lese'), 'raster', this.offen);
-    const netz = karte.createDiv({ cls: 'lf-raster' });
-    netz.createDiv();
-    for (let b = 0; b < 8; b++) netz.createDiv({ cls: 'lf-leise', text: `${b * 3}\u00a0h` });
-    let beste = { n: 0, text: tr('Noch keine Lesezeit erfasst') };
-    const felder: [HTMLElement, string][] = [];
-    [tr('Mo'), tr('Di'), tr('Mi'), tr('Do'), tr('Fr'), tr('Sa'), tr('So')].forEach((tag, i) => {
-      netz.createDiv({ cls: 'lf-leise', text: tag });
-      r[i]!.forEach((n, b) => {
-        const text = tr`${tag} ${b * 3}–${b * 3 + 3} Uhr: ${k.dauer(n)}`;
-        if (n > beste.n) beste = { n, text: tr`Am meisten: ${text}` };
-        felder.push([netz.createDiv({ cls: `lf-zelle lf-zeit-${k.stufe(n, max)}` }), text]);
-      });
-    });
-    ablesung(karte, netz, tr('Lesezeit nach Wochentag und Uhrzeit'), felder, 8, beste.text);
-  }
-
-  private protokoll(el: HTMLElement, buecher: Geladen[]) {
-    const alle = buecher.flatMap((b) => b.buch.sitzungen.map((s) => ({ s, b, ab: wann(s) }))).sort((x, y) => y.ab - x.ab);
-    const fremd = alle.filter(({ s, b }) => !k.verteile(b.buch, s).size).length;
-    const kaputt = buecher.reduce((n, b) => n + b.buch.fehlerhaft.length, 0);
-    if (fremd) el.createEl('p', { cls: 'lf-hinweis', text: tr`${fremd === 1 ? tr('1 Lesezeit gehört') : tr`${fremd} Lesezeiten gehören`} zu keinem Kapitel (umbenannt?). Sie zählen mit, erscheinen aber nicht in der Farbkarte.` });
-    if (kaputt) el.createEl('p', { cls: 'lf-hinweis', text: tr`${kaputt === 1 ? tr('1 Zeile im Leseprotokoll ist nicht lesbar und zählt') : tr`${kaputt} Zeilen im Leseprotokoll sind nicht lesbar und zählen`} nicht mit.` });
-    const d = klappkarte(el, tr`Leseprotokoll (${alle.length})`, `protokoll ${this.plugin.daten.buch}`, this.offen);
-    if (!alle.length) return void d.createEl('p', { cls: 'lf-leise', text: tr('Noch keine Lesezeit erfasst.') });
-    const t = d.createDiv({ cls: 'lf-tabelle' }).createEl('table');
-    const kopf = t.createEl('tr');
-    for (const s of ['', tr('Wann'), tr('Dauer'), tr('Seiten'), tr('Kapitel¦eins')]) kopf.createEl('th', { text: s });
-    for (const { s, b } of alle.slice(0, 200)) {
-      const auf = [...k.verteile(b.buch, s).keys()];
-      const wo = auf.length > 1 ? auf.map((id) => k.kapitelname(b.buch.abschnitte.find((a) => a.id === id)!)).join(' + ') : k.kapitelwort(auf[0] ?? s.abschnitt);
-      const z = t.createEl('tr');
-      symbol(z.createEl('td'), 'pencil', tr`Lesezeit vom ${k.datumKurz(s.datum)} ${s.zeit} ändern`, () => new Eintrag(this.app, this.plugin, b, s.abschnitt, null, null, s).open());
-      for (const text of [`${k.datumLang(s.datum)} ${s.zeit}${vermerk(s).replace(' |', '')}`, k.dauer(s.minuten), k.seitenFest(s.seiten), wo]) z.createEl('td', { text });
-    }
-    d.createEl('p', { cls: 'lf-leise', text: tr`${alle.length > 200 ? tr('Die letzten 200 Lesezeiten. ') : ''}Mit dem Stift änderst oder löschst du eine.` });
   }
 }

@@ -1,7 +1,8 @@
 // Kleine Helfer für die Oberfläche.
 import { Notice, Setting, setIcon } from 'obsidian';
-import { dauer, liesThemen } from './kern.ts';
 import { englisch, gebiet, tr } from './sprache.ts';
+import * as k from './kern.ts';
+import type { Geladen } from './typen.ts';
 
 /** Eine Liste in den Eigenschaften wird zu „Eva Muster; Max Beispiel“. */
 export const text = (v: unknown): string => (Array.isArray(v) ? v.map(text).filter(Boolean).join('; ') : typeof v === 'string' || typeof v === 'number' ? String(v) : '');
@@ -136,7 +137,7 @@ export function rang(karte: HTMLElement, eintraege: { name: string; minuten: num
   for (const { name, minuten, tut } of eintraege.slice(0, hoechstens)) {
     const z = karte.createEl(tut ? 'button' : 'div', { cls: 'lf-rang' });
     z.createSpan({ cls: 'lf-rang-name', text: name });
-    z.createSpan({ cls: 'lf-leise', text: dauer(minuten) });
+    z.createSpan({ cls: 'lf-leise', text: k.dauer(minuten) });
     balken(z, minuten / eintraege[0]!.minuten);
     if (tut) z.addEventListener('click', tut);
   }
@@ -161,16 +162,16 @@ export function begriffe(el: HTMLElement, name: string, hinweis: string, vorschl
     t.setPlaceholder(hinweis).setValue(start.join(', ')).onChange(() => neu());
   });
   const reihe = el.createDiv({ cls: 'lf-themen' });
-  const chips = liesThemen(vorschlaege).map((v) => {
+  const chips = k.liesThemen(vorschlaege).map((v) => {
     const b = knopf(reihe, v, () => {
-      const jetzt = liesThemen(feld.value);
+      const jetzt = k.liesThemen(feld.value);
       feld.value = (jetzt.some((x) => gleich(x, v)) ? jetzt.filter((x) => !gleich(x, v)) : [...jetzt, v]).join(', ');
       neu();
     });
     return { v, b };
   });
   const neu = () => {
-    const jetzt = liesThemen(feld.value);
+    const jetzt = k.liesThemen(feld.value);
     setze(jetzt);
     for (const { v, b } of chips) b.setAttribute('aria-pressed', String(jetzt.some((x) => gleich(x, v))));
   };
@@ -206,3 +207,10 @@ export function merkeFokus(el: HTMLElement): () => void {
     if (auswahl && neu?.instanceOf(HTMLInputElement)) neu.setSelectionRange(...auswahl);
   };
 }
+
+// ---------- Kapitel ----------
+
+export const SYMBOLE: Record<k.Status, string> = { ' ': 'circle', '/': 'circle-dot', x: 'circle-check', '>': 'rotate-ccw' };
+/** Ohne Seitenzahl des Buchs ist das Ende des letzten Kapitels nur geschätzt, eine Prozentzahl wäre erfunden. */
+export const endeUnklar = (g: Geladen, a: k.Abschnitt) => g.buch.endeOffen && !!a.seiten && g.buch.abschnitte.every((x) => !x.seiten || x.seiten.von <= a.seiten!.von);
+export const kapitelSeiten = (g: Geladen, a: k.Abschnitt) => (!a.seiten ? '' : endeUnklar(g, a) ? tr`ab ${k.ortFest(a.seiten.von, g.buch.einheit)}` : k.seitenFest(a.seiten));

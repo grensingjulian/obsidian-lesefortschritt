@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { liesInhalt } from '../src/kern.ts';
+import { liesInhalt } from '../src/inhalt.ts';
 import { auftrag, groesse } from '../src/scan.ts';
 
 test('Fotos passen in die Grenzen des Modells und werden nie vergrößert', () => {

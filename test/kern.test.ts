@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as k from '../src/kern.ts';
+import * as aw from '../src/auswertung.ts';
+import { bearbeiteKapitel, liesInhalt, neueNotiz, type KapitelEdit } from '../src/inhalt.ts';
 
 const NOTIZ = `---
 lesebuch: true
@@ -59,8 +61,8 @@ test('Sitzung landet im Protokoll und wird wieder gelesen', () => {
 
 test('Lesezeit wird an Mitternacht geteilt', () => {
   const s = k.parseBuch(NOTIZ).sitzungen;
-  assert.deepEqual([...k.minutenJeTag(s)], [['2026-12-23', 30], ['2026-12-24', 60]]);
-  const r = k.wochenraster(s);
+  assert.deepEqual([...aw.minutenJeTag(s)], [['2026-12-23', 30], ['2026-12-24', 60]]);
+  const r = aw.wochenraster(s);
   assert.equal(r[2]![7], 30); // Mittwoch 21–24
   assert.equal(r[3]![0], 30); // Donnerstag 0–3
   assert.equal(r[3]![2], 30);
@@ -68,20 +70,20 @@ test('Lesezeit wird an Mitternacht geteilt', () => {
 
 test('Intensität', () => {
   const w = k.werte(k.parseBuch(NOTIZ))[1]!;
-  assert.equal(k.intensitaet(w, 'proSeite'), 90 / 40);
-  assert.equal(k.intensitaet(w, 'gesamt'), 90);
-  assert.deepEqual([0, 1, 26, 100, null].map((v) => k.stufe(v, 100)), [0, 1, 2, 4, 0]);
+  assert.equal(aw.intensitaet(w, 'proSeite'), 90 / 40);
+  assert.equal(aw.intensitaet(w, 'gesamt'), 90);
+  assert.deepEqual([0, 1, 26, 100, null].map((v) => aw.stufe(v, 100)), [0, 1, 2, 4, 0]);
 });
 
 test('neue Notiz aus Gliederung', () => {
-  const b = k.parseBuch(k.neueNotiz('# § 1\nA (S. 1–5)\n\n- B\n# § 2\n- [ ] A'));
+  const b = k.parseBuch(neueNotiz('# § 1\nA (S. 1–5)\n\n- B\n# § 2\n- [ ] A'));
   assert.deepEqual(b.abschnitte.map((a) => a.id), ['§ 1 › A', '§ 1 › B', '§ 2 › A']);
 });
 
 test('ungültige Daten werden gemeldet, Monatswechsel stimmt', () => {
   const b = k.parseBuch('## Leseprotokoll\n- 2026-02-31 10:00 | 5 min | – | A\n- 2026-02-01 25:00 | 5 min | – | A');
   assert.equal(b.fehlerhaft.length, 2);
-  assert.deepEqual(k.letzteTage('2026-03-01', 2), ['2026-02-28', '2026-03-01']);
+  assert.deepEqual(aw.letzteTage('2026-03-01', 2), ['2026-02-28', '2026-03-01']);
 });
 
 test('Seitenkarte zählt je Seite, auch über Abschnittsgrenzen', () => {
@@ -95,11 +97,11 @@ test('Seitenkarte zählt je Seite, auch über Abschnittsgrenzen', () => {
 - 2026-12-03 10:00 | 8 min | – | § 1 › B
 - 2026-12-04 10:00 | 20 min | S. 8–9 | § 1 › B
 - 2026-12-05 10:00 | 7 min | – | § 1 › C`);
-  const s = k.seitenkarte(b)!;
+  const s = aw.seitenkarte(b)!;
   assert.deepEqual(s.minuten, [0, 0, 10, 10, 22, 12, 2, 12]);
   assert.deepEqual([s.bloecke[0]!.von, s.bloecke[0]!.bis, s.max, s.geschaetzt, s.ohne], [1, 8, 22, 1, 17]);
   assert.equal(s.minuten.reduce((x, y) => x + y) + s.ohne, 85);
-  assert.deepEqual(k.laeufe([0, 0, 5]), [{ ab: 0, laenge: 2, wert: 0 }, { ab: 2, laenge: 1, wert: 5 }]);
+  assert.deepEqual(aw.laeufe([0, 0, 5]), [{ ab: 0, laenge: 2, wert: 0 }, { ab: 2, laenge: 1, wert: 5 }]);
   assert.equal(k.abschnittZuSeite(b, 5)!.titel, 'B');
   assert.equal(k.abschnittZuSeite(b, 99), null);
 });
@@ -109,8 +111,8 @@ test('eine Ausreißerseite lässt die Karte nicht verblassen', () => {
 ## Leseprotokoll
 - 2026-12-01 10:00 | 200 min | S. 1–100 | A
 - 2026-12-01 20:00 | 300 min | S. 7 | A`);
-  assert.equal(k.seitenkarte(b)!.max, 2);
-  assert.equal(k.seitenkarte(k.parseBuch('- [ ] A')), null);
+  assert.equal(aw.seitenkarte(b)!.max, 2);
+  assert.equal(aw.seitenkarte(k.parseBuch('- [ ] A')), null);
 });
 
 const ROMAN = `## Teil 1
@@ -178,23 +180,23 @@ seiten: 100
 - 2026-12-02 10:00 | 20 min | S. 20–25 | Teil 1 › B
 - 2026-12-03 10:00 | 10 min | S. 50 | Teil 1 › C
 `;
-  const e = (id: string, titel: string, von: number | null, weg = false): k.KapitelEdit => ({ id: `Teil 1 › ${id}`, titel, von, weg });
-  const { text, ids } = k.bearbeiteKapitel(alt, [e('A', 'A | neu', 1), e('B', 'B', 22), e('C', 'C', 41, true), { id: null, titel: 'Kapitel 3', von: 60, weg: false }], new Map([['Teil 1', 'Part I']]));
+  const e = (id: string, titel: string, von: number | null, weg = false): KapitelEdit => ({ id: `Teil 1 › ${id}`, titel, von, weg });
+  const { text, ids } = bearbeiteKapitel(alt, [e('A', 'A | neu', 1), e('B', 'B', 22), e('C', 'C', 41, true), { id: null, titel: 'Kapitel 3', von: 60, weg: false }], new Map([['Teil 1', 'Part I']]));
   const b = k.parseBuch(text);
   assert.deepEqual(b.abschnitte.map((a) => [a.id, a.status, a.seiten!.von, a.seiten!.bis]),
     [['Part I › A | neu', 'x', 1, 21], ['Part I › B', '/', 22, 40], ['Part I › Kapitel 3', ' ', 60, 100]]);
   assert.deepEqual(b.sitzungen.map((s) => s.abschnitt), ['Part I › A | neu', 'Part I › B', 'Teil 1 › C']);
   assert.equal(ids.get('Teil 1 › A'), 'Part I › A | neu');
   // Ohne Änderungen bleibt die Datei Zeichen für Zeichen gleich
-  assert.equal(k.bearbeiteKapitel(alt, [e('A', 'A', 1), e('B', 'B', 20), e('C', 'C', 41)], new Map()).text, alt);
+  assert.equal(bearbeiteKapitel(alt, [e('A', 'A', 1), e('B', 'B', 20), e('C', 'C', 41)], new Map()).text, alt);
   // Namen tauschen vermischt die Lesezeiten nicht
-  const t = k.parseBuch(k.bearbeiteKapitel(alt, [e('A', 'B', 1), e('B', 'A', 20)], new Map()).text);
+  const t = k.parseBuch(bearbeiteKapitel(alt, [e('A', 'B', 1), e('B', 'A', 20)], new Map()).text);
   assert.deepEqual(t.sitzungen.slice(0, 2).map((s) => s.abschnitt), ['Teil 1 › B', 'Teil 1 › A']);
 });
 
 test('Monate', () => {
-  assert.deepEqual(k.letzteMonate('2026-02-10', 3), ['2025-12', '2026-01', '2026-02']);
-  assert.deepEqual([...k.jeMonat(new Map([['2026-01-01', 5], ['2026-01-31', 6], ['2026-02-01', 1]]))], [['2026-01', 11], ['2026-02', 1]]);
+  assert.deepEqual(aw.letzteMonate('2026-02-10', 3), ['2025-12', '2026-01', '2026-02']);
+  assert.deepEqual([...aw.jeMonat(new Map([['2026-01-01', 5], ['2026-01-31', 6], ['2026-02-01', 1]]))], [['2026-01', 11], ['2026-02', 1]]);
 });
 
 test('Uhr mit Pausen und Nachfrage', () => {
@@ -221,8 +223,8 @@ test('Themen lesen, vereinheitlichen und zuordnen', () => {
   const s = (minuten: number): k.Sitzung => ({ datum: '2026-12-24', zeit: '20:00', minuten, seiten: null, abschnitt: 'x' });
   const r = k.jeThema([{ themen: ['A', 'B'], sitzungen: [s(10)] }, { themen: ['A'], sitzungen: [s(5)] }, { themen: [], sitzungen: [s(3)] }]);
   assert.deepEqual([...r].map(([t, x]) => [t, x.reduce((n, y) => n + y.minuten, 0)]), [['A', 15], ['B', 10], [k.OHNE_THEMA, 3]]);
-  assert.match(k.neueNotiz('', { themen: ['A', 'B: C'] }), /themen: \["A","B: C"\]/);
-  assert.doesNotMatch(k.neueNotiz('', { themen: [] }), /themen/);
+  assert.match(neueNotiz('', { themen: ['A', 'B: C'] }), /themen: \["A","B: C"\]/);
+  assert.doesNotMatch(neueNotiz('', { themen: [] }), /themen/);
 });
 
 const korrektur = `---
@@ -263,7 +265,7 @@ test('gleiche Einträge: es ändert sich genau der angetippte', () => {
 });
 
 test('E-Book in Prozent: anlegen, buchen, umbenennen, nicht als Seiten zählen', () => {
-  let t = k.neueNotiz('# Teil\nEins 1\nZwei 40 %\nAnhang', { format: 'E-Book', seiten: 300 });
+  let t = neueNotiz('# Teil\nEins 1\nZwei 40 %\nAnhang', { format: 'E-Book', seiten: 300 });
   assert.match(t, /format: "E-Book"\n---[\s\S]*Eins \(ab 1 %\)\n- \[ \] Zwei \(ab 40 %\)\n- \[ \] Anhang\n/);
   assert.doesNotMatch(t, /seiten/);
   t = k.bucheSitzung(t, { ...am(1, 30, 45, 'Teil › Eins'), seiten: { von: 30, bis: 45, einheit: '%' } }, null);
@@ -271,10 +273,10 @@ test('E-Book in Prozent: anlegen, buchen, umbenennen, nicht als Seiten zählen',
   const b = k.parseBuch(t);
   assert.deepEqual(b.abschnitte.map((a) => a.seiten), [{ von: 1, bis: 39, einheit: '%' }, { von: 40, bis: 100, einheit: '%' }, null]);
   assert.equal(k.weiterlesen(b)!.seite, 46);
-  assert.equal(k.seitenJeTag(b.sitzungen).size, 0);
-  const u = k.bearbeiteKapitel(t, [{ id: 'Teil › Zwei', titel: 'Zwei neu', von: 41, weg: false }], new Map());
+  assert.equal(aw.seitenJeTag(b.sitzungen).size, 0);
+  const u = bearbeiteKapitel(t, [{ id: 'Teil › Zwei', titel: 'Zwei neu', von: 41, weg: false }], new Map());
   assert.match(u.text, /Zwei neu \(ab 41 %\)/);
-  assert.match(k.neueNotiz('', { format: 'Hörbuch' }), /Ganzes Buch \(ab 1 %\)/);
+  assert.match(neueNotiz('', { format: 'Hörbuch' }), /Ganzes Buch \(ab 1 %\)/);
   // In gedruckten Büchern bleibt ein Prozentzeichen Teil des Titels
   assert.equal(k.parseBuch('- [ ] Zinsen (5 %) (ab S. 3)').abschnitte[0]!.titel, 'Zinsen (5 %)');
 });
@@ -292,7 +294,7 @@ test('Lesestatus', () => {
 test('Römische Seiten: lesen, zählen, Karte ohne Lücke', () => {
   assert.deepEqual(['IX', 'xviii', '12', 'mild', 'IIII', 'Civil', '', '0'].map(k.liesZahl), [-991, -982, 12, NaN, NaN, NaN, NaN, NaN]);
   assert.equal(k.zahlText(-991), 'IX');
-  const t = k.neueNotiz('Vorwort IX\nEinleitung XIII–XVIII\n# Teil II\nAnfang 1\nJohannes Paul II\nSchluss 21', { seiten: 40 });
+  const t = neueNotiz('Vorwort IX\nEinleitung XIII–XVIII\n# Teil II\nAnfang 1\nJohannes Paul II\nSchluss 21', { seiten: 40 });
   assert.match(t, /- \[ \] Vorwort \(ab S\. IX\)\n- \[ \] Einleitung \(S\. XIII–XVIII\)[\s\S]*- \[ \] Johannes Paul II\n/);
   let b = k.parseBuch(t);
   assert.deepEqual(b.abschnitte.map((a) => k.seitenText(a.seiten)), ['S. IX–XII', 'S. XIII–XVIII', 'S. 1–20', '–', 'S. 21–40']);
@@ -304,28 +306,28 @@ test('Römische Seiten: lesen, zählen, Karte ohne Lücke', () => {
   assert.deepEqual([...k.verteile(b, b.sitzungen[0]!)].map(([id, x]) => [id, x.seiten]), [['Vorwort', 3], ['Einleitung', 5]]);
   assert.equal(k.weiterlesen(b)!.seite, -982);
   assert.equal(k.weiterlesen(k.parseBuch(k.trageEin(u, { ...s, datum: '2026-12-25', seiten: k.bereich(-982, -982, '') })))!.seite, 1);
-  const karte = k.seitenkarte(b)!;
+  const karte = aw.seitenkarte(b)!;
   assert.equal(karte.minuten.length, 50);
-  assert.deepEqual([k.kartenplatz(karte, -982), k.kartenplatz(karte, 1), k.kartenplatz(karte, 41), k.kartenseite(karte, 9), k.kartenseite(karte, 10)], [9, 10, -1, -982, 1]);
+  assert.deepEqual([aw.kartenplatz(karte, -982), aw.kartenplatz(karte, 1), aw.kartenplatz(karte, 41), aw.kartenseite(karte, 9), aw.kartenseite(karte, 10)], [9, 10, -1, -982, 1]);
   assert.equal(k.bereich(-990, 5, ''), null);
   // Offenes Ende des Vorspanns: Hinweis, und es wächst mit dem Gelesenen
-  assert.match(k.liesInhalt('Vorwort IX\nAnfang 1').hinweise[0]!, /Das Ende von „Vorwort“ fehlt/);
+  assert.match(liesInhalt('Vorwort IX\nAnfang 1').hinweise[0]!, /Das Ende von „Vorwort“ fehlt/);
   assert.equal(k.parseBuch('- [ ] Vorwort (S. IX)').abschnitte[0]!.seiten!.bis, -991);
-  assert.deepEqual(k.liesInhalt('Teil I\nAnfang 5\nPius XII\nAnhang S. IV').zeilen.map((z) => z.von), [null, 5, null, -996]);
+  assert.deepEqual(liesInhalt('Teil I\nAnfang 5\nPius XII\nAnhang S. IV').zeilen.map((z) => z.von), [null, 5, null, -996]);
 });
 
 test('Randnummern', () => {
-  const t = k.neueNotiz('Das Mysterium der Kirche 1–8\nDas Volk Gottes 9\nMaria Nr. 52', { seiten: 69, format: 'Randnummern' });
+  const t = neueNotiz('Das Mysterium der Kirche 1–8\nDas Volk Gottes 9\nMaria Nr. 52', { seiten: 69, format: 'Randnummern' });
   assert.match(t, /nummern: 69\nformat: "Randnummern"\n---[\s\S]*Kirche \(Nr\. 1–8\)\n- \[ \] Das Volk Gottes \(ab Nr\. 9\)/);
   const b = k.parseBuch(k.bucheSitzung(t, { datum: '2026-12-24', zeit: '20:00', minuten: 40, seiten: k.bereich(1, 10, 'Nr.'), abschnitt: 'Das Mysterium der Kirche' }, null));
   assert.deepEqual(b.abschnitte.map((a) => [k.seitenText(a.seiten), a.status]), [['Nr. 1–8', 'x'], ['Nr. 9–51', '/'], ['Nr. 52–69', ' ']]);
   assert.equal(b.abschnitte[2]!.titel, 'Maria');
   assert.equal(k.seitenText(b.sitzungen[0]!.seiten), 'Nr. 1–10');
-  assert.equal(k.seitenJeTag(b.sitzungen).size, 0);
+  assert.equal(aw.seitenJeTag(b.sitzungen).size, 0);
   // Ohne Angabe des Formats erkannt, aber nicht in gemischten Büchern
   assert.equal(k.parseBuch('- [ ] Lumen Gentium (Nr. 1-17)').einheit, 'Nr.');
   assert.equal(k.parseBuch('- [ ] Lied (Nr. 5)\n- [ ] A (S. 3)').einheit, '');
-  assert.equal(k.liesInhalt('Die Jahre 1933-1945').zeilen[0]!.von, null);
+  assert.equal(liesInhalt('Die Jahre 1933-1945').zeilen[0]!.von, null);
 });
 
 test('Selbst eingefügte Lesezeiten haken Kapitel ab', () => {
@@ -363,6 +365,6 @@ test('Zwei Kapitel auf derselben Seite: beide bekommen Farbe, die Zeit zählt ei
   const w = k.werte(b);
   assert.deepEqual(w.map((x) => x.minuten), [9, 0, 27, 0]);
   assert.deepEqual(w.map((x) => x.stand), ['x', 'x', 'x', ' ']);
-  assert.deepEqual(w.map((x) => k.intensitaet(x, 'proSeite')), [3, 9, 9, 0]);
-  assert.deepEqual(w.map((x) => k.intensitaet(x, 'gesamt')), [9, 9, 27, 0]);
+  assert.deepEqual(w.map((x) => aw.intensitaet(x, 'proSeite')), [3, 9, 9, 0]);
+  assert.deepEqual(w.map((x) => aw.intensitaet(x, 'gesamt')), [9, 9, 27, 0]);
 });
