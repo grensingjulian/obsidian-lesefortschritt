@@ -106,10 +106,9 @@ export function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v:
     // Lange Verzeichnisse einklappen, sonst rutscht der Knopf zum Anlegen weit aus dem Bild.
     const liste = vorschau.createEl('details');
     liste.open = buch.abschnitte.length <= 8;
-    const anzahl = buch.abschnitte.length;
-    liste.createEl('summary', { text: tr`${anzahl} Kapitel erkannt${buch.endeOffen ? (einheit() ? tr(', letzte Nummer fehlt') : tr(', Seitenzahl des Buchs fehlt')) : ''}` });
+    liste.createEl('summary', { text: tr`${k.kapitelzahl(buch.abschnitte.length)} erkannt${buch.endeOffen ? (einheit() ? tr(', letzte Nummer fehlt') : tr(', Seitenzahl des Buchs fehlt')) : ''}` });
     for (const a of buch.abschnitte) {
-      liste.createDiv({ text: `${a.titel}: ${!a.seiten ? (einheit() ? tr('ohne Angabe') : tr('ohne Seite')) : a === letztes && buch.endeOffen ? tr`ab ${k.ortFest(a.seiten.von, einheit())}, Ende unklar` : k.seitenFest(a.seiten)}` });
+      liste.createDiv({ text: `${k.kapitelname(a)}: ${!a.seiten ? (einheit() ? tr('ohne Angabe') : tr('ohne Seite')) : a === letztes && buch.endeOffen ? tr`ab ${k.ortFest(a.seiten.von, einheit())}, Ende unklar` : k.seitenFest(a.seiten)}` });
     }
   };
   const neu = () => { setze(feld.value); zeige(); };
@@ -121,7 +120,7 @@ export function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v:
       .onChange((v) => { plugin.daten.tiefe = v as scan.Tiefe; void plugin.sichere().catch(meldung); })),
     auftrag: () => scan.auftrag(plugin.daten.tiefe),
     schritte: [tr('In der Claude-App einfügen, Fotos des Inhaltsverzeichnisses anhängen und senden.'), tr('Die Antwort kopieren und hier ins Kapitelfeld einfügen.')],
-    lies: (schluessel, bilder, abbruch, stand) => scan.scanne(schluessel, bilder, plugin.daten.tiefe, abbruch, (n) => stand(tr`Schreibt ab: ${n} Zeilen …`)),
+    lies: (schluessel, bilder, abbruch, stand) => scan.scanne(schluessel, bilder, plugin.daten.tiefe, abbruch, (n) => stand(tr`Schreibt ab: ${n === 1 ? tr('1 Zeile') : tr`${n} Zeilen`} …`)),
     fertig: (text) => {
       // Anhängen, damit lange Verzeichnisse in mehreren Durchgängen gehen.
       feld.value = [feld.value.trim(), text].filter(Boolean).join('\n');

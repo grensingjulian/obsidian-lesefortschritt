@@ -71,7 +71,7 @@ export class NotizSchreiben extends Modal {
     feld.addEventListener('input', merke);
     const zeige = () => {
       knoepfe.forEach((b, i) => b.setAttribute('aria-pressed', String(n.ARTEN[i] === art)));
-      ort.setText(kapitel());
+      ort.setText(k.kapitelwort(kapitel()));
       feld.placeholder = tr(HINWEISE[art]);
     };
     zeige();

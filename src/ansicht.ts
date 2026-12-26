@@ -131,7 +131,7 @@ export class Ansicht extends ItemView {
     const box = el.createDiv({ cls: 'lf-lesen' });
     titelbild(box, g.bild, g.titel);
     box.createDiv({ cls: 'lf-held-titel', text: g.titel });
-    const a = g.buch.abschnitte.find((x) => x.id === uhr.abschnitt), titel = a ? k.kapitelname(a) : uhr.abschnitt;
+    const a = g.buch.abschnitte.find((x) => x.id === uhr.abschnitt), titel = a ? k.kapitelname(a) : k.kapitelwort(uhr.abschnitt);
     box.createDiv({ cls: 'lf-leise', text: [titel, uhr.seite ? tr`ab\u00a0${k.ortFest(uhr.seite, g.buch.einheit)}` : ''].filter(Boolean).join(' · ') });
     this.uhrText = box.createDiv({ cls: 'lf-uhr-zeit', attr: { role: 'timer' } });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
@@ -153,7 +153,7 @@ export class Ansicht extends ItemView {
     bildknopf(el, 'chevron-left', bereichsname(this.plugin.daten.buch) || tr('Zurück'), () => { this.plugin.lesen = false; this.plugin.zeichne(); }, 'lf-zurueck');
     const box = el.createDiv({ cls: 'lf-lesen lf-bibellesen' });
     setIcon(box.createSpan({ cls: 'lf-icon', attr: { 'aria-hidden': 'true' } }), 'book-marked');
-    box.createDiv({ cls: 'lf-held-titel', text: uhr.abschnitt });
+    box.createDiv({ cls: 'lf-held-titel', text: zeigeStellen(uhr.abschnitt) });
     this.uhrText = box.createDiv({ cls: 'lf-uhr-zeit', attr: { role: 'timer' } });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
     box.createDiv({ cls: 'lf-leise', text: uhr.pause ? tr('Pausiert') : tr('Bibellesen') });
@@ -193,7 +193,7 @@ export class Ansicht extends ItemView {
     const { unlesbar } = this.plugin;
     if (!unlesbar.length) return;
     const box = el.createDiv({ cls: 'lf-hinweis lf-unlesbar', attr: { role: 'status' } });
-    box.createDiv({ text: tr`Gerade nicht lesbar und darum hier nicht dabei: ${unlesbar.map((x) => `„${x}“`).join(', ')}. An den Dateien wurde nichts geändert.` });
+    box.createDiv({ text: tr`Gerade nicht lesbar und darum hier nicht dabei: ${unlesbar.map((x) => tr`„${x}“`).join(', ')}. An den Dateien wurde nichts geändert.` });
     knopf(box, tr('Noch einmal versuchen'), () => this.plugin.zeichne());
   }
 
@@ -372,17 +372,17 @@ export class Ansicht extends ItemView {
     const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
     const n = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
     const kachel = kacheln(el);
-    const tag = k.dauer(min.get(heute) ?? 0), sieben = k.dauer(k.summe(min, woche)), seitenwort = (x: number) => (x === 1 ? tr('1 Seite') : tr`${x.toLocaleString(gebiet())} Seiten`);
+    const tag = k.dauer(min.get(heute) ?? 0), sieben = k.dauer(k.summe(min, woche));
     if (g) {
       // Fortschritt, Lesezeit, Seiten und Tempo stehen auf der Buchseite schon oben.
       kachel(tr('Heute'), tag);
-      kachel(tr('Letzte 7 Tage'), sieben, g.buch.einheit ? '' : seitenwort(k.summe(seiten, woche)));
+      kachel(tr('Letzte 7 Tage'), sieben, g.buch.einheit ? '' : k.mitWort(k.summe(seiten, woche)));
       return;
     }
     const fertige = (name: string, x: Geladen[]) => kachel(name, String(x.filter((b) => k.wieOft(b)).length), tr`von ${x.length}`);
     const aufsaetze = buecher.filter((b) => b.quelle.werkart);
     kachel(tr('Letzte 7 Tage'), sieben, tr`heute ${tag}`);
-    kachel(tr('Lesezeit gesamt'), k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)), seitenwort(n));
+    kachel(tr('Lesezeit gesamt'), k.dauer(sitzungen.reduce((a, s) => a + s.minuten, 0)), k.mitWort(n));
     fertige(tr('Bücher fertig'), buecher.filter((b) => !b.quelle.werkart));
     if (aufsaetze.length) fertige(tr('Aufsätze fertig'), aufsaetze);
     kachel(tr('Tempo'), n ? `${komma(mitSeiten.reduce((a, s) => a + s.minuten, 0) / n)}\u00a0min` : '–', tr('je Seite'));
@@ -471,7 +471,7 @@ export class Ansicht extends ItemView {
     const kopf = el.createDiv({ cls: 'lf-karte-kopf' });
     const titel = kopf.createEl('h3');
     // Aktive Filter stehen am Knopf, damit keiner unbemerkt Bücher versteckt.
-    const f = bildknopf(kopf, 'sliders-horizontal', [tr('Filter'), [thema, nur].filter(Boolean).join(', ')].filter(Boolean).join(': '), () => { plugin.filterOffen = !plugin.filterOffen; plugin.zeichne(); }, 'lf-filter');
+    const f = bildknopf(kopf, 'sliders-horizontal', [tr('Filter'), [thema, nur && tr(nur)].filter(Boolean).join(', ')].filter(Boolean).join(': '), () => { plugin.filterOffen = !plugin.filterOffen; plugin.zeichne(); }, 'lf-filter');
     f.setAttribute('aria-expanded', String(plugin.filterOffen));
     symbol(kopf, 'plus', tr('Neues Buch anlegen'), () => new NeuesBuch(this.app, plugin).open());
     if (plugin.filterOffen) {
@@ -700,7 +700,7 @@ export class Ansicht extends ItemView {
     const spalten = tage ? k.letzteTage(stichtag(sitzungen), 30) : k.letzteMonate(heute, 12);
     const daten = tage ? jeTag : k.jeMonat(jeTag);
     const name = (s: string) => (tage ? k.datumKurz(s) : `${Number(s.slice(5))}/${s.slice(0, 4)}`);
-    const text = (n: number) => (menge === 'minuten' ? k.dauer(n) : (n === 1 ? tr('1\u00a0Seite') : tr`${n}\u00a0Seiten`));
+    const text = (n: number) => (menge === 'minuten' ? k.dauer(n) : k.mitWort(n));
     const karte = abschnittKarte(el, tr('Wie viel ich lese'), (rechts) => {
       if (!nurZeit) auswahl(rechts, tr('Menge'), [['minuten', tr('Zeit')], ['seiten', tr('Seiten')]], menge, (v) => this.merke({ menge: v as Daten['menge'] }));
       auswahl(rechts, tr('Verlauf'), [['tage', tr('30 Tage')], ['monate', tr('12 Monate')]], verlauf, (v) => this.merke({ verlauf: v as Daten['verlauf'] }));
@@ -731,8 +731,7 @@ export class Ansicht extends ItemView {
   }
 
   private protokoll(el: HTMLElement, buecher: Geladen[]) {
-    const alle = buecher.flatMap((b) => b.buch.sitzungen.map((s) => ({ s, b })))
-      .sort((x, y) => wann(y.s) - wann(x.s));
+    const alle = buecher.flatMap((b) => b.buch.sitzungen.map((s) => ({ s, b, ab: wann(s) }))).sort((x, y) => y.ab - x.ab);
     const fremd = alle.filter(({ s, b }) => !k.verteile(b.buch, s).size).length;
     const kaputt = buecher.reduce((n, b) => n + b.buch.fehlerhaft.length, 0);
     if (fremd) el.createEl('p', { cls: 'lf-hinweis', text: tr`${fremd === 1 ? tr('1 Lesezeit gehört') : tr`${fremd} Lesezeiten gehören`} zu keinem Kapitel (umbenannt?). Sie zählen mit, erscheinen aber nicht in der Farbkarte.` });
@@ -744,7 +743,7 @@ export class Ansicht extends ItemView {
     for (const s of ['', tr('Wann'), tr('Dauer'), tr('Seiten'), tr('Kapitel¦eins')]) kopf.createEl('th', { text: s });
     for (const { s, b } of alle.slice(0, 200)) {
       const auf = [...k.verteile(b.buch, s).keys()];
-      const wo = auf.length > 1 ? auf.map((id) => k.kapitelname(b.buch.abschnitte.find((a) => a.id === id)!)).join(' + ') : auf[0] ?? s.abschnitt;
+      const wo = auf.length > 1 ? auf.map((id) => k.kapitelname(b.buch.abschnitte.find((a) => a.id === id)!)).join(' + ') : k.kapitelwort(auf[0] ?? s.abschnitt);
       const z = t.createEl('tr');
       symbol(z.createEl('td'), 'pencil', tr`Lesezeit vom ${k.datumKurz(s.datum)} ${s.zeit} ändern`, () => new Eintrag(this.app, this.plugin, b, s.abschnitt, null, null, s).open());
       for (const text of [`${k.datumLang(s.datum)} ${s.zeit}${vermerk(s).replace(' |', '')}`, k.dauer(s.minuten), k.seitenFest(s.seiten), wo]) z.createEl('td', { text });

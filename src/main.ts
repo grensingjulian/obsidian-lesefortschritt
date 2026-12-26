@@ -278,7 +278,7 @@ export default class Lesefortschritt extends Plugin {
     await this.sichere();
     this.zeichne();
     const andere = g.notiz && weg.notiz && g.notiz.path !== weg.notiz.path ? tr` Die Lesenotizen der anderen stehen weiter in „${weg.notiz.path}“.` : '';
-    return tr`${dazu === 1 ? tr('1 Lesezeit') : tr`${dazu} Lesezeiten`} übernommen. „${weg.datei.path}“ zählt nicht mehr mit.${andere}`;
+    return tr`${k.lesezeitzahl(dazu)} übernommen. „${weg.datei.path}“ zählt nicht mehr mit.${andere}`;
   }
 
   /** Pfad im Ordner, der bei Bedarf angelegt wird; leer heißt Hauptebene des Vaults. */

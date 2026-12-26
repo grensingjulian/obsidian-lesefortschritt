@@ -1,6 +1,6 @@
 // ISBN prüfen und Antworten der Buchdienste lesen. Ohne Obsidian und ohne Netz, damit es testbar ist.
 
-import { umgedreht, type Verlagsangaben } from './quelle.ts';
+import { alsHg, umgedreht, type Verlagsangaben } from './quelle.ts';
 
 export interface BuchInfo extends Pick<Verlagsangaben, 'untertitel' | 'auflage' | 'ort' | 'verlag' | 'jahr'> { titel: string; autor: string; seiten: number | null; cover: string[] }
 
@@ -53,7 +53,7 @@ function autorAus(felder: { tag: string; sub: Map<string, string[]> }[]): string
     return { rolle, name: [sub.get('a')![0], sub.get('b')?.[0]].filter(Boolean).join(' ') };
   });
   const mit = (rolle: string) => [...new Set(personen.filter((p) => p.rolle === rolle).map((p) => p.name))].join('; ');
-  return mit('aut') || (mit('edt') && `${mit('edt')} (Hg.)`) || mit('unklar');
+  return mit('aut') || (mit('edt') && alsHg(mit('edt'))) || mit('unklar');
 }
 
 /** „ein Praxisbuch für Studierende“ → „Ein Praxisbuch …“, ohne Zusätze der Katalogisierung nach „;“ und in Klammern. */

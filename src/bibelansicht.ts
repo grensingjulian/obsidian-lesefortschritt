@@ -11,16 +11,14 @@ import { abschnittKarte, ablesung, auswahl, balken, bildknopf, kacheln, klappkar
 import { BibelEintrag, BibelplanDialog, StrichDialog } from './bibeldialoge.ts';
 import { strichName } from './strichliste.ts';
 import { zeittafel } from './zeittafel.ts';
-import { englisch, gebiet, tr } from './sprache.ts';
+import { gebiet, tr } from './sprache.ts';
 
-const { datumLang } = k;
-const anzahl = (n: number) => (n === 1 && englisch() ? tr('1\u00a0Kapitel') : tr`${n.toLocaleString(gebiet())}\u00a0Kapitel`);
-const tageText = (n: number) => (n === 1 ? tr('1\u00a0Tag') : tr`${n}\u00a0Tage`);
+const { datumLang, kapitelzahl: anzahl, tageText } = k;
 const MONATE = ['Jän', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
 export function bibelAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[], offen: Set<string>) {
   const heute = k.lokal(new Date()).datum, { lesungen, plaene, striche, fehlerhaft } = plugin.bibel;
-  if (fehlerhaft.length) el.createEl('p', { cls: 'lf-hinweis', text: tr`In der Notiz „Bibellesen“ nicht ganz lesbar: ${fehlerhaft.slice(0, 3).map((x) => `„${x}“`).join(', ')}${fehlerhaft.length > 3 ? tr` und ${fehlerhaft.length - 3} weitere` : ''}` });
+  if (fehlerhaft.length) el.createEl('p', { cls: 'lf-hinweis', text: tr`In der Notiz „Bibellesen“ nicht ganz lesbar: ${fehlerhaft.slice(0, 3).map((x) => tr`„${x}“`).join(', ')}${fehlerhaft.length > 3 ? tr` und ${fehlerhaft.length - 3} weitere` : ''}` });
   // Laufende Pläne zuerst, abgelaufene zuletzt.
   const rang = (p: b.Bibelplan) => (b.laeuft(p, heute) ? 0 : p.von > heute ? 1 : 2);
   for (const p of [...plaene].sort((x, y) => rang(x) - rang(y))) planKarte(el, plugin, p, heute);

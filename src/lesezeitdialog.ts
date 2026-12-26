@@ -4,7 +4,8 @@ import * as k from './kern.ts';
 import type Lesefortschritt from './main.ts';
 import { knopf, loeschknopf, meldung, Zeile } from './bausteine.ts';
 import { geraeteversatz, versatz, zonenname } from './zeit.ts';
-import type { Geladen, Uhr } from './typen.ts';
+import { zeigeStellen } from './bibel.ts';
+import { BIBEL, type Geladen, type Uhr } from './typen.ts';
 import { tr } from './sprache.ts';
 
 export class Eintrag extends Modal {
@@ -46,9 +47,9 @@ export class Eintrag extends Modal {
     if (alt) {
       const namen = g.buch.abschnitte.map((x) => x.id);
       const alle = namen.includes(alt.abschnitt) ? namen : [alt.abschnitt, ...namen];
-      new Zeile(el).setName(tr('Kapitel¦eins')).addDropdown((d) => d.addOptions(Object.fromEntries(alle.map((x) => [x, x])))
+      new Zeile(el).setName(tr('Kapitel¦eins')).addDropdown((d) => d.addOptions(Object.fromEntries(alle.map((x) => [x, k.kapitelwort(x)])))
         .setValue(alt.abschnitt).onChange((v) => { this.abschnitt = v; zeigeVerteilung(); }));
-    } else el.createEl('p', { text: this.abschnitt });
+    } else el.createEl('p', { text: k.kapitelwort(this.abschnitt) });
     // Beim Beenden genügt meist die letzte Seite, alles andere ist eingeklappt.
     const stand = uhr && !fraglich ? el.createEl('p', { cls: 'lf-leise' }) : null;
     if (versehen) el.createEl('p', { cls: 'lf-hinweis', text: tr('Das war weniger als eine Minute. Aus Versehen gestartet?') });
@@ -106,7 +107,7 @@ export class Eintrag extends Modal {
       if (auf.length < 2) return;
       verteilung.createDiv({ text: tr`Wird nach ${viele} aufgeteilt:` });
       for (const [id, x] of auf) {
-        verteilung.createDiv({ cls: 'lf-leise', text: `${k.kapitelname(g.buch.abschnitte.find((y) => y.id === id)!)}: ${x.seiten} ${x.seiten === 1 ? eins : viele}, ${k.dauer(x.minuten)}` });
+        verteilung.createDiv({ cls: 'lf-leise', text: `${k.kapitelname(g.buch.abschnitte.find((y) => y.id === id)!)}: ${k.mitWort(x.seiten, einheit)}, ${k.dauer(x.minuten)}` });
       }
     };
     if (a && !alt) new Zeile(mehr).setName(tr('Status')).addDropdown((d) => d
@@ -168,7 +169,7 @@ export class LiestDuNoch extends Modal {
 
   override onOpen() {
     this.titleEl.setText(tr('Liest du noch?'));
-    this.contentEl.createEl('p', { text: tr`Deine Lesezeit läuft seit ${k.dauer(k.gelaufen(this.uhr, Date.now()) / 60000)}: ${this.uhr.abschnitt}` });
+    this.contentEl.createEl('p', { text: tr`Deine Lesezeit läuft seit ${k.dauer(k.gelaufen(this.uhr, Date.now()) / 60000)}: ${this.uhr.pfad === BIBEL ? zeigeStellen(this.uhr.abschnitt) : k.kapitelwort(this.uhr.abschnitt)}` });
     const antwort = (tut: () => Promise<void>) => () => { this.close(); void tut().catch(meldung); };
     new Zeile(this.contentEl)
       .addButton((b) => b.setButtonText(tr('Nein, beenden')).onClick(antwort(() => this.plugin.beende())))

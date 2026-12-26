@@ -2,7 +2,7 @@
 import type { Verlagsangaben } from './quelle.ts';
 import { BLOCK_ID, nachZeit, trenneZone, vermerk, wann, zonenname, type Ortszeit } from './zeit.ts';
 export { lokal } from './zeit.ts';
-import { englisch, tr } from './sprache.ts';
+import { englisch, gebiet, tr } from './sprache.ts';
 
 export type Status = ' ' | '/' | 'x' | '>';
 /** Erst beim Anzeigen übersetzt, wie `WORT` */
@@ -18,6 +18,11 @@ export const WORT: Record<Einheit, { eins: string; viele: string }> = {
   '': { get eins() { return tr('Seite'); }, get viele() { return tr('Seiten¦klein'); } }, '%': { get eins() { return tr('Prozent'); }, get viele() { return tr('Prozent'); } },
   'Nr.': { get eins() { return tr('Nummer'); }, get viele() { return tr('Nummern'); } },
 };
+/** „1 Seite“, „12 Seiten“ */
+export const mitWort = (n: number, einheit: Einheit = '') => `${n.toLocaleString(gebiet())}\u00a0${n === 1 ? WORT[einheit].eins : WORT[einheit].viele}`;
+export const kapitelzahl = (n: number) => (n === 1 ? tr('1\u00a0Kapitel') : tr`${n.toLocaleString(gebiet())}\u00a0Kapitel`);
+export const lesezeitzahl = (n: number) => (n === 1 ? tr('1 Lesezeit') : tr`${n} Lesezeiten`);
+export const tageText = (n: number) => (n === 1 ? tr('1\u00a0Tag') : tr`${n}\u00a0Tage`);
 /** Römische Seiten sind negativ, damit sie vor Seite 1 liegen: IX ist -991. Ein Bereich ist nie gemischt. */
 export interface Seiten { von: number; bis: number; einheit?: Exclude<Einheit, ''> }
 export type Format = 'Buch' | 'E-Book' | 'Hörbuch' | 'Randnummern';
@@ -1049,10 +1054,13 @@ export function seitenJeTag(sitzungen: Sitzung[]): Map<string, number> {
 export function wochenraster(sitzungen: Sitzung[]): number[][] {
   const raster = Array.from({ length: 7 }, () => new Array<number>(8).fill(0));
   for (const s of sitzungen) {
-    const start = zeitpunkt(s.datum, s.zeit);
-    for (let m = 0; m < s.minuten; m++) {
-      const d = new Date(start + m * 60000);
-      raster[(d.getUTCDay() + 6) % 7]![Math.floor(d.getUTCHours() / 3)]!++;
+    // Blockweise statt Minute für Minute. Der 1.1.1970 war ein Donnerstag.
+    let ab = zeitpunkt(s.datum, s.zeit) / 60000;
+    for (let rest = s.minuten; rest > 0;) {
+      const block = Math.floor(ab / 180), tag = Math.floor(block / 8), teil = Math.min(rest, (block + 1) * 180 - ab);
+      raster[(((tag + 3) % 7) + 7) % 7]![block - tag * 8]! += teil;
+      rest -= teil;
+      ab += teil;
     }
   }
   return raster;

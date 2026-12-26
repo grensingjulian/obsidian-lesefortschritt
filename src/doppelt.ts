@@ -1,7 +1,7 @@
 // Bücher finden, die vermutlich zweimal im Vault liegen, etwa durch eine Sync-Kopie. Entschieden wird im Dialog.
 import { Modal, Notice } from 'obsidian';
 import { knopf, meldung } from './bausteine.ts';
-import { datumKurz, lokal } from './kern.ts';
+import { datumKurz, lesezeitzahl, lokal } from './kern.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './typen.ts';
 import { fehlende } from './zwilling.ts';
@@ -23,7 +23,7 @@ export class Vergleichen extends Modal {
       box.createDiv({ cls: 'lf-quelle', text: g.datei.path });
       const nurHier = fehlende(andere.buch, g.buch).length;
       const geaendert = lokal(new Date(g.datei.stat.mtime));
-      box.createDiv({ cls: 'lf-leise', text: [tr`${g.buch.sitzungen.length} Lesezeiten${nurHier ? tr`, ${nurHier} davon nur hier` : ''}`,
+      box.createDiv({ cls: 'lf-leise', text: [`${lesezeitzahl(g.buch.sitzungen.length)}${nurHier ? tr`, ${nurHier} davon nur hier` : ''}`,
         tr`${g.buch.abschnitte.filter((a) => a.status === 'x' || a.status === '>').length} von ${g.buch.abschnitte.length} Kapiteln gelesen`,
         tr`geändert ${datumKurz(geaendert.datum)} ${geaendert.zeit}`].join(' · ') });
       const reihe = box.createDiv({ cls: 'lf-kopf' });

@@ -34,7 +34,8 @@ export function heimatversatz({ datum, zeit }: Ortszeit): number {
 export const versatz = (s: Ortszeit) => s.zone ?? heimatversatz(s);
 /** Der echte Zeitpunkt. Nur er sagt, was zuletzt war. */
 export const wann = (s: Ortszeit) => Date.parse(`${s.datum}T${s.zeit}Z`) - versatz(s) * 60000;
-export const nachZeit = <S extends Ortszeit>(sitzungen: S[]): S[] => [...sitzungen].sort((a, b) => wann(a) - wann(b));
+/** Jeden Zeitpunkt nur einmal ausrechnen: Beim Vergleichen kostete das bei tausenden Lesezeiten auf dem Handy spürbar Zeit. */
+export const nachZeit = <S extends Ortszeit>(sitzungen: S[]): S[] => sitzungen.map((s) => ({ s, ab: wann(s) })).sort((a, b) => a.ab - b.ab).map((x) => x.s);
 
 /** Versatz des Geräts, zu einer Ortszeit auch mit der Sommerzeit von damals. */
 export function geraeteversatz(d: Date | Ortszeit): number {

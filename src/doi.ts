@@ -1,8 +1,7 @@
 // DOI prüfen und Antworten von Crossref und doi.org lesen (CSL-JSON). Ohne Obsidian und ohne Netz, damit es testbar ist.
 import { isbn13, klar } from './isbn.ts';
-import { liesSpanne, OHNE_ANGABEN, type Verlagsangaben, type Werkart } from './quelle.ts';
+import { alsHg, liesSpanne, OHNE_ANGABEN, type Verlagsangaben, type Werkart } from './quelle.ts';
 import { zahlText } from './kern.ts';
-import { tr } from './sprache.ts';
 
 export interface DoiInfo extends Verlagsangaben { titel: string; autor: string; isbn: string; werkart: Werkart }
 
@@ -51,7 +50,7 @@ export function liesCsl(json: unknown): DoiInfo | null {
   const seiten = erster(w.page).replace(/\s/g, ''), s = liesSpanne(seiten), hg = namen(w.editor);
   return {
     ...OHNE_ANGABEN, werkart, titel, untertitel: titel.toLowerCase().includes(unter.toLowerCase()) ? '' : unter,
-    autor: namen(w.author) || (!werkart && hg ? tr`${hg} (Hg.)` : ''), isbn: [w.ISBN].flat().map((x) => isbn13(String(x ?? ''))).find(Boolean) ?? '',
+    autor: namen(w.author) || (!werkart && hg ? alsHg(hg) : ''), isbn: [w.ISBN].flat().map((x) => isbn13(String(x ?? ''))).find(Boolean) ?? '',
     jahr: [w['published-print'], w.issued, w['published-online'], w.published].map(jahrVon).find(Boolean) ?? '',
     ...(werkart === 'Aufsatz' ? { zeitschrift: werk, jahrgang: erster(w.volume), heft: erster(w.issue) } : { ort: erster(w['publisher-location'] ?? w['publisher-place']), verlag: erster(w.publisher) }),
     ...(werkart === 'Beitrag' ? { sammelband: werk, herausgeber: hg } : {}),

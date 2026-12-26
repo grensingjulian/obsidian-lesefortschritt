@@ -10,9 +10,9 @@ import { alleBuecher, liesStrichliste, strichName } from './strichliste.ts';
 import { FotoLesen } from './foto.ts';
 import { liesStriche, strichauftrag } from './scan.ts';
 import { beruehrt, zeigeStellen, zumSpeichern } from './bibel.ts';
-import { gebiet, tr } from './sprache.ts';
+import { tr } from './sprache.ts';
 
-const anzahl = (n: number) => (n === 1 ? tr('1\u00a0Kapitel') : tr`${n.toLocaleString(gebiet())}\u00a0Kapitel`);
+const { kapitelzahl: anzahl } = k;
 const beispiel = () => zeigeStellen('Röm 3–5; Ps 23; Joh 1,1–18');
 
 /** Mit `alt` wird ein Eintrag geändert, mit `uhr` die laufende Lesezeit beendet. */

@@ -611,7 +611,7 @@ const statistik = async ({ s, thema, suchen, zuBereich, zuBuch, reiter, nachtrag
   await s.getByLabel('Suchen').fill('Digital Anfang');
   await s.locator('.lf-wahl:visible input').first().check();
   await s.getByText('Speichern', { exact: true }).click();
-  await s.getByText(/^2 Kapitel, /).waitFor();
+  await s.getByText(/^2\sKapitel, /).waitFor();
   assert.match(await notiz(), /Taufe.* #sammlung\/Taufe\n/);
   // Umbenennen nimmt die Kapitel mit
   await s.getByLabel('Termin Dogmatik I ändern').click();
@@ -1470,12 +1470,12 @@ const BIBELJAHR: Stand = { ...ANFANG, texte: {
 /** Umschalten auf Englisch: überall englische Texte, die Notizen bleiben, wie sie sind. */
 const DEUTSCH = Object.entries(EN).filter(([de, en]) => de !== en && de.replace(/\{\d+\}|[^\p{L}]/gu, '').length > 2)
   .map(([de]) => new RegExp(`^${de.replace(/¦.*/, '').trim().replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\d+\}/g, '[^]*')}$`));
-async function englisch({ s }: Seite, thema: string) {
+async function englisch({ s, hinweis }: Seite, thema: string) {
   const notizen = () => s.evaluate(() => JSON.stringify((window as any).texte)), vorher = await notizen();
   const einstellungen = () => s.evaluate(() => { const e = (window as any).einstellungen; document.body.append(e.containerEl); e.display(); });
   const schalter = () => s.locator('.setting-item').first().locator('.checkbox-container').click();
   /** Bis auf Namen aus den Notizen: kein sichtbarer Text, keine Beschriftung und kein Platzhalter entspricht einem deutschen Text des Plugins. */
-  const pruefe = async (wo: string) => {
+  const pruefe = async (wo: string, mindestens = 10) => {
     const { texte, breite } = await s.evaluate(() => {
       for (const d of document.querySelectorAll('details')) d.open = true;
       const texte: string[] = [], weg = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
@@ -1485,7 +1485,7 @@ async function englisch({ s }: Seite, thema: string) {
       }
       return { texte: [...new Set(texte.map((t) => t.trim()).filter(Boolean))], breite: document.documentElement.scrollWidth };
     });
-    assert.ok(texte.length > 10, wo);
+    assert.ok(texte.length > mindestens, wo);
     assert.deepEqual(texte.filter((t: string) => !['Theologie', 'Bibel in einem Jahr'].includes(t) && DEUTSCH.some((m) => m.test(t))), [], wo);
     assert.equal(breite, 390, wo);
   };
@@ -1539,6 +1539,27 @@ async function englisch({ s }: Seite, thema: string) {
   for (const name of ['Notes', 'History', 'Book']) { await s.locator('.lf-reiter').getByText(name).click(); await pruefe(`Buch, ${name}`); }
   await dialog('Edit');
   await s.locator('.lf-reiter').getByText('Chapters').click();
+  // Der Lesestatus am Filterknopf, die Stelle im Lesebildschirm und die Meldung zu einer unbekannten DOI
+  await s.locator('.lf-zurueck').click();
+  await s.locator('.lf-filter').click();
+  await s.getByLabel('Reading status', { exact: true }).selectOption('Lese ich');
+  await s.locator('.lf-filter').getByText('Filter: Reading', { exact: true }).waitFor();
+  await s.getByLabel('Reading status', { exact: true }).selectOption('');
+  await reiter('Bible');
+  await s.getByText('Read with timer', { exact: true }).click();
+  assert.equal(await s.locator('.lf-held-titel').textContent(), 'Luke 17');
+  await pruefe('Lesebildschirm Bibel', 4);
+  await s.getByText('Finish', { exact: true }).click();
+  await s.locator('.modal').getByText('Discard', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  await reiter('Books');
+  await s.getByLabel('Add new book').click();
+  await s.getByLabel('Type', { exact: true }).selectOption('Aufsatz');
+  await s.getByLabel('DOI', { exact: true }).fill('10.1000/unbekannt');
+  await s.locator('.setting-item', { has: s.getByLabel('DOI', { exact: true }) }).getByText('Search', { exact: true }).click();
+  await hinweis('Nothing was found for this DOI.');
+  await s.keyboard.press('Escape');
+  await s.locator('.lf-buch-name').getByText('Beispiel-Dogmatik', { exact: true }).click();
   // Und zurück
   await einstellungen();
   await schalter();

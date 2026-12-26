@@ -135,3 +135,19 @@ test('Scan-Aufträge folgen der Sprache, die Antworten werden in beiden gelesen'
     assert.deepEqual([liste.striche.map((x) => x.mal), liste.unklar], [[5, 12, 2], ['Hab: ?']]);
   }
 });
+
+test('Keine verwaisten Übersetzungen', () => {
+  const code = readdirSync('src').filter((x) => x.endsWith('.ts') && x !== 'englisch.ts').map((x) => readFileSync(`src/${x}`, 'utf8'));
+  const da = new Set([...code.flatMap(texte), ...code.flatMap((c) => [...c.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1]!.replace(/\\n/g, '\n').replace(/\\u00a0/g, '\u00a0')))]);
+  assert.deepEqual(Object.keys(EN).filter((x) => !da.has(x)), []);
+});
+
+test('Einzahl und Namen, die vom Plugin stammen', () => {
+  assert.deepEqual([k.mitWort(1), k.mitWort(2, 'Nr.'), k.kapitelzahl(1), k.lesezeitzahl(1), k.tageText(1)], ['1\u00a0Seite', '2\u00a0Nummern', '1\u00a0Kapitel', '1 Lesezeit', '1\u00a0Tag']);
+  setzeSprache('en');
+  assert.deepEqual([k.mitWort(1), k.mitWort(2), k.kapitelzahl(1), k.kapitelzahl(2), k.lesezeitzahl(1), k.tageText(1)], ['1\u00a0page', '2\u00a0pages', '1\u00a0chapter', '2\u00a0chapters', '1 session', '1\u00a0day']);
+  assert.deepEqual(['Ganzes Buch', 'Ganzer Aufsatz', 'Vorspann', 'Gotteslehre'].map(k.kapitelwort), ['Whole book', 'Whole article', 'Front matter', 'Gotteslehre']);
+  assert.deepEqual(['Muster, Eva', 'Muster, Eva; Beispiel, Max', 'Muster, Eva et al.'].map(q.alsHg), ['Muster, Eva (ed.)', 'Muster, Eva; Beispiel, Max (eds.)', 'Muster, Eva et al. (eds.)']);
+  const quelle = { ...q.OHNE_ANGABEN, titel: 'Gnade', autor: 'Muster, Eva; Beispiel, Max (Hg.)', isbn: '', doi: '', werkart: '' as const, jahr: '2005' };
+  assert.equal(q.zitation(quelle), 'Muster, Eva; Beispiel, Max (eds.): Gnade, 2005');
+});

@@ -1,5 +1,5 @@
 // Lesenotizen zum Weitergeben: Zusammenfassung und Karteikarten, reine Logik.
-import { ortText, zahlText, type Buch, type Einheit } from './kern.ts';
+import { kapitelwort, ortText, zahlText, type Buch, type Einheit } from './kern.ts';
 import { ARTEN, MEHRZAHL, type Art, type Eintrag } from './notizen.ts';
 import { ohneMarkdown } from './zitate.ts';
 import { vermerk, versatz, wann, zonenname } from './zeit.ts';
@@ -71,7 +71,7 @@ export function lesezeiten(buecher: { titel: string; autor: string; themen: stri
   const alle = buecher.flatMap((b) => b.buch.sitzungen.map((s) => ({ b, s }))).sort((x, y) => wann(x.s) - wann(y.s));
   // Eine eigene Spalte nur für alle, die unterwegs gelesen haben.
   const reise = alle.some(({ s }) => vermerk(s));
-  const zeilen = alle.map(({ b, s }) => [s.datum, s.zeit, s.minuten, b.titel, b.autor, b.themen.join(', '), s.abschnitt,
+  const zeilen = alle.map(({ b, s }) => [s.datum, s.zeit, s.minuten, b.titel, b.autor, b.themen.join(', '), kapitelwort(s.abschnitt),
     s.seiten ? zahlText(s.seiten.von) : '', s.seiten ? zahlText(s.seiten.bis) : '', !s.seiten ? '' : s.seiten.einheit === '%' ? tr('Prozent') : s.seiten.einheit ? tr('Randnummer') : tr('Seite'), ...(reise ? [zonenname(versatz(s))] : [])]);
   return `\ufeff${[[tr('Datum'), tr('Beginn'), tr('Minuten'), tr('Buch'), tr('Autor'), tr('Themen'), tr('Kapitel¦eins'), tr('Von'), tr('Bis'), tr('Einheit'), ...(reise ? [tr('Zeitzone')] : [])], ...zeilen].map((z) => z.map(feld).join(englisch() ? ',' : ';')).join('\r\n')}\r\n`;
 }

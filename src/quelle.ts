@@ -1,7 +1,7 @@
 // Quellenangaben und BibTeX, reine Logik.
 
 import { bereich, liesZahl, stellenangabe, zahlText } from './kern.ts';
-import { tr } from './sprache.ts';
+import { englisch, tr } from './sprache.ts';
 
 /** Leer heißt Buch. „Aufsatz“ steht in einer Zeitschrift, „Beitrag“ in einem Sammelband. */
 export type Werkart = '' | 'Aufsatz' | 'Beitrag';
@@ -61,13 +61,14 @@ const spanneText = (text: string) => { const s = liesSpanne(text); return s ? st
  */
 export function zitation(q: Quelle): string {
   const verlag = [[q.ort, q.verlag].filter(Boolean).join(': '), q.jahr].filter(Boolean).join(' ');
-  const mitAutor = [q.autor, mitUntertitel(q)].filter(Boolean).join(': '), seiten = spanneText(q.seitenspanne);
+  const autor = englisch() && istHerausgeber(q.autor) ? alsHg(ohneHg(q.autor)) : q.autor;
+  const mitAutor = [autor, mitUntertitel(q)].filter(Boolean).join(': '), seiten = spanneText(q.seitenspanne);
   if (q.werkart === 'Aufsatz') {
     const wo = [q.zeitschrift, q.jahrgang, q.jahr && `(${q.jahr})`].filter(Boolean).join(' ');
     return [mitAutor, wo && `in: ${wo}`, q.heft && tr`Heft ${q.heft}`, seiten].filter(Boolean).join(', ');
   }
   if (q.werkart === 'Beitrag') {
-    const hg = q.herausgeber && tr`${ohneHg(q.herausgeber)} (Hg.)`, wo = [hg, q.sammelband].filter(Boolean).join(': ');
+    const hg = q.herausgeber && alsHg(ohneHg(q.herausgeber)), wo = [hg, q.sammelband].filter(Boolean).join(': ');
     return [mitAutor, wo && `in: ${wo}`, q.auflage, verlag, seiten].filter(Boolean).join(', ');
   }
   return [mitAutor, q.auflage, verlag].filter(Boolean).join(', ');
@@ -92,6 +93,8 @@ const HERAUSGEBER = /\s*(?:\((?:Hg|Hgg|Hrsg|Hrg|eds?)\.?\)|,?\s(?:Hg|Hgg|Hrsg|Hr
 /** Im Feld „Herausgeber“ steht „(Hg.)“ manchmal schon, manchmal nicht. */
 export const ohneHg = (namen: string) => namen.replace(HERAUSGEBER, '').replace(/^\s*(?:hg|hrsg|herausgegeben)\.?\s+(?:v\.|von)\s+/i, '').trim();
 export const istHerausgeber = (autor: string) => autor.search(HERAUSGEBER) >= 0;
+/** „Muster, Eva (Hg.)“, auf Englisch „(ed.)“ oder bei mehreren „(eds.)“ */
+export const alsHg = (namen: string) => (englisch() && (personen(namen).length > 1 || mitWeiteren(namen)) ? `${namen} (eds.)` : tr`${namen} (Hg.)`);
 const WEITERE = /,?\s+(?:u\.\s?a\.|et\s+al\.?)\s*$/i;
 export const mitWeiteren = (autor: string) => WEITERE.test(autor.replace(HERAUSGEBER, ''));
 

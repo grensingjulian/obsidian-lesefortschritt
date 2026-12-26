@@ -16,7 +16,7 @@ import { mitFundstelle } from './zitate.ts';
 import { abschnittKarte, auswahl, balken, bildknopf, kacheln, knopf, kopiere, loeschknopf, meldung, prozent, rang, saeulen, symbol, titelbild, Zeile } from './bausteine.ts';
 import { gebiet, tr } from './sprache.ts';
 
-const { datumLang } = k;
+const { datumLang, tageText } = k;
 
 /** Lesestatus, Bewertung und Fazit auf der Buchseite. */
 export function standKarte(el: HTMLElement, plugin: Lesefortschritt, g: Geladen) {
@@ -129,7 +129,6 @@ function kapitelZeile(el: HTMLElement, plugin: Lesefortschritt, g: Geladen, a: k
 export const endeUnklar = (g: Geladen, a: k.Abschnitt) => g.buch.endeOffen && !!a.seiten && g.buch.abschnitte.every((x) => !x.seiten || x.seiten.von <= a.seiten!.von);
 export const kapitelSeiten = (g: Geladen, a: k.Abschnitt) => (!a.seiten ? '' : endeUnklar(g, a) ? tr`ab ${k.ortFest(a.seiten.von, g.buch.einheit)}` : k.seitenFest(a.seiten));
 const kapitelStand = (g: Geladen, w: k.Wert) => [kapitelSeiten(g, w.abschnitt), w.stand === '/' && w.anteil && !endeUnklar(g, w.abschnitt) ? prozent(w.anteil) : k.STATUS[w.stand], w.minuten ? k.dauer(w.minuten) : ''].filter(Boolean).join(' · ');
-const tageText = (x: number) => (x === 1 ? tr('1\u00a0Tag') : tr`${x}\u00a0Tage`);
 
 function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
   const heute = k.lokal(new Date()).datum;
@@ -143,7 +142,7 @@ function wiederholen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[
   if (!faellig.length) karte.createDiv({ text: tr('Heute ist nichts fällig.') });
   const zeige = (wo: HTMLElement, x: (typeof alle)[number], wann: string) => {
     const begonnen = x.anteil ? tr`angefangen${endeUnklar(x.b, x.abschnitt) ? '' : `, ${prozent(x.anteil)}`}` : '';
-    const z = kapitelZeile(wo, plugin, x.b, x.abschnitt, [wann, begonnen, x.mal ? tr`${x.mal}-mal gelesen` : begonnen ? '' : tr('noch nicht ganz gelesen')].filter(Boolean).join(' · '));
+    const z = kapitelZeile(wo, plugin, x.b, x.abschnitt, [wann, begonnen, x.mal ? (x.mal === 1 ? tr('1-mal gelesen') : tr`${x.mal}-mal gelesen`) : begonnen ? '' : tr('noch nicht ganz gelesen')].filter(Boolean).join(' · '));
     symbol(z, 'check', tr`${k.kapitelname(x.abschnitt)} nicht mehr wiederholen`, () => void plugin.wechsleStatus(x.b.datei, x.abschnitt, k.ohneWiederholen(x.b.buch, x.abschnitt)).catch(meldung));
   };
   const gruppen = (liste: typeof alle, wann: (x: (typeof alle)[number]) => string) =>
@@ -175,7 +174,7 @@ function termine(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]) {
     const bis = datum ? l.tageBis(heute, datum) : NaN;
     box.createDiv({ cls: 'lf-leise', text: !datum ? tr('Kein Datum gesetzt') : `${datumLang(datum)}, ${bis > 0 ? tr`noch ${tageText(bis)}` : bis === 0 ? tr('heute') : tr('vorbei')}` });
     if (p.seiten) balken(box, 1 - p.offen / p.seiten, tr`${l.markenName(marke)}: gelesen`);
-    const rest = [p.offen ? tr`noch ${p.offen} von ${p.seiten} ${viele}` : '', p.ohneSeiten ? tr`${p.ohneSeiten} Kapitel ohne Angabe offen` : ''].filter(Boolean).join(', ');
+    const rest = [p.offen ? tr`noch ${p.offen} von ${p.seiten} ${viele}` : '', p.ohneSeiten ? tr`${k.kapitelzahl(p.ohneSeiten)} ohne Angabe offen` : ''].filter(Boolean).join(', ');
     box.createDiv({ cls: 'lf-leise', text: rest ? rest[0]!.toUpperCase() + rest.slice(1) : tr('Alles gelesen') });
     if (bis > 0 && p.heuteZiel) {
       box.createDiv({ cls: 'lf-weiter-titel', text: p.heute >= p.heuteZiel ? tr`Heute geschafft: ${p.heute} von ${p.heuteZiel}\u00a0${viele}`
@@ -214,7 +213,7 @@ function sammlungen(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]
     return;
   }
   const werte = buecher.flatMap((g) => g.werte.filter((w) => l.hatMarke(w.abschnitt, marke)).map((w) => ({ g, w })));
-  karte.createDiv({ cls: 'lf-leise', text: tr`${werte.length} Kapitel, ${k.dauer(werte.reduce((n, x) => n + x.w.minuten, 0))} gelesen` });
+  karte.createDiv({ cls: 'lf-leise', text: tr`${k.kapitelzahl(werte.length)}, ${k.dauer(werte.reduce((n, x) => n + x.w.minuten, 0))} gelesen` });
   jeBuch(karte, plugin, werte, (x) => x.g, () => '', (wo, eigene) => { for (const { g, w } of eigene) kapitelZeile(wo, plugin, g, w.abschnitt, kapitelStand(g, w), w.stand); });
 }
 
@@ -262,7 +261,7 @@ class Zuordnen extends Modal {
     const zaehle = () => {
       const seiten = buecher.flatMap((g) => g.buch.abschnitte.filter((a) => a.seiten && !a.seiten.einheit && gewaehlt.has(schluessel(g, a)))).reduce((n, a) => n + k.seitenzahl(a.seiten), 0);
       for (const { alle, zeilen } of gruppen) alle.setText(zeilen.some((x) => !x.zeile.hidden && !gewaehlt.has(x.id)) ? tr('Alle') : tr('Keines'));
-      stand.setText(tr`${gewaehlt.size} Kapitel gewählt${seiten ? tr`, ${seiten} Seiten` : ''}`);
+      stand.setText(tr`${k.kapitelzahl(gewaehlt.size)} gewählt${seiten ? `, ${k.mitWort(seiten)}` : ''}`);
     };
     // Einmal aufbauen und beim Tippen nur ein- und ausblenden, sonst ruckelt es bei vielen Büchern.
     const gruppen = buecher.map((g) => {
@@ -403,7 +402,7 @@ export function notizAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
       if (e.voll) z.createDiv({ cls: 'lf-notiz-text lf-notiz-lang', text: e.voll });
       if (e.eigenes) z.createDiv({ cls: 'lf-notiz-text lf-notiz-lang lf-leise', text: e.eigenes });
       zeigeBilder(z, plugin, b.g.notiz!, e.bilder);
-      const unten = [e.kapitel, ...e.bibel.filter((x) => !`${e.kapitel}\n${e.voll}\n${e.eigenes ?? ''}`.includes(x.text)).map((x) => x.text), ...e.stichworte.map((x) => `#${x}`)].filter(Boolean).join(' · ');
+      const unten = [k.kapitelwort(e.kapitel), ...e.bibel.filter((x) => !`${e.kapitel}\n${e.voll}\n${e.eigenes ?? ''}`.includes(x.text)).map((x) => x.text), ...e.stichworte.map((x) => `#${x}`)].filter(Boolean).join(' · ');
       if (unten) z.createDiv({ cls: 'lf-leise', text: unten });
       z.addEventListener('click', () => void plugin.app.workspace.getLeaf('tab').openFile(b.g.notiz!, { eState: { line: e.zeile } }).catch(meldung));
     }
@@ -441,10 +440,11 @@ export function startblock(el: HTMLElement, plugin: Lesefortschritt, buecher: Ge
     .map((x) => ({ ...x, p: l.plan(buecher, x.marke, x.datum, heute) })).find(({ p }) => p.kapitel.length);
   if (naechster) {
     const { marke, datum, p } = naechster, bis = l.tageBis(heute, datum);
-    feld('calendar', l.markenName(marke), [bis ? tr`noch ${tageText(bis)}` : tr('heute'), p.offen ? `${p.offen}\u00a0${k.WORT[p.einheit].viele}` : ''].filter(Boolean).join(', '), 'planen');
+    feld('calendar', l.markenName(marke), [bis ? tr`noch ${tageText(bis)}` : tr('heute'), p.offen ? k.mitWort(p.offen, p.einheit) : ''].filter(Boolean).join(', '), 'planen');
   }
   for (const ziel of plugin.planung.ziele) {
-    const { ist } = r.zielstand(ziel, buecher, heute);
+    // Ausgefallene Tage zählen nur für die Reihe, die hier nicht steht.
+    const { ist } = r.zielstand(ziel, buecher, heute, new Set());
     const wann = ziel.je === 'tag' ? tr('heute') : tr('diese Woche');
     const text = feld('target', tr`${k.dauer(ist)} von ${k.dauer(ziel.minuten)}`, ziel.thema ? `${ziel.thema} ${wann}` : wann, 'ziele');
     balken(text, Math.min(1, ist / ziel.minuten));
@@ -457,8 +457,9 @@ export function zielKarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Gel
   const karte = abschnittKarte(el, tr('Leseziele'), (rechts) => knopf(rechts, tr('Neues Ziel'), () => new ZielSetzen(plugin, null).open()));
   karte.id = 'lf-ziele';
   if (!ziele.length) karte.createDiv({ cls: 'lf-leise', text: tr('Zum Beispiel 30 Minuten am Tag oder 5 Stunden Theologie in der Woche.') });
+  const frei = ziele.length ? r.freieTage(buecher.flatMap((b) => b.buch.sitzungen)) : undefined;
   for (const ziel of ziele) {
-    const s = r.zielstand(ziel, buecher, heute, r.freieTage(buecher.flatMap((b) => b.buch.sitzungen)));
+    const s = r.zielstand(ziel, buecher, heute, frei);
     const tag = ziel.je === 'tag';
     const box = karte.createDiv({ cls: 'lf-ziel' });
     const kopf = box.createDiv({ cls: 'lf-teil' });
@@ -565,7 +566,7 @@ export function kalender(el: HTMLElement, plugin: Lesefortschritt, buecher: Gela
     if (liste) {
       const { b } = liste[0]!, beendet = liste.filter((x) => x.b.fertige.includes(tag));
       if (b.bild) feld.createEl('img', { attr: { src: b.bild, alt: '', loading: 'lazy' } });
-      else feld.createSpan({ cls: 'lf-tag-buchstabe', text: b.titel.replace(/^(der|die|das|ein|eine) /i, '').slice(0, 1).toUpperCase() });
+      else feld.createSpan({ cls: 'lf-tag-buchstabe', text: b.titel.replace(/^(der|die|das|ein|eine|the|a) /i, '').slice(0, 1).toUpperCase() });
       if (beendet.length) setIcon(feld.createSpan({ cls: 'lf-tag-fertig' }), 'check');
       if (liste.length > 1) feld.createSpan({ cls: 'lf-tag-mehr', text: `+${liste.length - 1}` });
       feld.setAttribute('aria-label', `${k.datumKurz(tag)}: ${liste.map((x) => [x.b.titel, x.minuten ? k.dauer(x.minuten) : '', x.b.fertige.includes(tag) ? tr('fertig gelesen') : ''].filter(Boolean).join(', ')).join('; ')}`);

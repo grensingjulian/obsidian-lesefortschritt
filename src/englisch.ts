@@ -5,7 +5,7 @@ export const EN: Record<string, string> = {
   'Seitenzahl fehlt': 'Page count missing',
   'noch {0} bis zum {1}': '{0} to go until the {1}',
   '{0} geschafft': '{0} reached',
-  'Welches Buch liest du gerade?': 'What book are you reading?',
+  'Welches Buch liest du gerade?': 'Which book are you reading?',
   'Hier siehst du, wie weit du in deinen Büchern bist und wie viel Zeit du mit ihnen verbringst. Beim Lesen läuft eine Uhr mit, und Gedanken und Zitate hältst du mit der Seite fest.': 'Here you can see how far you’ve got in your books and how much time you spend with them. A timer runs while you read, and you can note down thoughts and quotes with their page.',
   'Erstes Buch anlegen': 'Add your first book',
   'Der Titel genügt. Jedes Buch ist eine gewöhnliche Notiz in deinem Vault.': 'A title is enough. Every book is an ordinary note in your vault.',
@@ -117,8 +117,6 @@ export const EN: Record<string, string> = {
   // bibelansicht.ts
   'Jahr': 'Year',
   // ansicht.ts
-  '1 Seite': '1 page',
-  '{0} Seiten': '{0} pages',
   // ansichten.ts
   'Heute': 'Today',
   // ansicht.ts
@@ -218,8 +216,6 @@ export const EN: Record<string, string> = {
   // ansicht.ts
   'Alle {0} in der Notiz lesen': 'Read all {0} in the note',
   'Lesenotizen öffnen': 'Open reading notes',
-  '1\u00a0Seite': '1\u00a0page',
-  '{0}\u00a0Seiten': '{0}\u00a0pages',
   'Wie viel ich lese': 'How much I read',
   'Menge': 'Quantity',
   'Zeit': 'Time',
@@ -294,6 +290,7 @@ export const EN: Record<string, string> = {
   'Tippe in einem Buch auf den Kreis vor einem Kapitel, bis „nochmal lesen“ erscheint. Das Kapitel kommt dann hier wieder, zuerst nach einem Tag, später nach {0} und {1} Tagen.': 'In a book, tap the circle in front of a chapter until “read again” appears. The chapter then comes back here, first after one day, later after {0} and {1} days.',
   'Heute ist nichts fällig.': 'Nothing is due today.',
   'angefangen{0}': 'started{0}',
+  '1-mal gelesen': 'read once',
   '{0}-mal gelesen': 'read {0} times',
   'noch nicht ganz gelesen': 'not fully read yet',
   '{0} nicht mehr wiederholen': 'Stop reviewing {0}',
@@ -316,7 +313,7 @@ export const EN: Record<string, string> = {
   '{0}: gelesen': '{0}: read',
   // ansichten.ts
   'noch {0} von {1} {2}': '{0} of {1} {2} left',
-  '{0} Kapitel ohne Angabe offen': '{0} chapters without pages unread',
+  '{0} ohne Angabe offen': '{0} without page numbers unread',
   // bibelansicht.ts
   'Alles gelesen': 'All read',
   // ansichten.ts
@@ -334,7 +331,7 @@ export const EN: Record<string, string> = {
   'Sammlung {0} ändern': 'Edit collection {0}',
   'Neu': 'New',
   'Stell Kapitel zum selben Thema aus mehreren Büchern zusammen, zum Beispiel alles zur Rechtfertigung oder zur Zellteilung.': 'Gather chapters on the same topic from several books, for example everything on justification or cell division.',
-  '{0} Kapitel, {1} gelesen': '{0} chapters, {1} read',
+  '{0}, {1} gelesen': '{0}, {1} read',
   'Termin ändern': 'Edit deadline',
   'Sammlung ändern': 'Edit collection',
   'Neue Sammlung': 'New collection',
@@ -353,14 +350,14 @@ export const EN: Record<string, string> = {
   'Alle': 'All',
   // ansichten.ts
   'Keines': 'None',
-  '{0} Kapitel gewählt{1}': '{0} chapters selected{1}',
-  ', {0} Seiten': ', {0} pages',
+  '{0} gewählt{1}': '{0} selected{1}',
   'Kein Kapitel gefunden.': 'No chapter found.',
   // lesezeitdialog.ts
   'Löschen': 'Delete',
   // bibeldialoge.ts
   'Bitte einen Namen angeben.': 'Please enter a name.',
   // ansichten.ts
+  '„{0}“': '“{0}”',
   '„{0}“ gibt es schon.': '“{0}” already exists.',
   // bibeldialoge.ts
   'Bitte ein Datum angeben.': 'Please enter a date.',
@@ -617,7 +614,7 @@ export const EN: Record<string, string> = {
   'Die Antwort kopieren und hier ins Feld einfügen.': 'Copy the answer and paste it into the field here.',
   'Schon in der Strichliste': 'Already in the tally',
   'Zahl ersetzen': 'Replace number',
-  'Dazuzählen': 'Add up',
+  'Dazuzählen': 'Add to it',
   '1 Eintrag': '1 entry',
   '{0} Einträge': '{0} entries',
   'Zählt zusätzlich zu dem, was in der Strichliste schon steht: {0}': 'Counts in addition to what’s already in the tally: {0}',
@@ -633,7 +630,7 @@ export const EN: Record<string, string> = {
   'um {0}': 'c.\u00a0{0}',
   // buchdialoge.ts
   'Neues Buch oder Aufsatz': 'New book or article',
-  'Das gibt es schon: „{0}“.': 'Already there: “{0}”.',
+  'Das gibt es schon: „{0}“.': 'This already exists: “{0}”.',
   'Trotzdem anlegen': 'Add anyway',
   'Anlegen': 'Add',
   'E-Book (in Prozent)': 'E-book (in percent)',
@@ -687,7 +684,7 @@ export const EN: Record<string, string> = {
   'Kapitel (freiwillig): je Zeile Titel und Anfangsseite, wie im Inhaltsverzeichnis. Hauptkapitel genügen, das Ende wird berechnet. Zeilen mit # fassen Kapitel zu Teilen zusammen. Soll das Register nicht mitzählen, schreib als letzte Zeile „Ende 690“. Römische Seiten gehen auch: „Vorwort IX–XVIII“.': 'Chapters (optional): one line each with title and first page, as in the table of contents. Main chapters are enough, the ends are calculated. Lines starting with # group chapters into parts. If the index shouldn’t count, make the last line “End 690”. Roman page numbers work too: “Preface IX–XVIII”.',
   'Inhaltsverzeichnis scannen': 'Scan table of contents',
   'Einleitung 9\nGotteslehre 33\nChristologie 121': 'Introduction 9\nDoctrine of God 33\nChristology 121',
-  '{0} Kapitel erkannt{1}': '{0} chapters recognized{1}',
+  '{0} erkannt{1}': '{0} recognized{1}',
   ', letzte Nummer fehlt': ', last number missing',
   ', Seitenzahl des Buchs fehlt': ', page count of the book missing',
   'ohne Angabe': 'no number',
@@ -700,7 +697,7 @@ export const EN: Record<string, string> = {
   'Nur Hauptkapitel': 'Main chapters only',
   'In der Claude-App einfügen, Fotos des Inhaltsverzeichnisses anhängen und senden.': 'Paste it into the Claude app, attach photos of the table of contents and send.',
   'Die Antwort kopieren und hier ins Kapitelfeld einfügen.': 'Copy the answer and paste it into the chapter field here.',
-  'Schreibt ab: {0} Zeilen …': 'Transcribing: {0} lines …',
+  'Schreibt ab: {0} …': 'Transcribing: {0} …',
   'Dein Entwurf vom letzten Mal.': 'Your draft from last time.',
   'Leeren': 'Clear',
   'Änderungen verwerfen?': 'Discard changes?',
@@ -710,7 +707,6 @@ export const EN: Record<string, string> = {
   '{0} (Hg.)': '{0} (ed.)',
   // doppelt.ts
   'Diese beiden Notizen gehören vermutlich zum selben Buch. Solange beide zählen, sind gemeinsame Lesezeiten in der Statistik doppelt.': 'These two notes probably belong to the same book. As long as both count, shared sessions are counted twice in the statistics.',
-  '{0} Lesezeiten{1}': '{0} sessions{1}',
   ', {0} davon nur hier': ', {0} of them only here',
   'geändert {0} {1}': 'edited {0} {1}',
   'Öffnen': 'Open',
@@ -749,7 +745,7 @@ export const EN: Record<string, string> = {
   'Fotos auswählen': 'Choose photos',
   'Fotos': 'Photos',
   'Bitte höchstens {0} Fotos auf einmal.': 'Please choose at most {0} photos at once.',
-  'Fertig. Bitte kurz mit dem Buch vergleichen.': 'Done. Please compare briefly with the book.',
+  'Fertig. Bitte kurz mit dem Buch vergleichen.': 'Done. Please check it briefly against the book.',
   // kern.ts
   'angefangen': 'started',
   'nochmal lesen': 'read again',
@@ -843,7 +839,7 @@ export const EN: Record<string, string> = {
   '{0} und Jahr fehlen': '{0} and year are missing',
   '1 Aufsatz': '1 article',
   '{0} Aufsätze': '{0} articles',
-  'hier ': 'here ',
+  'hier ': 'at ',
   // restzeit.ts
   '{0} Minuten': '{0} minutes',
   '{0} Stunden': '{0} hours',
@@ -935,7 +931,7 @@ export const EN: Record<string, string> = {
   'gewirkt und geschrieben': 'ministered and wrote',
   'geschrieben': 'written',
   ' (unsicher).': ' (uncertain).',
-  'Nach der Überlieferung von {0}.': 'According to tradition by {0}.',
+  'Nach der Überlieferung von {0}.': 'Traditionally attributed to {0}.',
   'Der Verfasser ist nicht bekannt.': 'The author is unknown.',
   '{0} von 1 Kapitel gelesen.': '{0} of 1 chapter read.',
   '{0} von {1} Kapiteln gelesen.': '{0} of {1} chapters read.',
@@ -999,7 +995,7 @@ export const EN: Record<string, string> = {
   'In Ägypten': 'In Egypt',
   'Wüste': 'Wilderness',
   'Landnahme und Richter': 'Conquest and judges',
-  'Könige in Israel': 'United kingdom',
+  'Könige in Israel': 'United monarchy',
   'Geteiltes Reich: Israel und Juda': 'Divided kingdom: Israel and Judah',
   'Exil': 'Exile',
   'Rückkehr': 'Return',
