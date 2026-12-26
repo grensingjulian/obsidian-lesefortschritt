@@ -159,7 +159,7 @@ export class Ansicht extends ItemView {
     bildknopf(el, 'chevron-left', bereichsname(this.plugin.daten.buch) || tr('Zurück'), () => { this.plugin.lesen = false; this.plugin.zeichne(); }, 'lf-zurueck');
     const box = el.createDiv({ cls: 'lf-lesen lf-bibellesen' });
     setIcon(box.createSpan({ cls: 'lf-icon', attr: { 'aria-hidden': 'true' } }), 'book-marked');
-    box.createDiv({ cls: 'lf-held-titel', text: zeigeStellen(uhr.abschnitt) });
+    box.createDiv({ cls: 'lf-held-titel', text: zeigeStellen(uhr.abschnitt) || tr('Bibel') });
     this.uhrText = box.createDiv({ cls: 'lf-uhr-zeit', attr: { role: 'timer' } });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
     box.createDiv({ cls: 'lf-leise', text: uhr.pause ? tr('Pausiert') : tr('Bibellesen') });
@@ -180,7 +180,7 @@ export class Ansicht extends ItemView {
     const box = el.createEl(g || bibel ? 'button' : 'div', { cls: 'lf-uhr' });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
     this.uhrText = box.createSpan({ cls: 'lf-uhr-zeit' });
-    box.createSpan({ cls: 'lf-uhr-text', text: g || bibel ? `${uhr.pause ? tr('Pausiert · ') : ''}${g?.titel ?? tr`Bibel: ${zeigeStellen(uhr.abschnitt)}`}` : unlesbar ? tr('Buchnotiz nicht lesbar') : tr('Buchnotiz nicht gefunden') });
+    box.createSpan({ cls: 'lf-uhr-text', text: g || bibel ? `${uhr.pause ? tr('Pausiert · ') : ''}${g?.titel ?? (uhr.abschnitt ? tr`Bibel: ${zeigeStellen(uhr.abschnitt)}` : tr('Bibel'))}` : unlesbar ? tr('Buchnotiz nicht lesbar') : tr('Buchnotiz nicht gefunden') });
     // Die Datei ist noch da, die Lesezeit lässt sich also später eintragen.
     if (unlesbar) return;
     if (!g && !bibel) {

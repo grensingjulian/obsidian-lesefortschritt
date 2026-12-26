@@ -1230,6 +1230,32 @@ const bibel = async ({ s, zuBereich, notiz, hinweis, zu }: Seite) => {
   await zuBereich('Bibel');
   await kachel('1. Mose', '0 von 50').waitFor();
   assert.equal(await bibelnotiz(), undefined, 'Ansehen legt keine Notiz an');
+  // Sofort mit der Uhr lesen, ohne Plan und ohne Auswahl. Was es war, steht erst am Ende fest.
+  await s.getByText('Bibel lesen', { exact: true }).click();
+  await s.locator('.lf-bibellesen .lf-held-titel').getByText('Bibel', { exact: true }).waitFor();
+  assert.equal(await bibelnotiz(), undefined, 'Die laufende Uhr steht nicht in der Notiz');
+  await s.clock.fastForward(5 * 60000);
+  await s.getByText('Pause', { exact: true }).click();
+  await s.clock.fastForward(30 * 60000);
+  await s.getByText('Weiter', { exact: true }).click();
+  await s.locator('.lf-zurueck').click();
+  await s.locator('.lf-uhr').getByText('Bibel', { exact: true }).waitFor();
+  assert.equal(await s.getByText('Bibel lesen', { exact: true }).count(), 0, 'Es läuft schon eine Uhr');
+  await s.locator('.lf-uhr').click();
+  await s.clock.fastForward(3 * 60000);
+  await s.getByText('Beenden', { exact: true }).click();
+  assert.deepEqual([await s.getByLabel('Was').inputValue(), await s.getByLabel('Minuten').inputValue()], ['', '8']);
+  await s.getByText('Speichern', { exact: true }).click();
+  await hinweis('Bitte angeben, was du gelesen hast.');
+  await s.getByLabel('Was').fill('Hld 1');
+  await s.getByText('Speichern', { exact: true }).click();
+  await steht('- 2026-12-24 | Hld 1 | 8 min');
+  await kachel('Lied der Lieder', '1 von 8').waitFor();
+  // Das Protokoll bleibt zu, unten wird es aufgeklappt.
+  await s.getByLabel(/^Hld 1.*ändern$/).dispatchEvent('click');
+  await s.locator('.modal').getByText('Löschen', { exact: true }).click();
+  await s.locator('.modal').getByText('Wirklich löschen?').click();
+  await kachel('Lied der Lieder', '0 von 8').waitFor();
   // Leseplan: erst ein unlesbarer Umfang, dann die Vorlage
   await s.getByText('Leseplan wählen').click();
   await s.getByLabel('Was').fill('Gen–Quatsch');
@@ -1625,6 +1651,7 @@ async function englisch({ s, hinweis }: Seite, thema: string) {
   assert.equal(await s.locator('.lf-held-titel').textContent(), 'Luke 17');
   await pruefe('Lesebildschirm Bibel', 4);
   await s.getByText('Finish', { exact: true }).click();
+  assert.equal(await s.getByLabel('What', { exact: true }).inputValue(), 'Luke 17');
   await s.locator('.modal').getByText('Discard', { exact: true }).click();
   await s.locator('.modal').waitFor({ state: 'detached' });
   await reiter('Books');

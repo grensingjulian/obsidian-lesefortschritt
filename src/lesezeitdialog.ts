@@ -169,7 +169,7 @@ export class LiestDuNoch extends Modal {
 
   override onOpen() {
     this.titleEl.setText(tr('Liest du noch?'));
-    this.contentEl.createEl('p', { text: tr`Deine Lesezeit läuft seit ${k.dauer(k.gelaufen(this.uhr, Date.now()) / 60000)}: ${this.uhr.pfad === BIBEL ? zeigeStellen(this.uhr.abschnitt) : k.kapitelwort(this.uhr.abschnitt)}` });
+    this.contentEl.createEl('p', { text: tr`Deine Lesezeit läuft seit ${k.dauer(k.gelaufen(this.uhr, Date.now()) / 60000)}: ${this.uhr.pfad === BIBEL ? zeigeStellen(this.uhr.abschnitt) || tr('Bibel') : k.kapitelwort(this.uhr.abschnitt)}` });
     const antwort = (tut: () => Promise<void>) => () => { this.close(); void tut().catch(meldung); };
     new Zeile(this.contentEl)
       .addButton((b) => b.setButtonText(tr('Nein, beenden')).onClick(antwort(() => this.plugin.beende())))

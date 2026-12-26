@@ -20,12 +20,13 @@ const MONATE = ['Jän', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Se
 export function bibelAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[], offen: Set<string>) {
   const heute = k.lokal(new Date()).datum, { lesungen, plaene, striche, fehlerhaft } = plugin.bibel;
   if (fehlerhaft.length) el.createEl('p', { cls: 'lf-hinweis', text: tr`In der Notiz „Bibellesen“ nicht ganz lesbar: ${fehlerhaft.slice(0, 3).map((x) => tr`„${x}“`).join(', ')}${fehlerhaft.length > 3 ? tr` und ${fehlerhaft.length - 3} weitere` : ''}` });
+  if (!plugin.daten.uhr) bildknopf(el.createDiv({ cls: 'lf-kopf lf-bibelknoepfe' }), 'play', tr('Bibel lesen'), () => void plugin.starteBibel().catch(meldung), 'mod-cta');
   // Laufende Pläne zuerst, abgelaufene zuletzt.
   const rang = (p: b.Bibelplan) => (b.laeuft(p, heute) ? 0 : p.von > heute ? 1 : 2);
   for (const p of [...plaene].sort((x, y) => rang(x) - rang(y))) planKarte(el, plugin, p, heute);
   const reiheUnten = el.createDiv({ cls: 'lf-kopf lf-bibelknoepfe' });
   bildknopf(reiheUnten, 'plus', tr('Gelesenes eintragen'), () => new BibelEintrag(plugin).open());
-  bildknopf(reiheUnten, 'calendar-check', plaene.length ? tr('Weiterer Plan') : tr('Leseplan wählen'), () => new BibelplanDialog(plugin, null).open(), plaene.length ? '' : 'mod-cta');
+  bildknopf(reiheUnten, 'calendar-check', plaene.length ? tr('Weiterer Plan') : tr('Leseplan wählen'), () => new BibelplanDialog(plugin, null).open());
   if (lesungen.length || striche.length) zahlen(el, lesungen, striche, heute);
   else el.createEl('p', { cls: 'lf-leise', text: tr('Tippe unten auf ein Buch und wähle die Kapitel, die du gelesen hast. Mit jedem färbt sich die Karte. Was du früher schon gelesen hast, kommt in die Strichliste. Ein Leseplan sagt dir, was heute dran ist.') });
   const oeffne = bibelkarte(el, plugin, buecher, heute), s = b.staende(lesungen, striche);

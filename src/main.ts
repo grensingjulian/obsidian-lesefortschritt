@@ -10,6 +10,7 @@ import { buchtitel, dateiname, liesWerkart, VERLAGSFELDER, type Verlagsangaben }
 import { PLANDATEI, parsePlan, uebernimm, vereinePlaene, type Planung } from './leseplan.ts';
 import { jeDatei, Speicher, zieheUm } from './speicher.ts';
 import { ergaenzeSitzungen, fehlende, zwillinge } from './zwilling.ts';
+import { zeigeStellen } from './bibel.ts';
 import * as b from './bibellesen.ts';
 import { BibelEintrag } from './bibeldialoge.ts';
 import type { Zeitwahl } from './zeittafel.ts';
@@ -114,6 +115,10 @@ export default class Lesefortschritt extends Plugin {
     this.addCommand({ id: 'weiterlesen', name: tr('Weiterlesen im zuletzt gelesenen Buch'), callback: () => void this.weiterlesen().catch(meldung) });
     this.addCommand({ id: 'bibel', name: tr('Bibellesen öffnen'), checkCallback: (pruefen) => {
       if (this.daten.bibel && !pruefen) void this.oeffneBibel().catch(meldung);
+      return this.daten.bibel;
+    } });
+    this.addCommand({ id: 'bibel-lesen', name: tr('Bibel lesen mit Uhr'), checkCallback: (pruefen) => {
+      if (this.daten.bibel && !pruefen) void this.liesBibel().catch(meldung);
       return this.daten.bibel;
     } });
     this.addCommand({ id: 'pause', name: tr('Lesezeit pausieren oder fortsetzen'), checkCallback: (pruefen) => {
@@ -243,7 +248,15 @@ export default class Lesefortschritt extends Plugin {
     this.zuruecknehmbar(tr`Aus der Strichliste gelöscht: ${b.stellenAnzeige(s.stellen)}`, () => this.aendereStriche([{ stellen: s.stellen, neu: (x) => x + s.mal }]));
   }
 
-  async starteBibel(kapitel: b.Kapitel[]) { await this.starteUhr({ pfad: BIBEL, abschnitt: b.stellenText(b.alsStellen(kapitel)), seite: null }); }
+  /** Ohne Kapitel läuft nur die Uhr, dann fragt erst das Beenden, was gelesen wurde. */
+  async starteBibel(kapitel: b.Kapitel[] = []) { await this.starteUhr({ pfad: BIBEL, abschnitt: b.stellenText(b.alsStellen(kapitel)), seite: null }); }
+
+  /** Startet die Uhr oder zeigt die laufende Lesezeit, wie `weiterlesen` bei Büchern. */
+  async liesBibel() {
+    if (!this.daten.uhr) await this.starteBibel();
+    this.lesen = true;
+    await this.oeffneBibel();
+  }
 
   async oeffneBibel() {
     this.merke({ buch: BIBEL });
@@ -585,7 +598,7 @@ export default class Lesefortschritt extends Plugin {
   async beende() {
     const { uhr } = this.daten;
     if (!uhr) return;
-    if (uhr.pfad === BIBEL) return new BibelEintrag(this, { text: uhr.abschnitt, uhr }).open();
+    if (uhr.pfad === BIBEL) return new BibelEintrag(this, { text: zeigeStellen(uhr.abschnitt), uhr }).open();
     const g = (await this.ladeBuecher()).find((b) => b.datei.path === uhr.pfad);
     if (g) new Eintrag(this.app, this, g, uhr.abschnitt, uhr, uhr.seite ?? null).open();
     else {

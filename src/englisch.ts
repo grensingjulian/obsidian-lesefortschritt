@@ -210,6 +210,7 @@ export const EN: Record<string, string> = {
   'Wirklich löschen?': 'Really delete?',
 
   // bibelansicht.ts
+  'Bibel lesen': 'Read the Bible',
   'In der Notiz „Bibellesen“ nicht ganz lesbar: {0}{1}': 'Not fully readable in the note “Bibellesen”: {0}{1}',
   'Gelesenes eintragen': 'Add reading',
   'Weiterer Plan': 'Another plan',
@@ -570,6 +571,7 @@ export const EN: Record<string, string> = {
   'Ja, weiter': 'Yes, continue',
 
   // main.ts
+  'Bibel lesen mit Uhr': 'Read the Bible with timer',
   'Lesefortschritt öffnen': 'Open Lesefortschritt',
   'Übersicht öffnen': 'Open overview',
   'Lesenotiz schreiben': 'Write reading note',
