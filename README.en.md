@@ -4,9 +4,7 @@
 
 *Lesefortschritt* is German for "reading progress". The plugin is for anyone who reads textbooks, commentaries and articles, and not always from cover to cover. It shows which chapters you have read, how much time you spent on them and what comes next. Everything is stored in ordinary notes in your vault, on phone, tablet and computer.
 
-![Home screen, book, Bible reading and statistics on an iPhone](docs/uebersicht.png)
-
-*The screenshot shows the German interface. The plugin is also available in English, see step 2.*
+![Home screen, book, Bible reading and statistics on an iPhone](docs/overview.png)
 
 ## Getting started
 
