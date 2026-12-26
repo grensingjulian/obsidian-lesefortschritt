@@ -1,6 +1,8 @@
 // Englische Texte der Oberfläche. Links steht der deutsche Text aus dem Code, {0} und {1} sind seine eingesetzten Werte.
 export const EN: Record<string, string> = {
   // In mehreren Dateien
+  'Teile der Bibel': 'Parts of the Bible',
+  'bis': 'to',
   'Pausiert': 'Paused',
   'Gedanke': 'Thought',
   'Zitat': 'Quote',
@@ -113,6 +115,10 @@ export const EN: Record<string, string> = {
   'Zitate': 'Quotes',
   'Altes Testament': 'Old Testament',
   'Neues Testament': 'New Testament',
+  'Nicht erkannt: {0}': 'Not recognized: {0}',
+  'Mk; Röm 1–8 + Ps': 'Mark; Rom 1–8 + Ps',
+  '1 weiteres Kapitel': '1 more chapter',
+  '{0} weitere Kapitel': '{0} more chapters',
 
   // ansicht.ts
   'Letzte Nummer fehlt': 'Last number missing',
@@ -290,10 +296,15 @@ export const EN: Record<string, string> = {
   'heute in der Bibel': 'today in the Bible',
   'heute steht nichts an': 'nothing scheduled today',
 
+  // bibelauswahl.ts
+  'Einzelne Bücher und Kapitel': 'Single books and chapters',
+  '{0}, Kapitel': '{0}, chapters',
+  'Erstes Kapitel': 'First chapter',
+  'Letztes Kapitel': 'Last chapter',
+
   // bibeldialoge.ts
   'Eintrag ändern': 'Edit entry',
   'Bibellesen eintragen': 'Add Bible reading',
-  'Nicht erkannt: {0}': 'Not recognized: {0}',
   'Mehrere Stellen mit Strichpunkt trennen. Ein Buchname allein meint das ganze Buch.': 'Separate several passages with semicolons. A book name alone means the whole book.',
   'Nicht erkannt: {0}. Zum Beispiel: {1}': 'Not recognized: {0}. For example: {1}',
   'Bitte angeben, was du gelesen hast.': 'Please enter what you read.',
@@ -304,7 +315,6 @@ export const EN: Record<string, string> = {
   'Vorlage': 'Template',
   'Eigene Auswahl': 'Custom selection',
   'Fastenzeit, Hauskreis …': 'Lent, home group …',
-  'Mk; Röm 1–8 + Ps': 'Mark; Rom 1–8 + Ps',
   'Strichpunkt heißt nacheinander, Plus heißt nebeneinander: „Gen–Mal + Mt–Offb“ gibt jeden Tag etwas aus beiden Testamenten.': 'A semicolon means one after the other, a plus means side by side: “Gen–Mal + Matt–Rev” gives you something from both testaments every day.',
   'Ende': 'End',
   'Bitte angeben, was gelesen werden soll.': 'Please enter what should be read.',
@@ -620,6 +630,13 @@ export const EN: Record<string, string> = {
   'Speichern und nächste': 'Save and next',
 
   // planen.ts
+  'Für Prüfung, Predigt, Sitzung oder Lesekreis: Wähle Kapitel aus deinen Büchern oder Teile der Bibel und ein Datum. Du siehst dann, wie viel du am Tag lesen musst.': 'For an exam, sermon, meeting or reading group: choose chapters from your books or parts of the Bible, and a date. You’ll then see how much you need to read each day.',
+  '{0} gewählt{1}{2}': '{0} selected{1}{2}',
+  ', dazu {0} aus der Bibel': ', plus {0} from the Bible',
+  'Teile der Bibel: {0}': 'Parts of the Bible: {0}',
+  'Gelesenes zählt ab': 'Count reading from',
+  'Es zählt, was im Leseprotokoll der Bibel steht. Ohne Datum zählt auch alles Frühere.': 'What’s in the Bible reading log counts. Without a date, everything earlier counts too.',
+  'Bibelkapiteln': 'Bible chapters',
   'Lesezeit für {0} nachtragen': 'Add past session for {0}',
   'Heute wiederholen ({0})': 'Review today ({0})',
   'Heute wiederholen': 'Review today',
@@ -635,7 +652,6 @@ export const EN: Record<string, string> = {
   'Demnächst': 'Coming up',
   'und {0} weitere': 'and {0} more',
   'Neuer Termin': 'New deadline',
-  'Für Prüfung, Predigt, Sitzung oder Lesekreis: Wähle Kapitel aus einem oder mehreren Büchern und ein Datum. Du siehst dann, wie viel du am Tag lesen musst.': 'For an exam, sermon, meeting or reading group: choose chapters from one or more books and a date. You’ll then see how much you need to read each day.',
   'Termin {0} ändern': 'Edit deadline {0}',
   'Kein Datum gesetzt': 'No date set',
   'vorbei': 'past',
@@ -645,8 +661,6 @@ export const EN: Record<string, string> = {
   'Heute: {0} von {1}\u00a0{2}{3}': 'Today: {0} of {1}\u00a0{2}{3}',
   ', etwa {0}': ', about {0}',
   'als Nächstes': 'up next',
-  '1 weiteres Kapitel': '1 more chapter',
-  '{0} weitere Kapitel': '{0} more chapters',
   'Sammlungen': 'Collections',
   'Sammlung': 'Collection',
   'Sammlung {0} ändern': 'Edit collection {0}',
@@ -660,7 +674,6 @@ export const EN: Record<string, string> = {
   'Rechtfertigung': 'Justification',
   'Kapitel, Buch oder Sammlung': 'Chapter, book or collection',
   'Keines': 'None',
-  '{0} gewählt{1}': '{0} selected{1}',
   'Kein Kapitel gefunden.': 'No chapter found.',
   '„{0}“ gibt es schon.': '“{0}” already exists.',
   'Bitte mindestens ein Kapitel wählen.': 'Please choose at least one chapter.',
@@ -836,6 +849,8 @@ export const EN: Record<string, string> = {
   ' Vor dem Auszug ist die Zeit gestaucht.': ' Time before the Exodus is compressed.',
 
   // ziele.ts
+  '1\u00a0Bibelkapitel': '1\u00a0Bible chapter',
+  '{0}\u00a0Bibelkapitel': '{0}\u00a0Bible chapters',
   '{0} in Folge': '{0} in a row',
   'diese Woche': 'this week',
   'Neues Ziel': 'New goal',

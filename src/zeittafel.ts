@@ -8,8 +8,6 @@ import { englisch, tr } from './sprache.ts';
 
 /** Was in der Karte gewählt ist, gilt bis zum Neustart. */
 export interface Zeitwahl { teil: 'at' | 'nt'; art: z.Zeitart; buch: number | null; links: Record<'at' | 'nt', number> }
-/** So viele Gruppen aus GRUPPEN gehören zum Alten Testament. */
-const GRUPPEN_AT = 4;
 const ZEILE = 28;
 
 /** `gelesen` sagt, wie viele Kapitel eines Buchs gelesen sind, `oeffne` zeigt es in der Bibelkarte. */
@@ -44,7 +42,7 @@ export function zeittafel(el: HTMLElement, plugin: Lesefortschritt, gelesen: (bu
   const zeile = karte.createDiv({ cls: 'lf-ablesung', attr: { role: 'status' } }), unten = karte.createDiv({ cls: 'lf-kopf lf-zeitknopf' });
   const knoepfe = new Map<number, HTMLElement>();
   for (const [i, g] of b.GRUPPEN.entries()) {
-    if (i < GRUPPEN_AT !== at) continue;
+    if (i < b.GRUPPEN_AT !== at) continue;
     const buecher = g.buecher(), erzaehlt = wahl.art === 'passend' && g.erzaehlt, texte = buecher.map((x) => `${buchName(x)}${z.buchzeit(x).vage ? ' ?' : ''}`);
     const wovon = erzaehlt ? tr('wovon sie erzählen') : wahl.art === 'passend' && g.propheten ? tr('wann sie wirkten') : tr('wann sie entstanden');
     const kopf = bahn('lf-zeitkopf').createDiv();

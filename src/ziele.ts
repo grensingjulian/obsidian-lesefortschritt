@@ -6,6 +6,8 @@ import * as r from './rueckblick.ts';
 import type { Geladen } from './typen.ts';
 import { gleichesZiel, setzeZiel } from './leseplan.ts';
 import { heuteInDerBibel } from './bibelansicht.ts';
+import { terminstand } from './bibellesen.ts';
+import { bibelteil } from './planen.ts';
 import type Lesefortschritt from './main.ts';
 import { abschnittKarte, balken, knopf, loeschknopf, meldung, symbol, Zeile } from './bausteine.ts';
 import { tr } from './sprache.ts';
@@ -29,10 +31,10 @@ export function startblock(el: HTMLElement, plugin: Lesefortschritt, buecher: Ge
   const bibel = heuteInDerBibel(plugin, heute);
   if (bibel) feld('book-marked', bibel.oben, bibel.unten, 'bibel');
   const naechster = plugin.planung.termine.filter((x) => x.datum >= heute).sort((x, y) => x.datum.localeCompare(y.datum))
-    .map((x) => ({ ...x, p: l.plan(buecher, x.marke, x.datum, heute) })).find(({ p }) => p.kapitel.length);
+    .map((x) => { const teil = bibelteil(plugin, x.marke); return { ...x, p: l.plan(buecher, x.marke, x.datum, heute), b: teil && terminstand(teil, plugin.bibel.lesungen, x.datum, heute) }; }).find(({ p, b }) => p.kapitel.length || b);
   if (naechster) {
-    const { marke, datum, p } = naechster, bis = l.tageBis(heute, datum);
-    feld('calendar', l.markenName(marke), [bis ? tr`noch ${k.tageText(bis)}` : tr('heute'), p.offen ? k.mitWort(p.offen, p.einheit) : ''].filter(Boolean).join(', '), 'planen');
+    const { marke, datum, p, b } = naechster, bis = l.tageBis(heute, datum);
+    feld('calendar', l.markenName(marke), [bis ? tr`noch ${k.tageText(bis)}` : tr('heute'), p.offen ? k.mitWort(p.offen, p.einheit) : '', b?.offen ? (b.offen === 1 ? tr('1\u00a0Bibelkapitel') : tr`${b.offen}\u00a0Bibelkapitel`) : ''].filter(Boolean).join(', '), 'planen');
   }
   for (const ziel of plugin.planung.ziele) {
     // Ausgefallene Tage zählen nur für die Reihe, die hier nicht steht.

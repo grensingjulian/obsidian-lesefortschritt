@@ -123,3 +123,45 @@ test('Rest neu verteilen: kein Rückstand, nichts geht verloren', () => {
   assert.equal(b.kapitelFest(s.heute), 'Joh\u00a03–4');
   assert.equal(buchZu('Joh'), Math.floor(s.heute[0]! / 1000));
 });
+
+test('Teile auswählen: Gruppen, Bücher und Kapitel', () => {
+  const nr = (...x: string[]) => x.map((y) => buchZu(y)!), teil = (name: string) => b.TEILE.find((x) => x.name === name)!.buecher();
+  assert.equal(b.setzeBuecher('', teil('Altes Testament'), true), 'Gen–Mal', 'überspringt Spätschriften');
+  assert.equal(b.setzeBuecher('Gen–Mal', teil('Neues Testament'), true), 'Gen–Offb');
+  assert.equal(b.setzeBuecher('Mt–Offb', nr('Röm'), false), 'Mt–Apg; 1 Kor–Offb');
+  assert.equal(b.setzeBuecher('Mt–Apg; 1 Kor–Offb', nr('Röm'), true), 'Mt–Offb');
+  assert.equal(b.setzeBuecher('Mt–Offb', nr('Röm'), [1, 8]), 'Mt–Apg; Röm 1–8; 1 Kor–Offb');
+  assert.equal(b.setzeBuecher('Röm 1–8', nr('Röm'), true), 'Röm');
+  assert.equal(b.setzeBuecher('Dan; Mk', nr('Jud', 'Dan'), true), 'Dan; Mk; Jud');
+  assert.equal(b.setzeBuecher('Röm', nr('Röm'), false), '');
+  // Eigene Ordnung und Reihen bleiben, Neues kommt zu seinem Testament
+  assert.equal(b.setzeBuecher('Röm; Mk', nr('Lk'), true), 'Röm; Mk–Lk');
+  assert.equal(b.setzeBuecher('Röm; Mk; Ps', nr('Mk'), [2, 3]), 'Röm; Mk 2–3; Ps');
+  assert.equal(b.setzeBuecher('Gen–Mal + Mk–Offb', nr('Mt'), true), 'Gen–Mal + Mt–Offb');
+  assert.equal(b.setzeBuecher('Ps 1; Röm; Ps 5 + Ps 7', nr('Ps'), true), 'Ps; Röm');
+  b.setzeSpaet(true);
+  try { assert.equal(b.setzeBuecher('', teil('Altes Testament'), true), 'Gen–Mal'); assert.equal(kap('Gen–Mal').length, teil('Altes Testament').flatMap(b.kapitelVon).length); } finally { b.setzeSpaet(false); }
+  // Jeder Umfang liest sich wieder genauso, auch ohne ein beliebiges Buch
+  for (const x of teil('Altes Testament')) {
+    const t = b.setzeBuecher('Gen–Mal', [x], false);
+    assert.deepEqual(kap(t), kap('Gen–Mal').filter((y) => Math.floor(y / 1000) !== x), t);
+    assert.equal(b.setzeBuecher(t, [x], true), 'Gen–Mal');
+  }
+  const wahl = b.buchwahl('Mk; Röm 1–8 + Ps 1; 5');
+  assert.deepEqual(nr('Mk', 'Röm', 'Ps', 'Mt').map((x) => [wahl(x).stand, wahl(x).text]), [['ganz', 'Mk'], ['teils', 'Röm 1–8'], ['teils', 'Ps …'], ['nicht', 'Mt']]);
+});
+
+test('Bibelteile eines Termins: heute dran, offen, ab wann es zählt', () => {
+  const heute = '2026-12-24', stand = (l: b.Lesung[], datum = '2026-12-28', ab = '2026-12-20') => b.terminstand({ text: 'Gal; Joh 1', ab }, l, datum, heute);
+  let s = stand([]);
+  assert.deepEqual([s.gesamt, s.offen, b.kapitelFest(s.heute), s.heute.length + s.rest.length], [7, 7, 'Gal\u00a01–2', 7]);
+  // Heute Gelesenes verkleinert das Ziel von heute nicht, gestern Gelesenes ist erledigt
+  s = stand([lesung(heute, 'Gal 1')]);
+  assert.deepEqual([s.offen, b.kapitelFest(s.heute)], [6, 'Gal\u00a01–2']);
+  s = stand([lesung('2026-12-23', 'Gal 1–2')]);
+  assert.deepEqual([s.offen, s.heute[0], s.rest.length + s.heute.length], [5, kap('Gal 3')[0], 5]);
+  // Früher Gelesenes zählt nur ohne Datum
+  assert.deepEqual([stand([lesung('2020-01-01', 'Gal')]).offen, stand([lesung('2020-01-01', 'Gal')], undefined, '').offen], [7, 1]);
+  // Am Tag des Termins und danach ist nichts mehr verteilt
+  for (const d of [heute, '2026-12-01']) assert.deepEqual([stand([], d).heute, stand([], d).rest.length], [[], 7]);
+});

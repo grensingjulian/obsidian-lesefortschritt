@@ -39,6 +39,12 @@ const dabei = (buch: number) => spaet || !SPAET.has(buch);
 export const GRUPPEN: { name: string; erzaehlt: boolean; propheten: boolean; buecher: () => number[] }[] = ([['Mose¦Bücher', 'Gen', 'Dtn'], ['Geschichtsbücher', 'Jos', '2 Makk'], ['Weisheit und Psalmen', 'Ijob', 'Sir'], ['Propheten', 'Jes', 'Mal'],
   ['Evangelien und Apostelgeschichte', 'Mt', 'Apg'], ['Paulusbriefe', 'Röm', 'Phlm'], ['Weitere Briefe und Offenbarung', 'Hebr', 'Offb']] as const)
   .map(([name, von, bis]) => ({ name, erzaehlt: ['Gen', 'Jos', 'Mt'].includes(von), propheten: von === 'Jes', buecher: () => Array.from({ length: nr(bis) - nr(von) + 1 }, (_, i) => nr(von) + i).filter(dabei) }));
+/** So viele Gruppen gehören zum Alten Testament. */
+export const GRUPPEN_AT = 4;
+/** Die beiden Testamente und darunter die Gruppen, zum Auswählen */
+export const TEILE: { name: string; buecher: () => number[] }[] = [
+  { name: 'Altes Testament', buecher: () => GRUPPEN.slice(0, GRUPPEN_AT).flatMap((g) => g.buecher()) },
+  { name: 'Neues Testament', buecher: () => GRUPPEN.slice(GRUPPEN_AT).flatMap((g) => g.buecher()) }, ...GRUPPEN];
 export const kapitelVon = (buch: number): Kapitel[] => Array.from({ length: umfang(buch) }, (_, i) => buch * 1000 + i + 1);
 export const alleKapitel = () => Array.from({ length: BUCHZAHL }, (_, i) => i).filter(dabei).flatMap(kapitelVon);
 const verse = (x: Kapitel) => VERSE[Math.floor(x / 1000)]![x % 1000 - 1]!;
@@ -346,6 +352,56 @@ export function verteileTage(kapitel: Kapitel[], tage: number): Kapitel[][] {
   return r;
 }
 
+// ---------- Teile der Bibel auswählen ----------
+
+/** Wie `stellenText`, aber „Gen–Mal“ überspringt Spätschriften, die nicht dazugehören. So liest es auch `liesStellen`. */
+function umfangText(stellen: Bibelstelle[]): string {
+  const alle = verbunden(stellen), r: string[] = [];
+  const ganz = (s?: Bibelstelle) => !!s && s.von === 1000 && s.bis === umfang(s.buch) * 1000 + 999;
+  const folgt = (a: Bibelstelle, b: Bibelstelle) => { let i = a.buch + 1; while (i < b.buch && !dabei(i)) i++; return i === b.buch; };
+  for (let i = 0; i < alle.length; i++) {
+    let j = i;
+    while (ganz(alle[j]) && ganz(alle[j + 1]) && folgt(alle[j]!, alle[j + 1]!)) j++;
+    r.push(j > i ? `${buchKurz(alle[i]!.buch)}–${buchKurz(alle[j]!.buch)}` : ganz(alle[i]) ? buchKurz(alle[i]!.buch) : eineStelle(alle[i]!));
+    i = j;
+  }
+  return r.join('; ');
+}
+
+/**
+ * Nimmt Bücher in den Umfang auf (`true` ganz, sonst von Kapitel bis Kapitel) oder heraus (`false`). Was schon da ist, bleibt an seinem Platz.
+ * Neues kommt in die Reihe mit den nächsten Verwandten, dort an seine Stelle in der Bibel. Hat die Reihe eine eigene Ordnung, kommt es ans Ende.
+ */
+export function setzeBuecher(text: string, buecher: number[], wahl: boolean | [von: number, bis: number]): string {
+  const straenge = text.split('+').map((x) => liesStellen(x).stellen).filter((x) => x.length);
+  const fern = (a: number, b: number) => Math.abs(a - b) + (a < nr('Mt') === b < nr('Mt') ? 0 : BUCHZAHL);
+  for (const buch of buecher) {
+    const neu = wahl === false ? [] : [wahl === true ? ganze(buch, 1, umfang(buch)) : ganze(buch, ...wahl)];
+    const da = straenge.find((x) => x.some((s) => s.buch === buch));
+    if (da) da.splice(da.findIndex((s) => s.buch === buch), 1, ...neu);
+    for (const x of straenge) for (let i = x.length - 1; i >= 0; i--) if (x[i]!.buch === buch && x[i] !== neu[0]) x.splice(i, 1);
+    if (da || !neu.length) continue;
+    const weit = straenge.map((x) => Math.min(...x.map((s) => fern(s.buch, buch)))), ziel = straenge[weit.indexOf(Math.min(...weit))];
+    if (!ziel?.length) { straenge.push(neu); continue; }
+    const danach = ziel.every((s, i) => !i || ziel[i - 1]!.buch <= s.buch) ? ziel.findIndex((s) => s.buch > buch) : -1;
+    ziel.splice(danach < 0 ? ziel.length : danach, 0, ...neu);
+  }
+  return straenge.filter((x) => x.length).map(umfangText).join(' + ');
+}
+
+export interface Buchwahl { stand: 'ganz' | 'teils' | 'nicht'; /** Gewählte Kapitel */ kapitel: Kapitel[]; /** „Röm 1–8“, bei mehreren Stücken „Ps …“ */ text: string }
+/** Was von jedem Buch im Umfang steht */
+export function buchwahl(text: string): (buch: number) => Buchwahl {
+  const je = new Map<number, Bibelstelle[]>();
+  for (const s of text.split('+').flatMap((x) => liesStellen(x).stellen)) je.set(s.buch, [...(je.get(s.buch) ?? []), s]);
+  return (buch) => {
+    const stellen = je.get(buch) ?? [], kapitel = kapitelIn(stellen), da = new Set(kapitel), kurz = zeigeStellen(buchKurz(buch));
+    const stand = !kapitel.length ? 'nicht' : kapitelVon(buch).every((x) => da.has(x)) ? 'ganz' : 'teils';
+    const teil = stand === 'teils' ? stellenAnzeige(stellen) : kurz;
+    return { stand, kapitel, text: teil.includes(';') ? `${kurz} …` : teil };
+  };
+}
+
 export type Tagstand = 'frei' | 'puenktlich' | 'spaet' | 'offen' | 'heute' | 'kommt';
 export interface Plantag { datum: string; kapitel: Kapitel[]; stand: Tagstand }
 export interface Planstand {
@@ -360,9 +416,27 @@ export interface Planstand {
   am: Map<Kapitel, string>;
 }
 
+/** Wann ein Kapitel seit `ab` zum ersten Mal ganz gelesen war */
+const gelesenAb = (ab: string, lesungen: Lesung[]) => new Map([...staende(lesungen.filter((l) => l.datum >= ab))].flatMap(([x, s]): [Kapitel, string][] => (s.ganz[0] ? [[x, s.ganz[0]]] : [])));
+
+export interface Terminstand {
+  am: Map<Kapitel, string>; gesamt: number; offen: number;
+  /** Kapitel für heute, auch schon gelesene. Leer ab dem Tag des Termins. */
+  heute: Kapitel[];
+  /** Was sonst noch vor einem liegt */
+  rest: Kapitel[];
+}
+/** Bibelteile eines Termins: Was heute früh offen war, verteilt auf die Tage davor. Der Termin selbst zählt nicht mit. */
+export function terminstand(teil: { text: string; ab: string }, lesungen: Lesung[], datum: string, heute: string): Terminstand {
+  const am = gelesenAb(teil.ab, lesungen), tage = datum ? tageBis(heute, datum) : 0;
+  const straenge = reihen(teil.text), offen = straenge.map((x) => x.filter((y) => (am.get(y) ?? '9') >= heute)).filter((x) => x.length);
+  const dran = tage > 0 ? offen.flatMap((x) => verteileTage(x, tage)[0]!) : [];
+  return { am, gesamt: straenge.flat().length, offen: straenge.flat().filter((x) => !am.has(x)).length, heute: dran, rest: offen.flat().filter((x) => !dran.includes(x)) };
+}
+
 /** Es zählt, was seit Beginn des Plans im Protokoll steht, egal ob vom Plan aus eingetragen. */
 export function planstand(plan: Bibelplan, lesungen: Lesung[], heute: string): Planstand {
-  const am = new Map([...staende(lesungen.filter((l) => l.datum >= plan.von))].flatMap(([x, s]): [Kapitel, string][] => (s.ganz[0] ? [[x, s.ganz[0]]] : [])));
+  const am = gelesenAb(plan.von, lesungen);
   const straenge = reihen(plan.text), datumsliste = letzteTage(plan.bis, tageBis(plan.von, plan.bis) + 1);
   const auf = (listen: Kapitel[][], n: number) => {
     const je = listen.map((x) => verteileTage(x, n));

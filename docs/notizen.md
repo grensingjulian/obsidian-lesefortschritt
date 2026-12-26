@@ -67,9 +67,12 @@ Termine und Leseziele stehen in der Notiz „Leseplan“ im Ordner der Lesenotiz
 
     ## Termine
     - 2027-01-31 | #termin/Dogmatik_I
+    - 2027-02-15 | #termin/Hauskreis | Bibel ab 2027-01-02: Röm 1–8; 1 Tim
 
     ## Leseziele
     - Theologie | 300 min | Woche
+
+Hinter „Bibel“ stehen Bibelteile, die zum Termin gehören. Es zählt, was ab dem Datum gelesen ist, ohne Datum alles.
 
 ## Bibellesen
 

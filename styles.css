@@ -202,6 +202,8 @@ input.lf-edit-teil { margin: 12px 0 6px; font-weight: 600; }
 .lf-themen { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .lf-themen button { height: auto; min-height: 44px; max-width: 100%; padding: 6px 12px; white-space: normal; }
 .lf-themen button[aria-pressed="true"] { background: var(--interactive-accent); color: var(--text-on-accent); }
+/* Nur zum Teil gewählt */
+.lf-themen button[aria-pressed="mixed"] { box-shadow: inset 0 0 0 2px var(--interactive-accent); }
 .lf-sterne { font-size: 20px; letter-spacing: 2px; }
 .lf-fazit { margin: 4px 0; line-height: 1.5; overflow-wrap: anywhere; }
 .lf-sternwahl { display: flex; gap: 6px; margin-bottom: 12px; }
@@ -218,6 +220,8 @@ body:not(.is-phone) .lf-dialog select { max-width: min(60vw, 340px); }
 .lf-planbuch-kopf .lf-bild { flex: none; width: 56px; }
 .lf-planbuch-kopf .lf-bild-ersatz { padding: 3px; font-size: 9px; }
 .lf-planbuch-kopf > div:last-child { flex: 1; min-width: 0; }
+.lf-planbibel-bild { display: flex; align-items: center; justify-content: center; flex: none; width: 56px; height: 56px; border-radius: 6px; background: var(--background-secondary); color: var(--interactive-accent); }
+.lf-planbibel-bild svg { width: 26px; height: 26px; }
 .lf-planbuch .lf-zeile { border-top: 1px solid var(--background-modifier-border); }
 .lf-planstand { color: var(--text-muted); }
 .lf-wahlteil { margin-top: 8px; font-weight: 600; }
@@ -324,6 +328,11 @@ button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: 
 .lf-bibellesen > .lf-icon svg { width: 44px; height: 44px; }
 .lf-anfang .lf-bildknopf .lf-icon svg { width: 18px; height: 18px; }
 .lf-planhilfe { margin-bottom: 10px; }
+.lf-buchwahl { margin-bottom: 10px; }
+.lf-buchwahl > summary { padding: 12px 0; cursor: pointer; }
+.lf-buchwahl .lf-themen { margin-bottom: 0; }
+.lf-kapitelspanne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.lf-kapitelspanne:empty { display: none; }
 .lf-bibelplan > .lf-balken { margin: 6px 0 10px; }
 .lf-kapitelwahl { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
 .lf-kapitelwahl:empty { display: none; }
