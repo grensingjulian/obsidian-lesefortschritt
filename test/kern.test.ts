@@ -357,3 +357,12 @@ test('Eingefügt und mit dem Plugin gebucht ergibt denselben Status', () => {
     assert.deepEqual(k.werte(eingefuegt).map((w) => w.stand), gebucht.abschnitte.map((a) => a.status), `S. ${von}–${bis}`);
   }
 });
+
+test('Zwei Kapitel auf derselben Seite: beide bekommen Farbe, die Zeit zählt einmal', () => {
+  const b = k.parseBuch('---\nseiten: 40\n---\n- [ ] 6 (S. 20–22)\n- [ ] 7 (S. 23)\n- [ ] 8 (S. 23–25)\n- [ ] 9 (S. 26–40)\n\n## Leseprotokoll\n\n- 2026-12-01 20:00 | 9 min | S. 20–22 | 6\n- 2026-12-02 20:00 | 27 min | S. 23–25 | 8\n');
+  const w = k.werte(b);
+  assert.deepEqual(w.map((x) => x.minuten), [9, 0, 27, 0]);
+  assert.deepEqual(w.map((x) => x.stand), ['x', 'x', 'x', ' ']);
+  assert.deepEqual(w.map((x) => k.intensitaet(x, 'proSeite')), [3, 9, 9, 0]);
+  assert.deepEqual(w.map((x) => k.intensitaet(x, 'gesamt')), [9, 9, 27, 0]);
+});

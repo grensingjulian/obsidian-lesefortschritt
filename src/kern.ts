@@ -628,7 +628,10 @@ export function bearbeiteKapitel(text: string, kapitel: KapitelEdit[], teile: Ma
 // ---------- Auswertung ----------
 
 export interface Wert {
-  abschnitt: Abschnitt; minuten: number; sitzungen: number; zuletzt: string; anteil: number;
+  abschnitt: Abschnitt; minuten: number; sitzungen: number;
+  /** Minuten auf den Seiten des Kapitels, auch wenn sie bei einem anderen zählen, das dieselben Seiten hat */
+  aufSeiten: number;
+  zuletzt: string; anteil: number;
   /** Seiten, die nur bei diesem Kapitel zählen, und wie viele davon gelesen sind. Bei verschachtelten Kapiteln gehören sie dem innersten. */
   gewicht: number; gelesen: number;
   /** Status, der gilt. In der Notiz kann noch „offen“ stehen, wenn Lesezeiten dort direkt eingefügt wurden. */
@@ -769,6 +772,7 @@ export function werte(buch: Buch): Wert[] {
     return {
       abschnitt: a, sitzungen: eigene.length,
       minuten: eigene.reduce((n, x) => n + x.auf.get(a.id)!.minuten, 0),
+      aufSeiten: a.seiten ? buch.sitzungen.reduce((n, s) => n + (s.seiten ? (s.minuten * seitenIn([s.seiten], a.seiten!.von, a.seiten!.bis)) / seitenzahl(s.seiten) : 0), 0) : 0,
       zuletzt: letzteSitzung(eigene.map((x) => x.s), () => true)?.datum ?? '',
       auto, stand: wirksam(a.status, auto), anteil: wie, gewicht: a.seiten ? je.get(a)!.seiten : ersatz, gelesen: a.seiten ? je.get(a)!.gelesen : ersatz * wie,
     };
@@ -1010,8 +1014,10 @@ export function fortschritt(w: Wert[]): number {
 export type Mass = 'proSeite' | 'gesamt';
 /** null heißt: gelesen, aber ohne Seitenangabe nicht pro Seite berechenbar. */
 export function intensitaet(w: Wert, mass: Mass): number | null {
-  if (mass === 'gesamt' || !w.minuten) return w.minuten;
-  return w.abschnitt.seiten ? w.minuten / seitenzahl(w.abschnitt.seiten) : null;
+  // Teilen sich zwei Kapitel eine Seite, zählt die Zeit nur bei einem. Gelesen sind beide, darum bekommen auch beide Farbe.
+  const minuten = w.minuten || w.aufSeiten;
+  if (mass === 'gesamt' || !minuten) return minuten;
+  return w.abschnitt.seiten ? minuten / seitenzahl(w.abschnitt.seiten) : null;
 }
 /** 0 = nicht gelesen, 1 bis 4 = Viertel des höchsten Werts. */
 export const stufe = (v: number | null, max: number) => (!v || !max ? 0 : Math.min(4, Math.ceil((v / max) * 4)));

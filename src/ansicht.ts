@@ -534,7 +534,7 @@ export class Ansicht extends ItemView {
     const je = `min/${k.WORT[g.buch.einheit].eins}`;
     const werte = g.werte.map((w) => ({ w, v: k.intensitaet(w, mass) }));
     // Pro Seite gilt dieselbe Farbskala wie in der Karte, sonst hieße dasselbe Rot zweierlei.
-    const max = mass === 'proSeite' && karte ? karte.max : Math.max(0, ...werte.map((x) => x.v ?? 0));
+    const max = mass === 'proSeite' && karte ? karte.max : Math.max(0, ...werte.map((x) => (x.w.minuten ? x.v ?? 0 : 0)));
     const wertText = (w: k.Wert, v: number | null) =>
       !w.minuten ? tr('noch nicht gelesen')
         : v === null ? tr`${k.dauer(w.minuten)}, keine Seitenangabe`
