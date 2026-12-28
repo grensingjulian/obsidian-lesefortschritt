@@ -1,6 +1,6 @@
 // Lesenotizen zum Weitergeben: Zusammenfassung und Karteikarten, reine Logik.
-import { kapitelwort, ortText, zahlText, type Buch, type Einheit } from './kern.ts';
-import { ARTEN, MEHRZAHL, type Art, type Eintrag } from './notizen.ts';
+import { kapitelwort, zahlText, type Buch, type Einheit } from './kern.ts';
+import { ARTEN, fundort, MEHRZAHL, type Art, type Eintrag } from './notizen.ts';
 import { ohneMarkdown } from './zitate.ts';
 import { vermerk, versatz, wann, zonenname } from './zeit.ts';
 import { englisch, tr } from './sprache.ts';
@@ -11,7 +11,7 @@ const REIHENFOLGE: Art[] = ['These', 'Definition', 'Zitat', 'Gedanke', 'Frage'];
 /** `bilder` nur für Notizen im Vault: Anderswo wären die Verweise leer. */
 export function zusammenfassung(buecher: Buchnotizen[], arten: Art[] = ARTEN, bilder = false): string {
   return buecher.map((b) => {
-    const stelle = (e: Eintrag) => (e.seite ? ` (${ortText(e.seite, b.einheit)})` : '');
+    const stelle = (e: Eintrag) => { const ort = fundort(e, b.einheit); return ort && ` (${ort})`; };
     const teile = [`# ${b.titel}`];
     if (b.quelle && b.quelle !== b.titel) teile.push(b.quelle);
     if (b.bewertung) teile.push('★'.repeat(b.bewertung) + '☆'.repeat(5 - b.bewertung));
@@ -49,7 +49,7 @@ export function karten(buecher: Buchnotizen[]): Karte[] {
     const [frage = '', ...antwort] = e.voll.split('\n');
     const k = e.art === 'Definition' ? begriff(e) : e.art === 'Frage' && !e.offen && antwort.length ? { vorne: frage, hinten: antwort.join('\n') } : null;
     if (!k) return [];
-    return [{ vorne: ohneMarkdown(k.vorne), hinten: `${ohneMarkdown(k.hinten)}\n${[b.titel, e.seite ? ortText(e.seite, b.einheit) : ''].filter(Boolean).join(', ')}`,
+    return [{ vorne: ohneMarkdown(k.vorne), hinten: `${ohneMarkdown(k.hinten)}\n${[b.titel, fundort(e, b.einheit)].filter(Boolean).join(', ')}`,
       schlagworte: [b.titel, ...e.stichworte].map((x) => x.replace(/\s+/g, '_')) }];
   }));
 }

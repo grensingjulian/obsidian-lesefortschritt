@@ -4,7 +4,7 @@ import * as k from './kern.ts';
 import * as aw from './auswertung.ts';
 import * as n from './notizen.ts';
 import type Lesefortschritt from './main.ts';
-import { abschnittKarte, auswahl, balken, bildknopf, endeUnklar, kapitelSeiten, knopf, komma, loeschknopf, meldung, merkeFokus, prozent, reiter, symbol, SYMBOLE, titelbild } from './bausteine.ts';
+import { abschnittKarte, auswahl, balken, bildknopf, endeUnklar, kapitelSeiten, knopf, komma, loeschknopf, meldung, merkeFokus, prozent, reiter, symbol, SYMBOLE, titelbild, uebersetzungswahl } from './bausteine.ts';
 import { restText, restzeit } from './restzeit.ts';
 import { passendesZiel, zielstand } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
@@ -14,14 +14,14 @@ import { Weitergeben } from './weitergeben.ts';
 import { Vergleichen } from './doppelt.ts';
 import { bibelAnsicht } from './bibelansicht.ts';
 import { zeigeStellen } from './bibel.ts';
-import { ANSICHT, BIBEL, type Daten, type Geladen, type Buchreiter } from './typen.ts';
+import { ANSICHT, BIBEL, NOTIZEN, type Daten, type Geladen, type Buchreiter } from './typen.ts';
 import { NeuesBuch, Bearbeiten, KapitelErgaenzen } from './buchdialoge.ts';
 import { stichtag } from './zeit.ts';
 import { gebiet, tr } from './sprache.ts';
 import { jahresAnsicht, kalender } from './kalender.ts';
 import { lesekacheln, protokoll, raster, themenverlauf, verlauf, zeitJeBuch, zeitJeThema } from './statistik.ts';
 import { NochmalLesen, standKarte } from './buchstand.ts';
-import { notizAnsicht, notizzeile, zeigeBilder } from './notizansicht.ts';
+import { fest, notizAnsicht, notizliste, oeffneNotiz } from './notizansicht.ts';
 import { planAnsicht } from './planen.ts';
 import { startblock, type Startziel, zielKarte } from './ziele.ts';
 import { zeigeSeitenkarte } from './seitenkarte.ts';
@@ -29,7 +29,6 @@ import { zeigeSeitenkarte } from './seitenkarte.ts';
 export const ALLE = '';
 const STATISTIK = '#statistik'; // kein gültiger Pfad einer Notiz
 const PLANEN = '#lernen';
-const NOTIZEN = '#notizen';
 const JAHR = '#jahr';
 const LESEN = '#lesen';
 const REITER: [string, string, string][] = [[ALLE, 'Bücher', 'library'], [PLANEN, 'Planen', 'calendar-check'], [BIBEL, 'Bibel', 'book-marked'], [NOTIZEN, 'Notizen', 'sticky-note'], [STATISTIK, 'Statistik', 'chart-column']];
@@ -106,7 +105,7 @@ export class Ansicht extends ItemView {
     else if (liestBibel) this.bibelLesebild(el);
     else {
       if (gewaehlt) this.buchseite(el, gewaehlt, buecher);
-      else if (buecher.length || this.plugin.unlesbar.length || (daten.bibel && daten.buch === BIBEL)) this.uebersicht(el, buecher);
+      else if (buecher.length || this.plugin.unlesbar.length || (daten.bibel && (daten.buch === BIBEL || (daten.buch === NOTIZEN && this.plugin.bibelnotizen.length)))) this.uebersicht(el, buecher);
       else {
         this.uhrleiste(el, buecher);
         const box = el.createDiv({ cls: 'lf-anfang' });
@@ -144,16 +143,21 @@ export class Ansicht extends ItemView {
     const ziel = passendesZiel(this.plugin.planung.ziele, g.themen);
     const rest = box.createDiv({ cls: 'lf-leise', text: uhr.pause ? tr('Pausiert') : '' });
     if (ziel && !uhr.pause) this.rest = { el: rest, fehlt: ziel.minuten - zielstand(ziel, buecher, k.lokal(new Date()).datum).ist, name: ziel.je === 'tag' ? tr('Tagesziel') : tr('Wochenziel') };
+    this.notizknoepfe(box, g);
+    this.uhrknoepfe(box, !!uhr.pause);
+  }
+
+  /** `g` fehlt bei der Bibel. */
+  private notizknoepfe(box: HTMLElement, g: Geladen | null) {
     const notiz = (start: ConstructorParameters<typeof NotizSchreiben>[2]) => () => new NotizSchreiben(this.plugin, g, start).open();
     const vier = box.createDiv({ cls: 'lf-vier' });
     bildknopf(vier, 'lightbulb', tr('Gedanke'), notiz({}));
     bildknopf(vier, 'quote', tr('Zitat'), notiz({ art: 'Zitat' }));
     bildknopf(vier, 'circle-help', tr('Frage'), notiz({ art: 'Frage' }));
     bildknopf(vier, 'camera', tr('Foto'), notiz({ foto: true }));
-    this.uhrknoepfe(box, !!uhr.pause);
   }
 
-  /** Bibellesen mit Uhr. Lesenotizen gehören zu Büchern, darum gibt es hier keine. */
+  /** Bibellesen mit Uhr. Notizen kommen in die Notiz „Bibelnotizen“. */
   private bibelLesebild(el: HTMLElement) {
     const uhr = this.plugin.daten.uhr!;
     bildknopf(el, 'chevron-left', bereichsname(this.plugin.daten.buch) || tr('Zurück'), () => { this.plugin.lesen = false; this.plugin.zeichne(); }, 'lf-zurueck');
@@ -163,6 +167,8 @@ export class Ansicht extends ItemView {
     this.uhrText = box.createDiv({ cls: 'lf-uhr-zeit', attr: { role: 'timer' } });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
     box.createDiv({ cls: 'lf-leise', text: uhr.pause ? tr('Pausiert') : tr('Bibellesen') });
+    uebersetzungswahl(box, this.plugin, this.plugin.daten.uebersetzung, (v, fertig) => { if (fertig) this.merke({ uebersetzung: v }); });
+    this.notizknoepfe(box, null);
     this.uhrknoepfe(box, !!uhr.pause);
   }
 
@@ -304,13 +310,13 @@ export class Ansicht extends ItemView {
   }
 
   private zitat(el: HTMLElement, buecher: Geladen[]) {
-    const alle = buecher.flatMap((g) => g.notizen.map((e) => ({ art: e.art, text: e.voll, e, g })));
+    const alle = [...buecher, ...this.plugin.bibelnotizen].flatMap((g) => g.notizen.map((e) => ({ art: e.art, text: e.voll, e, g })));
     const x = n.zitatDesTages(alle, k.lokal(new Date()).datum);
     if (!x) return;
     const z = el.createEl('button', { cls: 'lf-zitat' });
     z.createDiv({ cls: 'lf-zitat-text', text: x.text });
-    z.createDiv({ cls: 'lf-leise', text: [x.g.titel, x.e.seite ? k.ortFest(x.e.seite, x.g.buch.einheit) : ''].filter(Boolean).join(', ') });
-    z.addEventListener('click', () => void this.app.workspace.getLeaf('tab').openFile(x.g.notiz!, { eState: { line: x.e.zeile } }).catch(meldung));
+    z.createDiv({ cls: 'lf-leise', text: [x.e.stelle ? '' : x.g.titel, fest(n.fundort(x.e, x.g.buch.einheit))].filter(Boolean).join(', ') });
+    z.addEventListener('click', () => oeffneNotiz(this.plugin, x.g, x.e.zeile));
   }
 
   // ---------- Buchseite ----------
@@ -509,16 +515,7 @@ export class Ansicht extends ItemView {
       karte.createDiv({ cls: 'lf-leise', text: tr`Gedanken, Zitate, Fragen, Thesen und Definitionen mit Seitenzahl. Sie stehen in einer eigenen Notiz${this.plugin.daten.notizordner ? tr` im Ordner „${this.plugin.daten.notizordner}“` : ''}.` });
       return;
     }
-    const zu = (zeile: number) => void this.app.workspace.getLeaf('tab').openFile(notiz, { eState: { line: zeile } }).catch(meldung);
-    const offene = g.notizen.filter((e) => e.offen);
-    // Offene Fragen zuerst, danach nach Seite; die ganze Liste steht in der Notiz.
-    for (const e of [...offene, ...g.notizen.filter((x) => !x.offen)].slice(0, 30)) {
-      const z = notizzeile(karte, this.plugin, g, e);
-      z.createDiv({ cls: 'lf-leise', text: [e.seite ? k.ortFest(e.seite, g.buch.einheit) : tr('Ohne Seite'), e.offen ? tr('offene Frage') : tr(e.art)].join(' · ') });
-      if (e.text) z.createDiv({ cls: 'lf-notiz-text', text: e.text });
-      zeigeBilder(z, this.plugin, notiz, e.bilder);
-      z.addEventListener('click', () => zu(e.zeile));
-    }
-    knopf(karte, g.notizen.length > 30 ? tr`Alle ${g.notizen.length} in der Notiz lesen` : tr('Lesenotizen öffnen'), () => zu(0));
+    notizliste(karte, this.plugin, g, 30);
+    knopf(karte, g.notizen.length > 30 ? tr`Alle ${g.notizen.length} in der Notiz lesen` : tr('Lesenotizen öffnen'), () => oeffneNotiz(this.plugin, g, 0));
   }
 }

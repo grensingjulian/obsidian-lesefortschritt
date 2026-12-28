@@ -82,7 +82,7 @@ export function jahresAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher:
   const jahre = r.jahre(buecher, k.lokal(new Date()).datum);
   const j = jahre.includes(plugin.jahr) ? plugin.jahr : jahre[0]!;
   auswahl(el.createDiv({ cls: 'lf-kopf' }), tr('Jahr'), jahre.map((x): [string, string] => [x, tr`Mein Lesejahr ${x}`]), j, (v) => { plugin.jahr = v; plugin.zeichne(); });
-  const x = r.jahr(buecher, j);
+  const x = r.jahr(buecher, j), notizen = x.notizen + plugin.bibelnotizen.flatMap((g) => g.notizen).filter((e) => e.datum.startsWith(`${j}-`)).length;
   const kachel = kacheln(el);
   const aufsaetze = x.fertig.filter((y) => y.b.quelle.werkart).length;
   kachel(tr('Bücher fertig'), String(x.fertig.length - aufsaetze));
@@ -91,7 +91,7 @@ export function jahresAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher:
   kachel(tr('Gelesene Seiten'), x.seiten.toLocaleString(gebiet()));
   kachel(tr('Lesetage'), String(x.tage));
   kachel(tr('Am längsten in Folge'), k.tageText(x.serie));
-  kachel(tr('Lesenotizen'), String(x.notizen));
+  kachel(tr('Lesenotizen'), String(notizen));
   const bibel = [...kapitelJeTag(plugin.bibel.lesungen)].reduce((n, [tag, y]) => n + (tag.startsWith(j) ? y.length : 0), 0);
   if (bibel) kachel(tr('Bibelkapitel'), bibel.toLocaleString(gebiet()));
   if (!x.minuten && !x.fertig.length) { el.createDiv({ cls: 'lf-leise', text: tr('In diesem Jahr ist noch nichts erfasst.') }); return; }

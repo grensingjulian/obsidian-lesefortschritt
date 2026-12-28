@@ -8,8 +8,8 @@ import { plusTage, tageBis } from './lernen.ts';
 
 /** Buch × 1000 + Kapitel */
 export type Kapitel = number;
-/** Ein Tag kann mehrere Einträge haben. `minuten` ist 0, wenn keine angegeben sind. */
-export interface Lesung { datum: string; stellen: Bibelstelle[]; minuten: number; /** Zeile in der Notiz, fehlt bei neuen */ zeile?: number }
+/** Ein Tag kann mehrere Einträge haben. `minuten` ist 0, wenn keine angegeben sind, `uebersetzung` fehlt ohne Angabe. */
+export interface Lesung { datum: string; stellen: Bibelstelle[]; minuten: number; uebersetzung?: string; /** Zeile in der Notiz, fehlt bei neuen */ zeile?: number }
 /** `text` nennt die Stellen, „+“ trennt Reihen, die nebeneinander gelesen werden. Ab `neuAb` ist verteilt, was bis dahin noch offen war. */
 export interface Bibelplan { name: string; von: string; bis: string; text: string; neuAb: string }
 /** Früher Gelesenes ohne Datum, von einer Strichliste. Zählt zusätzlich zum Leseprotokoll. */
@@ -139,7 +139,13 @@ export const kapitelIn = (stellen: Bibelstelle[]): Kapitel[] => [...new Set(stel
 
 // ---------- Notiz ----------
 
-const LESUNG = /^\s*[-*+] (\d{4}-\d{2}-\d{2}) \| (.+?)(?: \| (\d+) min)?(\s+\^[A-Za-z0-9-]+)?\s*$/;
+/** Hinter Stellen und Minuten steht die Übersetzung: „- 2026-12-24 | Röm 3 | 20 min | Elberfelder“ */
+const LESUNG = /^\s*[-*+] (\d{4}-\d{2}-\d{2}) \| (.+?)(?: \| (\d+) min)?(?: \| ([^|]+?))?(\s+\^[A-Za-z0-9-]+)?\s*$/;
+/** So, wie die Übersetzung in einer Zeile stehen kann. Leer, wenn es keine ist: „20 Min“ und „Ps 23“ sind vertippte Angaben. */
+export function alsUebersetzung(text: string): string {
+  const s = text.normalize('NFC').replace(/[|·^#\s]+/g, ' ').trim(), { stellen, unklar } = liesStellen(s);
+  return !/\p{L}{2}/u.test(s) || /^\d+\s*(?:min|h|std)/i.test(s) || (stellen.length && !unklar.length) ? '' : s;
+}
 const PLAN = /^\s*[-*+] (.+?) \| (\d{4}-\d{2}-\d{2}) bis (\d{4}-\d{2}-\d{2}) \| (.+?)(?: \| neu verteilt ab (\d{4}-\d{2}-\d{2}))?\s*$/;
 export const HOECHSTENS = 1830;
 const liesPlan = (z: string): Bibelplan | null => {
@@ -158,7 +164,7 @@ function liesStrich(z: string): (Strich & { name: string; dahinter: string; unkl
   return { stellen, mal: m[2] ? Number(m[2]) : m[3]!.length, name: stellenText(stellen), dahinter: m[4]?.trimEnd() ?? '', unklar: !stellen.length || unklar.length > 0 };
 }
 const alsPlan = (p: Bibelplan) => `- ${p.name} | ${p.von} bis ${p.bis} | ${p.text}${p.neuAb ? ` | neu verteilt ab ${p.neuAb}` : ''}`;
-const alsLesung = (l: Lesung) => `- ${l.datum} | ${stellenText(l.stellen)}${l.minuten ? ` | ${l.minuten} min` : ''}`;
+const alsLesung = (l: Lesung) => `- ${l.datum} | ${stellenText(l.stellen)}${l.minuten ? ` | ${l.minuten} min` : ''}${l.uebersetzung ? ` | ${l.uebersetzung}` : ''}`;
 
 export function parseBibel(text: string): Bibel {
   const r: Bibel = { lesungen: [], plaene: [], striche: [], fehlerhaft: [] }, striche = new Map<string, Strich>();
@@ -172,10 +178,10 @@ export function parseBibel(text: string): Bibel {
       if (p || s?.unklar || PLAN.test(z)) r.fehlerhaft.push(z.trim());
       return;
     }
-    const { stellen, unklar } = liesStellen(m[2]!), minuten = Number(m[3] ?? 0);
+    const { stellen, unklar } = liesStellen(m[2]!), minuten = Number(m[3] ?? 0), uebersetzung = alsUebersetzung(m[4] ?? '');
     const gueltig = istDatum(m[1]!) && stellen.length > 0 && minuten <= 1440;
-    if (gueltig) r.lesungen.push({ datum: m[1]!, stellen, minuten, zeile });
-    if (!gueltig || unklar.length) r.fehlerhaft.push(z.trim());
+    if (gueltig) r.lesungen.push({ datum: m[1]!, stellen, minuten, ...(uebersetzung ? { uebersetzung } : {}), zeile });
+    if (!gueltig || unklar.length || (m[4] && !uebersetzung)) r.fehlerhaft.push(z.trim());
   });
   r.striche = [...striche.values()].filter((s) => s.mal);
   return r;
@@ -203,11 +209,11 @@ const finde = (text: string, l: Lesung) => {
   const gleiche = parseBibel(text).lesungen.filter((x) => alsLesung(x) === alsLesung(l));
   return gleiche.find((x) => x.zeile === l.zeile) ?? gleiche[0];
 };
-const blockId = (text: string, l: Lesung) => LESUNG.exec(text.split('\n')[l.zeile!]!)?.[4] ?? '';
+const blockId = (text: string, l: Lesung) => LESUNG.exec(text.split('\n')[l.zeile!]!)?.[5] ?? '';
 
-/** `verbinde`: Kapitel, die man einzeln antippt, kommen in dieselbe Zeile des Tages, solange dort keine Minuten stehen. */
+/** `verbinde`: Kapitel, die man einzeln antippt, kommen in dieselbe Zeile des Tages, solange dort keine Minuten und keine andere Übersetzung stehen. */
 export function trageLesungEin(text: string, l: Lesung, verbinde = false): string {
-  const da = verbinde && !l.minuten ? parseBibel(text).lesungen.filter((x) => x.datum === l.datum && !x.minuten).at(-1) : undefined;
+  const da = verbinde && !l.minuten ? parseBibel(text).lesungen.filter((x) => x.datum === l.datum && !x.minuten && (x.uebersetzung ?? '') === (l.uebersetzung ?? '')).at(-1) : undefined;
   if (da) {
     const schon = new Set(kapitelIn(da.stellen));
     // Zweimal am selben Tag gelesen sind zwei Einträge.
@@ -291,6 +297,27 @@ export function kapitelJeTag(lesungen: Lesung[]): Map<string, Kapitel[]> {
   const r = new Map<string, Kapitel[]>();
   for (const l of lesungen) r.set(l.datum, [...(r.get(l.datum) ?? []), ...kapitelIn(l.stellen)]);
   return r;
+}
+
+// ---------- Übersetzungen ----------
+
+/** Vorschläge. Eine eigene lässt sich immer eintippen. */
+export const UEBERSETZUNGEN: Record<'de' | 'en', string[]> = {
+  de: ['Elberfelder', 'Luther 2017', 'Schlachter 2000', 'Einheitsübersetzung', 'Zürcher Bibel', 'Neue Genfer Übersetzung', 'NeÜ', 'Menge', 'BasisBibel', 'Gute Nachricht', 'Hoffnung für alle', 'Neues Leben', 'Griechisch', 'Hebräisch'],
+  en: ['ESV', 'NIV', 'NASB', 'KJV', 'NKJV', 'CSB', 'LSB', 'NRSV', 'NET', 'NLT', 'Greek', 'Hebrew'],
+};
+export interface Uebersetzungsstand { name: string; kapitel: number; minuten: number; zuletzt: string }
+/** Womit wie viel gelesen ist, das meiste zuerst. Ohne Angabe steht am Ende unter ''. */
+export function jeUebersetzung(lesungen: Lesung[]): Uebersetzungsstand[] {
+  const je = new Map<string, Uebersetzungsstand>();
+  for (const l of lesungen) {
+    const name = l.uebersetzung ?? '', x = je.get(name.toLowerCase()) ?? { name, kapitel: 0, minuten: 0, zuletzt: '' };
+    je.set(name.toLowerCase(), x);
+    x.kapitel += kapitelIn(l.stellen).length;
+    x.minuten += l.minuten;
+    if (l.datum > x.zuletzt) x.zuletzt = l.datum;
+  }
+  return [...je.values()].sort((a, b) => Number(!a.name) - Number(!b.name) || b.kapitel - a.kapitel || a.name.localeCompare(b.name, 'de'));
 }
 
 // ---------- Farben ----------

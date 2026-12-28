@@ -2,7 +2,7 @@
 import { Modal, Notice } from 'obsidian';
 import * as aus from './ausgabe.ts';
 import { auswahl as waehle, knopf, kopiere, meldung, Zeile } from './bausteine.ts';
-import { lokal, ortText } from './kern.ts';
+import { lokal } from './kern.ts';
 import type Lesefortschritt from './main.ts';
 import type { Geladen } from './typen.ts';
 import * as n from './notizen.ts';
@@ -11,7 +11,7 @@ import { fundstelle, literatur, zitatblatt, type Fundstelle, type Zitatstelle } 
 import { tr } from './sprache.ts';
 
 export const istZitat = (e: n.Eintrag) => e.art === 'Zitat' && !!e.voll;
-export const zitatstelle = (g: Geladen, e: n.Eintrag): Zitatstelle => ({ text: e.voll, seite: e.seite, einheit: g.buch.einheit, quelle: g.quelle });
+export const zitatstelle = (g: Geladen, e: n.Eintrag): Zitatstelle => ({ text: e.voll, seite: e.seite, einheit: g.buch.einheit, quelle: g.quelle, ...(e.stelle === undefined ? {} : { bibel: n.fundort(e, '') }) });
 const zahl = (x: number) => (!x ? '' : x === 1 ? tr('1 Zitat') : tr`${x} Zitate`);
 
 export class Weitergeben extends Modal {
@@ -51,7 +51,8 @@ export class Weitergeben extends Modal {
     // Aus dem Katalog kommen Bücher ohne Notizen: Dort gelten die Zitate der angehakten Bücher.
     const ausKatalog = auswahl.length > 1 && this.zeiten;
     if (!ausKatalog) this.zitate(el)(auswahl);
-    if (auswahl.length) this.quellen(el, auswahl.map(({ g }) => g), ausKatalog && auswahl.some(({ g }) => g.notizen.some(istZitat)));
+    const werke = auswahl.filter(({ g }) => !this.plugin.bibelnotizen.includes(g));
+    if (werke.length) this.quellen(el, werke.map(({ g }) => g), ausKatalog && auswahl.some(({ g }) => g.notizen.some(istZitat)));
 
     if (alle.length) {
       const k = aus.karten(buecher), ohne = aus.ohneErklaerung(buecher);
@@ -134,7 +135,7 @@ export class Weitergeben extends Modal {
       stellen = auswahl.flatMap(({ g, notizen }) => notizen.filter(istZitat).map((e) => ({ e, z: zitatstelle(g, e) })));
       if (!this.zeiten) for (const { e } of stellen) gewaehlt.add(e);
       box.hidden = !stellen.length;
-      fuelle(stellen.map(({ e, z }) => ({ x: e, oben: e.voll, unten: [auswahl.length > 1 ? z.quelle.titel : '', e.seite ? ortText(e.seite, z.einheit) : tr('Seite fehlt')].filter(Boolean).join(', ') })));
+      fuelle(stellen.map(({ e, z }) => ({ x: e, oben: e.voll, unten: [auswahl.length > 1 ? z.quelle.titel : '', n.fundort(e, z.einheit) || (e.stelle === undefined ? tr('Seite fehlt') : tr('Ohne Stelle'))].filter(Boolean).join(', ') })));
     };
   }
 

@@ -24,7 +24,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 - **Notizen:** Gedanken, Zitate, Fragen, Thesen und Definitionen mit Seite, Bibelstelle und Stichworten. Buchseiten lassen sich fotografieren statt abtippen.
 - **Weitergeben:** Zitate mit Fundstelle, Quellenangaben, BibTeX, Karteikarten für Anki, Lesezeiten als CSV.
 - **Planen:** Bis zur Prüfung, Predigt oder Sitzung rechnet das Plugin aus, wie viele Seiten pro Tag nötig sind. Zu einem Termin gehören Kapitel aus deinen Büchern, Teile der Bibel oder beides. Unter dem Titelbild jedes Buchs stehen die Kapitel, die zu lesen sind. Kapitel zum Wiederholen erscheinen in wachsenden Abständen.
-- **Bibel:** „Bibel lesen“ startet die Uhr, am Ende gibst du an, was du gelesen hast. Leseplan für ein Jahr, ein Buch oder eine eigene Auswahl, jeden Tag ähnlich lang. Eine Karte aller 66 Bücher zeigt Kapitel für Kapitel, was wie oft und wann zuletzt gelesen ist und wo deine Lesenotizen stehen. Früher Gelesenes kommt als Strichliste dazu, eingetippt, eingefügt oder vom Foto. Eine Zeittafel zeigt, wovon die Bücher erzählen und wann sie nach der Überlieferung entstanden sind. Ein Jahresblatt zeigt jeden Lesetag. Wer das nicht braucht, schaltet den Bereich in den Einstellungen aus.
+- **Bibel:** „Bibel lesen“ startet die Uhr, am Ende gibst du an, was du gelesen hast und in welcher Übersetzung. Gedanken, Zitate und Fragen zu Vers, Kapitel oder Buch hältst du dabei fest wie bei jedem anderen Buch, sie stehen in einer eigenen Notiz. Leseplan für ein Jahr, ein Buch oder eine eigene Auswahl, jeden Tag ähnlich lang. Eine Karte aller 66 Bücher zeigt Kapitel für Kapitel, was wie oft und wann zuletzt gelesen ist und wo deine Lesenotizen stehen. Früher Gelesenes kommt als Strichliste dazu, eingetippt, eingefügt oder vom Foto. Eine Zeittafel zeigt, wovon die Bücher erzählen und wann sie nach der Überlieferung entstanden sind. Ein Jahresblatt zeigt jeden Lesetag. Wer das nicht braucht, schaltet den Bereich in den Einstellungen aus.
 - **Statistik:** Lesekalender, Leseziele, Lesezeit nach Thema und Buch, Jahresrückblick.
 
 ## Gut zu wissen
@@ -38,7 +38,7 @@ Ohne BRAT: `main.js`, `manifest.json` und `styles.css` vom [neuesten Release](ht
 
 ### Vom Home-Bildschirm lesen (iPhone)
 
-In den Einstellungen des Plugins den Link kopieren und in der App „Kurzbefehle“ mit der Aktion „URL öffnen“ verwenden: `obsidian://lesefortschritt?vault=NAME&aktion=weiterlesen`. `aktion=notiz` öffnet eine neue Lesenotiz, `aktion=bibel` das Bibellesen, ohne `aktion` erscheint die Übersicht. Ein Link startet oder öffnet nur, er ändert nichts Vorhandenes.
+In den Einstellungen des Plugins den Link kopieren und in der App „Kurzbefehle“ mit der Aktion „URL öffnen“ verwenden: `obsidian://lesefortschritt?vault=NAME&aktion=weiterlesen`. `aktion=notiz` öffnet eine neue Lesenotiz, `aktion=bibel` das Bibellesen, `aktion=bibelnotiz` eine neue Bibelnotiz, ohne `aktion` erscheint die Übersicht. Ein Link startet oder öffnet nur, er ändert nichts Vorhandenes.
 
 Ans Lesen erinnern kann das Plugin bei geschlossener App nicht, „Kurzbefehle“ schon: Automation → neue Automation → Tageszeit → „Sofort ausführen“ → Aktion „Mitteilung anzeigen“.
 

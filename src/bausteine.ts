@@ -2,6 +2,8 @@
 import { Notice, Setting, setIcon } from 'obsidian';
 import { englisch, gebiet, tr } from './sprache.ts';
 import * as k from './kern.ts';
+import { alsUebersetzung, jeUebersetzung, UEBERSETZUNGEN } from './bibellesen.ts';
+import type Lesefortschritt from './main.ts';
 import type { Geladen } from './typen.ts';
 
 /** Eine Liste in den Eigenschaften wird zu „Eva Muster; Max Beispiel“. */
@@ -153,6 +155,21 @@ export class Zeile extends Setting {
   override addText(f: Parameters<Setting['addText']>[0]) { super.addText(f); return this.beschrifte(); }
   override addDropdown(f: Parameters<Setting['addDropdown']>[0]) { super.addDropdown(f); return this.beschrifte(); }
   private beschrifte() { this.controlEl.querySelector('input, select')?.setAttribute('aria-label', this.nameEl.textContent ?? ''); return this; }
+}
+
+/** Auswahl der Bibelübersetzung: zuerst, womit schon gelesen wurde. „Andere“ öffnet ein Feld zum Eintippen, dort ist `fertig` erst beim Verlassen wahr. */
+export function uebersetzungswahl(el: HTMLElement, plugin: Lesefortschritt, wert: string, neu: (v: string, fertig: boolean) => void) {
+  const ANDERE = '#andere', da = [wert, plugin.daten.uebersetzung, ...jeUebersetzung(plugin.bibel.lesungen).map((x) => x.name), ...UEBERSETZUNGEN[englisch() ? 'en' : 'de']].filter(Boolean);
+  const namen = [...new Map([...da].reverse().map((x) => [x.toLowerCase(), x])).values()].reverse();
+  const s = auswahl(el, tr('Übersetzung'), [['', tr('Übersetzung wählen')], ...namen.map((x): [string, string] => [x, x]), [ANDERE, tr('Andere …')]], wert, (v) => {
+    feld.hidden = v !== ANDERE;
+    if (v === ANDERE) feld.focus(); else neu(v, true);
+  });
+  s.addClass('lf-uebersetzung');
+  const feld = el.createEl('input', { cls: 'lf-uebersetzung', attr: { type: 'text', placeholder: tr('Name oder Kürzel'), 'aria-label': tr('Andere Übersetzung') } });
+  feld.hidden = true;
+  feld.addEventListener('input', () => neu(alsUebersetzung(feld.value), false));
+  feld.addEventListener('change', () => neu(alsUebersetzung(feld.value), true));
 }
 
 /** Mehrere Begriffe antippen oder mit Komma getrennt eintippen. */

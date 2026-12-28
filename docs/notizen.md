@@ -85,16 +85,38 @@ Gelesenes und Lesepläne stehen in der Notiz „Bibellesen“ im Ordner der Lese
     ## Leseprotokoll
     - 2026-12-24 | Röm 3–5; Ps 23 | 20 min
     - 2026-12-25 | Joh 1,1–18
+    - 2026-12-26 | Röm 6 | 10 min | Elberfelder
 
     ## Strichliste
     - Röm | 5×
     - Ps 23 | ||||
     - Mt–Offb | 2× in der alten Bibel
 
-- Die Minuten sind freiwillig. Ein Buchname allein („Röm“) meint das ganze Buch.
+- Minuten und Übersetzung sind freiwillig. Ein Buchname allein („Röm“) meint das ganze Buch.
 - Die Strichliste ist für früher Gelesenes ohne Datum, als Zahl oder mit Strichen. Was hinter der Zahl steht, bleibt.
 - Im Plan heißt Strichpunkt nacheinander und Plus nebeneinander: „Gen–Mal + Mt–Offb“ gibt jeden Tag etwas aus beiden Testamenten.
 - Zeilen, die das Plugin nicht lesen kann, bleiben stehen und werden im Bereich „Bibel“ genannt.
+
+### Bibelnotizen
+
+Notizen zur Bibel stehen in einer eigenen Notiz „Bibelnotizen“ im selben Ordner (Eigenschaft `bibelnotizen: true`), geordnet nach Stelle:
+
+    ## Röm · Frage
+
+    - [ ] Warum schreibt Paulus an eine Gemeinde, die er nicht kennt?
+
+    *2026-12-24*
+
+    ## Röm 3,28 · Zitat · Elberfelder
+
+    > Denn wir urteilen, dass der Mensch durch Glauben gerechtfertigt wird
+
+    (Röm 3,28, Elberfelder)
+
+    *2026-12-24* #Gnade
+
+- Die Stelle darf ein Vers, ein Kapitel oder ein ganzes Buch sein. „Ohne Stelle“ geht auch.
+- Dahinter stehen die Art (wie bei Büchern) und, wenn angegeben, die Übersetzung.
 
 ## Dateien
 
