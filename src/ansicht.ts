@@ -4,7 +4,7 @@ import * as k from './kern.ts';
 import * as aw from './auswertung.ts';
 import * as n from './notizen.ts';
 import type Lesefortschritt from './main.ts';
-import { abschnittKarte, auswahl, balken, bildknopf, endeUnklar, kapitelSeiten, knopf, komma, loeschknopf, meldung, merkeFokus, prozent, reiter, symbol, SYMBOLE, titelbild } from './bausteine.ts';
+import { abschnittKarte, auswahl, balken, bildknopf, endeUnklar, kapitelSeiten, knopf, komma, loeschknopf, meldung, merkeFokus, mobilAb, prozent, reiter, symbol, SYMBOLE, titelbild } from './bausteine.ts';
 import { restText, restzeit } from './restzeit.ts';
 import { passendesZiel, zielstand } from './rueckblick.ts';
 import { markenName } from './lernen.ts';
@@ -138,7 +138,7 @@ export class Ansicht extends ItemView {
     titelbild(box, g.bild, g.titel);
     box.createDiv({ cls: 'lf-held-titel', text: g.titel });
     const a = g.buch.abschnitte.find((x) => x.id === uhr.abschnitt), titel = a ? k.kapitelname(a) : k.kapitelwort(uhr.abschnitt);
-    box.createDiv({ cls: 'lf-leise', text: [titel, uhr.seite ? tr`ab\u00a0${k.ortFest(uhr.seite, g.buch.einheit)}` : ''].filter(Boolean).join(' · ') });
+    box.createDiv({ cls: 'lf-leise', text: [titel, uhr.seite ? tr`ab\u00a0${k.ortFest(uhr.seite, g.buch.einheit)}` : '', mobilAb(g, uhr.seite, a)].filter(Boolean).join(' · ') });
     this.uhrText = box.createDiv({ cls: 'lf-uhr-zeit', attr: { role: 'timer' } });
     box.classList.toggle('lf-pausiert', !!uhr.pause);
     const ziel = passendesZiel(this.plugin.planung.ziele, g.themen);
@@ -244,7 +244,7 @@ export class Ansicht extends ItemView {
     if (ansicht === ALLE) {
       const g = daten.uhr ? null : k.aktuelles(buecher);
       const w = g && k.weiterlesen(g.buch);
-      if (g && w) this.held(el, g, { oben: [w.seite ? tr`Ab ${k.ortFest(w.seite, g.buch.einheit)}` : '', k.kapitelname(w.abschnitt)].filter(Boolean).join(' · '), unten: '', knopf: w.neu ? tr('Anfangen') : tr('Weiterlesen') }, true);
+      if (g && w) this.held(el, g, { oben: [w.seite ? tr`Ab ${k.ortFest(w.seite, g.buch.einheit)}` : '', mobilAb(g, w.seite, w.abschnitt), k.kapitelname(w.abschnitt)].filter(Boolean).join(' · '), unten: '', knopf: w.neu ? tr('Anfangen') : tr('Weiterlesen') }, true);
       startblock(el, this.plugin, buecher, (wohin) => this.gehe(wohin));
       this.doppelt(el, null);
       this.katalog(el, buecher);
@@ -324,7 +324,7 @@ export class Ansicht extends ItemView {
     this.fehlend(el);
     this.doppelt(el, g);
     const w = k.weiterlesen(g.buch);
-    this.held(el, g, { oben: [g.autor, k.oftText(g)].filter(Boolean).join(' · '), unten: [g.frueher.length ? tr`${g.frueher.length + 1}. Durchgang` : '', w && k.kapitelname(w.abschnitt)].filter(Boolean).join(' · '), knopf: !w ? '' : w.seite ? tr`Ab ${k.ortFest(w.seite, einheit)} lesen` : w.neu ? tr('Anfangen') : tr('Weiterlesen') }, false);
+    this.held(el, g, { oben: [g.autor, k.oftText(g)].filter(Boolean).join(' · '), unten: [g.frueher.length ? tr`${g.frueher.length + 1}. Durchgang` : '', w && mobilAb(g, w.seite, w.abschnitt), w && k.kapitelname(w.abschnitt)].filter(Boolean).join(' · '), knopf: !w ? '' : w.seite ? tr`Ab ${k.ortFest(w.seite, einheit)} lesen` : w.neu ? tr('Anfangen') : tr('Weiterlesen') }, false);
 
     const mitSeiten = sitzungen.filter((s) => s.seiten && !s.seiten.einheit);
     const seiten = mitSeiten.reduce((a, s) => a + k.seitenzahl(s.seiten), 0);
@@ -362,6 +362,7 @@ export class Ansicht extends ItemView {
       for (const [name, wert] of [[tr('Art'), q.werkart && tr(WERKARTEN.find(([x]) => x === q.werkart)![1])], [tr('Autor'), g.autor], [tr('Themen'), g.themen.join(', ')], [tr('Format'), q.werkart ? '' : g.format === 'Buch' ? tr('Gedrucktes Buch') : tr(g.format)],
         [tr('Untertitel'), q.untertitel], [tr('Zeitschrift'), [q.zeitschrift, q.jahrgang].filter(Boolean).join(' ')], [tr('Heft'), q.heft], [tr('Sammelband'), q.sammelband], [tr('Herausgeber'), q.werkart ? ohneHg(q.herausgeber) : ''],
         [einheit ? tr('Letzte Nummer') : tr('Seiten'), mitSpanne ? q.seitenspanne : g.buch.gesamt && einheit !== '%' ? String(g.buch.gesamt) : ''],
+        [tr`Seiten (${g.buch.ausgabe?.name ?? ''})`, g.buch.ausgabe?.letzte ? String(g.buch.ausgabe.letzte) : ''],
         ['ISBN', g.isbn], ['DOI', q.doi], [tr('Auflage'), q.auflage], [tr('Verlag'), [q.ort, q.verlag].filter(Boolean).join(': ')], [tr('Jahr'), q.jahr]] as const) {
         if (!wert) continue;
         const z = angaben.createDiv({ cls: 'lf-angabe' });

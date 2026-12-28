@@ -5,6 +5,7 @@ import type { Daten, Geladen } from './typen.ts';
 import { Eintrag } from './lesezeitdialog.ts';
 import type Lesefortschritt from './main.ts';
 import { stichtag, vermerk, wann } from './zeit.ts';
+import { mobilText } from './mobil.ts';
 import { ablesung, abschnittKarte, auswahl, kacheln, klappkarte, knopf, komma, rang, saeulen, symbol } from './bausteine.ts';
 import { tr } from './sprache.ts';
 
@@ -152,7 +153,7 @@ export function protokoll(el: HTMLElement, plugin: Lesefortschritt, offen: Set<s
     const wo = auf.length > 1 ? auf.map((id) => k.kapitelname(b.buch.abschnitte.find((a) => a.id === id)!)).join(' + ') : k.kapitelwort(auf[0] ?? s.abschnitt);
     const z = t.createEl('tr');
     symbol(z.createEl('td'), 'pencil', tr`Lesezeit vom ${k.datumKurz(s.datum)} ${s.zeit} ändern`, () => new Eintrag(plugin.app, plugin, b, s.abschnitt, null, null, s).open());
-    for (const text of [`${k.datumLang(s.datum)} ${s.zeit}${vermerk(s).replace(' |', '')}`, k.dauer(s.minuten), k.seitenFest(s.seiten), wo]) z.createEl('td', { text });
+    for (const text of [`${k.datumLang(s.datum)} ${s.zeit}${vermerk(s).replace(' |', '')}`, k.dauer(s.minuten), [s.seiten || !s.mobil ? k.seitenFest(s.seiten) : '', s.mobil && mobilText(b.buch.ausgabe?.name ?? 'Mobil', s.mobil)].filter(Boolean).join(' · '), wo]) z.createEl('td', { text });
   }
   d.createEl('p', { cls: 'lf-leise', text: tr`${alle.length > 200 ? tr('Die letzten 200 Lesezeiten. ') : ''}Mit dem Stift änderst oder löschst du eine.` });
 }

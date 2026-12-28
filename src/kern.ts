@@ -2,6 +2,7 @@
 import { BLOCK_ID, nachZeit, trenneZone, vermerk, wann, type Ortszeit } from './zeit.ts';
 export { lokal } from './zeit.ts';
 import { englisch, gebiet, tr } from './sprache.ts';
+import { ausgabe, istEnde, liesTabelle, mobilseite, mobilseiten, mobilvermerk, nachOriginal, trenneMobil, type Ausgabe, type Mobilseiten } from './mobil.ts';
 
 export type Status = ' ' | '/' | 'x' | '>';
 /** Erst beim Anzeigen übersetzt, wie `WORT` */
@@ -10,6 +11,9 @@ export const STATUS: Record<Status, string> = {
 };
 const FOLGE: Status[] = [' ', '/', 'x', '>'];
 export const naechsterStatus = (s: Status): Status => FOLGE[(FOLGE.indexOf(s) + 1) % FOLGE.length]!;
+
+/** Höchste Seitenzahl, darüber ist es ein Tippfehler. */
+export const HOECHSTE = 99999;
 
 /** Wonach ein Buch zählt: leer für Seiten, Prozent bei E-Books und Hörbüchern, Randnummern bei Dokumenten. */
 export type Einheit = '' | '%' | 'Nr.';
@@ -34,6 +38,8 @@ export interface Abschnitt {
 /** Datum und Beginn in der Ortszeit, in der gelesen wurde. */
 export interface Sitzung extends Ortszeit {
   minuten: number; seiten: Seiten | null; abschnitt: string;
+  /** Seiten der anderen Ausgabe, wenn darin gelesen wurde. `seiten` ist umgerechnet und fehlt, solange keine Originalseite fertig ist. */
+  mobil?: Mobilseiten;
   /** Zeile in der Buchnotiz, fehlt bei neuen Sitzungen */
   zeile?: number;
   /** Durchgang ab 0, fehlt beim ersten */
@@ -56,6 +62,8 @@ export interface Buch {
   einheit: Einheit;
   /** Es kommen römische Seitenzahlen vor. */
   roemisch: boolean;
+  /** Umrechnung in eine zweite Ausgabe mit anderen Seitenzahlen */
+  ausgabe: Ausgabe | null;
 }
 
 export const GANZES = 'Ganzes Buch', GANZER = 'Ganzer Aufsatz', UNGETEILT = [GANZES, GANZER], VORSPANN = 'Vorspann';
@@ -170,7 +178,7 @@ export function zeitpunkt(datum: string, zeit: string): number {
 
 /** `immer`: Zeilen, die beim Umbenennen Kapitel bleiben, obwohl ihre Lesezeit im Protokoll noch den alten Namen trägt. */
 export function parseBuch(text: string, immer?: Set<number>): Buch {
-  const buch: Buch = { abschnitte: [], sitzungen: [], jetzt: [], runden: [{ ab: '', ganz: false, fertig: '', bewertung: 0, fazit: '', zeile: -1 }], fehlerhaft: [], gesamt: null, endeOffen: false, einheit: '', roemisch: false };
+  const buch: Buch = { abschnitte: [], sitzungen: [], jetzt: [], runden: [{ ab: '', ganz: false, fertig: '', bewertung: 0, fazit: '', zeile: -1 }], fehlerhaft: [], gesamt: null, endeOffen: false, einheit: '', roemisch: false, ausgabe: null };
   const nurAnfang: Abschnitt[] = [];
   const zeilen = text.split(/\r?\n/);
   const gesehen = new Map<string, number>(), ids = new Set<string>();
@@ -191,7 +199,9 @@ export function parseBuch(text: string, immer?: Set<number>): Buch {
     const stellen = zeilen.flatMap((z) => AUFGABE.exec(z)?.[4] ?? []), hat = (e: Einheit) => stellen.some((z) => zerlege(z, e).von !== null);
     if (hat('Nr.') && !hat('')) buch.einheit = 'Nr.';
   }
-  const { einheit } = buch;
+  const { einheit } = buch, tabelle = einheit ? null : liesTabelle(zeilen);
+  if (tabelle) buch.ausgabe = ausgabe(tabelle.name, tabelle.paare);
+  buch.gesamt ??= tabelle?.paare.find((p) => istEnde(p.titel))?.von ?? null;
   // Lesezeiten aus der Zeit, als ein Zusatz am Zeilenende noch zum Titel zählte
   const ohneAnhang = (name: string) => zerlege(name, einheit).titel;
   for (; i < zeilen.length; i++) {
@@ -213,8 +223,8 @@ export function parseBuch(text: string, immer?: Set<number>): Buch {
       const stelle = s && liesStelle(s[4]!);
       if (s && stelle !== undefined && !Number.isNaN(zeitpunkt(s[1]!, s[2]!)) && Number(s[3]) > 0 && Number(s[3]) <= 1440) {
         const runde = buch.runden.length - 1;
-        const { kapitel: abschnitt, ...zone } = trenneZone(s[5]!.trim());
-        const neu: Sitzung = { datum: s[1]!, zeit: s[2]!, minuten: Number(s[3]), seiten: stelle ?? null, abschnitt, zeile: i, ...zone, ...(runde ? { runde } : {}) };
+        const { kapitel: abschnitt, ...zusatz } = trenneZusatz(s[5]!.trim());
+        const neu: Sitzung = { datum: s[1]!, zeit: s[2]!, minuten: Number(s[3]), seiten: stelle ?? null, abschnitt, zeile: i, ...zusatz, ...(runde ? { runde } : {}) };
         buch.sitzungen.push(neu);
         buch.jetzt.push(neu);
       } else if (/^\s*[-*+] /.test(z)) buch.fehlerhaft.push(z.trim());
@@ -290,7 +300,12 @@ export function setzeStatus(text: string, id: string, status: Status): string {
   return zeilen.join('\n');
 }
 
-const alsEintrag = (s: Sitzung) => `- ${s.datum} ${s.zeit} | ${s.minuten} min | ${seitenText(s.seiten)} | ${s.abschnitt}${vermerk(s)}`;
+/** Was hinter dem Kapitel steht: „Kapitel | Mobil 10087–10126 | UTC-05:00“ */
+export function trenneZusatz(text: string): { kapitel: string; mobil?: Mobilseiten; zone?: number } {
+  const { kapitel, ...zone } = trenneZone(text);
+  return { ...trenneMobil(kapitel), ...zone };
+}
+const alsEintrag = (s: Sitzung) => `- ${s.datum} ${s.zeit} | ${s.minuten} min | ${seitenText(s.seiten)} | ${s.abschnitt}${mobilvermerk(s.mobil)}${vermerk(s)}`;
 
 export function setzeMarken(text: string, id: string, marken: string[]): string {
   const { abschnitte, einheit } = parseBuch(text), a = abschnitte.find((x) => x.id === id);
@@ -700,7 +715,9 @@ export function weiterlesen(buch: Buch): Stelle | null {
   // Bei Ober- und Unterkapiteln steht jede Seite nur beim innersten.
   const reihe: { abschnitt: Abschnitt; von?: number; bis?: number; kapitel: Abschnitt[] }[] = abschnitte.every((a) => a.seiten) ? alle.map((x) => ({ ...x, abschnitt: x.innerstes }))
     : abschnitte.flatMap((a) => (a.seiten ? alle.filter((x) => x.innerstes === a).map((x) => ({ ...x, abschnitt: a })) : { abschnitt: a, kapitel: [a] }));
-  const letzte = letzteSitzung(jetzt, (s) => !!s.seiten || abschnitte.some((a) => a.id === s.abschnitt)), ende = letzte?.seiten?.bis;
+  const letzte = letzteSitzung(jetzt, (s) => !!s.seiten || abschnitte.some((a) => a.id === s.abschnitt));
+  // Mobil nur ein Stück einer Originalseite gelesen: Weiter geht es auf eben dieser Seite.
+  const ende = letzte?.seiten?.bis ?? (letzte?.mobil && buch.ausgabe ? nachOriginal(buch.ausgabe, letzte.mobil.bis + 1) - 1 : undefined);
   let hier = ende === undefined ? -1 : reihe.findIndex((x) => x.von! <= ende && ende <= x.bis!);
   if (hier < 0 && letzte) hier = reihe.findIndex((x) => x.kapitel.some((a) => a.id === letzte.abschnitt));
   // Seiten zwischen zwei Kapiteln gehören zu keinem, dann zählt die Lage.
@@ -712,6 +729,15 @@ export function weiterlesen(buch: Buch): Stelle | null {
     return { seite, abschnitt: x.abschnitt, neu: !letzte };
   }
   return null;
+}
+
+/** Mobilseite zu einer Stelle, an der es weitergeht: genau hinter der letzten Lesezeit, sonst umgerechnet. null ohne zweite Ausgabe. */
+export function mobilStelle(buch: Buch, seite: number | null, a?: Abschnitt): number | null {
+  const { ausgabe: m } = buch;
+  if (!m || !seite) return null;
+  const s = a ? mobilseiten(m, a) : null, weiter = (letzteSitzung(buch.jetzt, (x) => !!x.mobil)?.mobil!.bis ?? NaN) + 1;
+  if (nachOriginal(m, weiter) === seite && (!s || (s.von <= weiter && weiter <= s.bis))) return weiter;
+  return s && a!.seiten!.von === seite ? s.von : mobilseite(m, seite);
 }
 
 /** Seite für eine neue Notiz: wo man zuletzt aufgehört hat, am Anfang des Buchs die erste. */

@@ -54,6 +54,7 @@ Von selbst nichts. Drei Dinge fragen im Netz nach, und nur, wenn du darauf tipps
 
 - [Wie die Notizen aufgebaut sind](docs/notizen.md), für alle, die sie von Hand bearbeiten
 - [Wie gerechnet wird](docs/rechnen.md)
+- [Roadmap](docs/roadmap.md): was noch kommen soll
 
 ## Entwickeln
 

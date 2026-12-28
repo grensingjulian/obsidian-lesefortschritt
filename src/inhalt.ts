@@ -1,8 +1,9 @@
 // Neue Buchnotizen und ihre Kapitelliste: Inhaltsverzeichnis lesen, Kapitel ergänzen, umbenennen und löschen. Reine Logik ohne Obsidian.
 import type { Verlagsangaben } from './quelle.ts';
 import { tr } from './sprache.ts';
-import { abdeckung, type Abschnitt, AUFGABE, type Buch, EIGENE, type Einheit, einheitVon, type Format, GANZER, GANZES, koepfe, liesOrt, liesZahl, mitMarken, mitStatus, ort, ortText, parseBuch, PROTOKOLL, type Seiten, seitenText, SITZUNG, spanne, UNGETEILT, VORSPANN, zerlege } from './kern.ts';
-import { BLOCK_ID, trenneZone, zonenname } from './zeit.ts';
+import { abdeckung, type Abschnitt, AUFGABE, type Buch, EIGENE, type Einheit, einheitVon, type Format, GANZER, GANZES, koepfe, liesOrt, liesZahl, mitMarken, mitStatus, ort, ortText, parseBuch, PROTOKOLL, type Seiten, seitenText, SITZUNG, spanne, trenneZusatz, UNGETEILT, VORSPANN, zerlege } from './kern.ts';
+import { alsTabelle, alsTabellenzeile, istEnde, istKopf, istMarke, liesPaar, liesTabelle, mobilvermerk, type Paar, reihe } from './mobil.ts';
+import { BLOCK_ID, zonenname } from './zeit.ts';
 
 export interface Buchdaten extends Partial<Verlagsangaben> { titel?: string; autor?: string; isbn?: string; seiten?: number | null; titelbild?: string; themen?: string[]; format?: Format; doi?: string; werkart?: string }
 
@@ -19,21 +20,23 @@ export function neueNotiz(gliederung: string, angaben: Buchdaten = {}, spanne: S
   if (inhalt.zeilen.length) zeilen.push(...inhalt.zeilen.map((z) => alsZeile(z, einheit)));
   else if (daten.werkart) zeilen.push(`- [ ] ${GANZER}${spanne ? ` (${seitenText(spanne)})` : ''}`);
   else zeilen.push(`- [ ] ${GANZES} (ab ${ort(1, einheit)})`);
+  if (inhalt.tabelle?.paare.length && !einheit) zeilen.push('', ...alsTabelle(inhalt.tabelle.name, inhalt.tabelle.paare));
   return `${zeilen.join('\n').replace(/\n{3,}/g, '\n\n')}\n\n## ${PROTOKOLL}\n`;
 }
 
 // ---------- Inhaltsverzeichnis ----------
 
 interface Inhaltszeile { teil: boolean; titel: string; von: number | null; bis: number | null }
-export interface Inhalt { zeilen: Inhaltszeile[]; ende: number | null; hinweise: string[] }
+/** `tabelle`: was nach der Marke für zwei Ausgaben steht, samt „Ende“ */
+export interface Inhalt { zeilen: Inhaltszeile[]; ende: number | null; hinweise: string[]; tabelle: { name: string; paare: Paar[] } | null }
 
 // „Teil II“ und „Johannes Paul II“ sind Titel, „Vorwort IX“ ist eine Seitenzahl.
 const ZAEHLWORT = /(?:^|\s)(?:Teil|Band|Buch|Kapitel|Abschnitt|Abteilung|Artikel|Stufe|Part|Book|Chapter|Volume|Vol\.|Kap\.|Bd\.|Paul|Pius|Leo|Benedikt|Gregor|Innozenz|Urban|Karl|Ludwig|Friedrich|Wilhelm|Heinrich|Otto)$/i;
 const TRENNER = '[\\s.…·_,]+';
 const AM_ENDE = {
-  zahl: new RegExp(`^(.*\\p{L}.*?)${TRENNER}(\\d{1,4})$`, 'u'),
+  zahl: new RegExp(`^(.*\\p{L}.*?)${TRENNER}(\\d{1,5})$`, 'u'),
   // Bereiche nur bei Randnummern und römischen Seiten: „Die Jahre 1933-1945“ ist ein Titel.
-  nummern: new RegExp(`^(.*?\\p{L}.*?)${TRENNER}(?:Nr\\.\\s*)?(\\d{1,4})(?:\\s*[–—-]\\s*(\\d{1,4}))?$`, 'u'),
+  nummern: new RegExp(`^(.*?\\p{L}.*?)${TRENNER}(?:Nr\\.\\s*)?(\\d{1,5})(?:\\s*[–—-]\\s*(\\d{1,5}))?$`, 'u'),
   roemisch: new RegExp(`^(.*?\\p{L}.*?)${TRENNER}((?:S\\.|Seite|p\\.|page)\\s*)?([IVXLCD]+|[ivxlcd]+)(?:\\s*[–—-]\\s*([IVXLCD]+|[ivxlcd]+))?$`, 'u'),
 };
 
@@ -43,8 +46,8 @@ const ENDE = /^(?:ende|end)$/i;
 const SICHER = /(?:[.…·_]\s*){2,}\d+$|\b(?:S\.|Seite|Nr\.|p\.|page|no\.)\s*\d+$|\)$/;
 /** Liest abgetippte oder eingefügte Inhaltsverzeichnisse: „Christologie ..... 301“. `gesamt` ist die letzte Seite des Buchs. */
 export function liesInhalt(text: string, einheit: Einheit = '', gesamt: number | null = null): Inhalt {
-  const r: Inhalt = { zeilen: [], ende: null, hinweise: [] };
-  const grenze = Number(/^[-*+\s]*(?:ende|end)[\s.…]+(\d{1,4})\s*$/im.exec(text)?.[1]) || (einheit === '%' ? 100 : gesamt);
+  const r: Inhalt = { zeilen: [], ende: null, hinweise: [], tabelle: null };
+  const grenze = Number(/^[-*+\s]*(?:ende|end)[\s.…]+(\d{1,5})\s*$/im.exec(text)?.[1]) || (einheit === '%' ? 100 : gesamt);
   const kette: { titel: string; von: number }[] = [];
   let letzte = -Infinity, vorspannOffen = '';
   const lies = (z: string): { titel: string; von: number; bis: number | null } | null => {
@@ -66,16 +69,32 @@ export function liesInhalt(text: string, einheit: Einheit = '', gesamt: number |
   for (const roh of text.split(/\r?\n/)) {
     let z = roh.trim().replace(/^[-*+]\s+(\[.\]\s+)?/, '');
     if (!z || z.startsWith('```')) continue; // Codeblock aus einer kopierten Antwort
+    if (istMarke(z)) {
+      if (einheit) r.hinweise.push(tr('Die Tabelle für zwei Ausgaben rechnet mit Seiten. Wähl als Art „Gedrucktes Buch“.'));
+      r.tabelle ??= { name: '', paare: [] };
+      continue;
+    }
+    const paar = r.tabelle && !z.startsWith('#') ? liesPaar(z) : undefined;
+    if (paar === null || (paar && 'zellen' in paar && !r.tabelle!.paare.length && istKopf(paar.zellen))) {
+      if (paar) r.tabelle!.name = paar.zellen[2]!;
+      continue;
+    }
+    if (paar && 'zellen' in paar) {
+      r.hinweise.push(tr`„${z}“ braucht zwei Seitenzahlen, zuerst die im Original: „${paar.zellen[0]!} | 512 | 10087“.`);
+      r.zeilen.push({ teil: false, titel: paar.zellen[0] || z, von: null, bis: null });
+      continue;
+    }
+    if (paar) r.tabelle!.paare.push(paar);
     // „Die Taufe 190?“: beim Scannen schlecht lesbare Seitenzahl
-    const unsicher = /\s\d{1,4}\?$/.test(z) && !z.startsWith('#');
+    const unsicher = /\s\d{1,5}\?$/.test(z) && !z.startsWith('#');
     if (unsicher) z = z.slice(0, -1);
     if (einheit === '%') z = z.replace(/(\d)\s*%$/, '$1');
     // „13 f.“ und „13ff.“ meinen die Seite 13.
     else z = z.replace(/(\d)(?:\s+ff?\.?|ff?\.)$/, '$1');
     if (z.startsWith('#')) { r.zeilen.push({ teil: true, titel: z.replace(/^#+\s*/, ''), von: null, bis: null }); continue; }
-    let { titel, von, bis } = lies(z) ?? { titel: z, von: null, bis: null };
+    const { titel, von, bis } = paar ?? lies(z) ?? { titel: z, von: null, bis: null };
     const zuHoch = !!von && !!grenze && von > grenze && !ENDE.test(titel);
-    if (zuHoch && !SICHER.test(z)) {
+    if (zuHoch && !paar && !SICHER.test(z)) {
       r.hinweise.push(tr`„${z}“: ${von} liegt hinter der letzten ${einheit === 'Nr.' ? tr('Nummer') : tr('Seite')} (${grenze}) und zählt darum zum Titel. Schreib die richtige Zahl dahinter.`);
       r.zeilen.push({ teil: false, titel: z, von: null, bis: null });
       continue;
@@ -85,7 +104,7 @@ export function liesInhalt(text: string, einheit: Einheit = '', gesamt: number |
     if (von === null && einheit === '%') { r.zeilen.push({ teil: false, titel, von, bis }); continue; }
     if (von === null) r.hinweise.push(tr`„${titel}“ hat keine ${einheit ? tr('Nummer') : tr('Seitenzahl')}.`);
     else if (zuHoch) r.hinweise.push(tr`„${titel}“ beginnt hinter dem Ende des Buchs (${ortText(von, einheit)} von ${grenze}). Stimmt die Zahl?`);
-    else if (von < letzte) {
+    else if (von < letzte && !paar) {
       const vor = kette.at(-1), davor = kette.at(-2);
       // Passt die Zahl zum vorletzten Kapitel, tanzt nicht dieses aus der Reihe, sondern das letzte.
       if (vor && von > 0 && (!davor || davor.von <= von)) r.hinweise.push(tr`„${vor.titel}“ passt nicht in die Reihe (${ortText(kette.pop()!.von, einheit)}, danach kommt ${ortText(von, einheit)}). Stimmt die Zahl?`);
@@ -101,6 +120,10 @@ export function liesInhalt(text: string, einheit: Einheit = '', gesamt: number |
       }
     }
     r.zeilen.push({ teil: false, titel, von, bis });
+  }
+  if (r.tabelle && !einheit) {
+    const { paare } = r.tabelle, gut = new Set(reihe(paare));
+    for (const p of paare) if (!gut.has(p)) r.hinweise.push(tr`„${p.titel}“ passt nicht in die Reihe (${ortText(p.von)} und ${p.mobil}) und zählt beim Umrechnen nicht. Stimmen beide Zahlen?`);
   }
   return r;
 }
@@ -138,8 +161,8 @@ function zieheNach(vorher: Buch, zeilen: Zeile[]): { text: string; ids: Map<stri
     const ziel = ids.get(s.abschnitt) ?? (weg.has(s.abschnitt) && vergeben.has(s.abschnitt) ? `${s.abschnitt} (gelöscht)` : s.abschnitt);
     if (ziel === s.abschnitt) continue;
     const z = zeilen[wo.get(s.zeile!)!]!;
-    const roh = SITZUNG.exec(z.text)![5]!, { zone } = trenneZone(roh.trim());
-    z.text = z.text.slice(0, z.text.length - roh.length) + ziel + (zone === undefined ? '' : ` | ${zonenname(zone)}`) + (BLOCK_ID.exec(roh)?.[0] ?? '').trimEnd();
+    const roh = SITZUNG.exec(z.text)![5]!, { zone, mobil } = trenneZusatz(roh.trim());
+    z.text = z.text.slice(0, z.text.length - roh.length) + ziel + mobilvermerk(mobil) + (zone === undefined ? '' : ` | ${zonenname(zone)}`) + (BLOCK_ID.exec(roh)?.[0] ?? '').trimEnd();
   }
   const text = zeilen.map((z) => z.text).join('\n');
   const nachher = new Map(parseBuch(text).abschnitte.map((a) => [a.zeile, a.id]));
@@ -182,8 +205,31 @@ export function setzeSpanne(text: string, spanne: Seiten | null): string {
 /** Ergänzt Kapitel in einer bestehenden Notiz an der richtigen Stelle. Vorhandenes bleibt unberührt. */
 export function ergaenzeKapitel(text: string, eingabe: string): string {
   const buch = parseBuch(text), zeilen = alsZeilen(text);
-  fuegeKapitelEin(buch, zeilen, liesInhalt(eingabe, buch.einheit, buch.gesamt).zeilen);
-  return zieheNach(buch, zeilen).text;
+  const { zeilen: neu, tabelle } = liesInhalt(eingabe, buch.einheit, buch.gesamt);
+  fuegeKapitelEin(buch, zeilen, neu);
+  const ergebnis = zieheNach(buch, zeilen).text;
+  return tabelle && !buch.einheit ? ergaenzeTabelle(ergebnis, tabelle.name, tabelle.paare) : ergebnis;
+}
+
+/** Trägt Seiten einer zweiten Ausgabe nach. Zu einem Kapitel, das schon in der Tabelle steht, gilt die neue Zeile. */
+function ergaenzeTabelle(text: string, name: string, paare: Paar[]): string {
+  if (!paare.length) return text;
+  const zeilen = text.split('\n');
+  if (!liesTabelle(zeilen)?.paare.length) {
+    // Eine Marke ohne lesbare Tabelle würde die neue verdecken.
+    const leer = zeilen.findIndex(istMarke);
+    if (leer >= 0) zeilen.splice(leer, 1);
+    const vor = koepfe(zeilen).find((x) => x.name === PROTOKOLL)?.i ?? zeilen.length;
+    zeilen.splice(vor, 0, ...(vor && zeilen[vor - 1]!.trim() ? [''] : []), ...alsTabelle(name, paare), '');
+    return zeilen.join('\n');
+  }
+  for (const p of paare) {
+    const t = liesTabelle(zeilen)!, ende = istEnde(p.titel);
+    const da = t.paare.find((x) => (ende ? istEnde(x.titel) : x.titel === p.titel && x.von === p.von));
+    if (da) zeilen[da.zeile] = alsTabellenzeile(p);
+    else zeilen.splice(ende ? t.ende : t.paare.find((x) => x.mobil > p.mobil)?.zeile ?? t.ende, 0, alsTabellenzeile(p));
+  }
+  return zeilen.join('\n');
 }
 
 function fuegeKapitelEin(vorher: Buch, zeilen: Zeile[], neu: Inhaltszeile[]) {
@@ -258,7 +304,7 @@ export interface KapitelEdit { id: string | null; titel: string; von: number | n
  */
 export function bearbeiteKapitel(text: string, kapitel: KapitelEdit[], teile: Map<string, string>): { text: string; ids: Map<string, string> } {
   const buch = parseBuch(text), { abschnitte: vorher, einheit } = buch;
-  const zeilen = alsZeilen(text), koepfeVorher = koepfe(text.split('\n')), weg = new Set<number>();
+  const zeilen = alsZeilen(text), koepfeVorher = koepfe(text.split('\n')), tabelle = liesTabelle(text.split('\n')), weg = new Set<number>();
   for (const a of vorher) {
     const kopf = teile.has(a.teil) && koepfeVorher.filter((x) => x.i < a.zeile).at(-1);
     if (kopf) zeilen[kopf.i]!.text = zeilen[kopf.i]!.text.replace(/^(#{1,6}\s+).*$/, (_, h) => h + teile.get(a.teil)!);
@@ -269,6 +315,8 @@ export function bearbeiteKapitel(text: string, kapitel: KapitelEdit[], teile: Ma
       continue;
     }
     if (!e || (e.titel === a.titel && e.von === (a.seiten?.von ?? null))) continue;
+    const paar = tabelle?.paare.find((p) => p.titel === a.titel && p.von === a.seiten?.von);
+    if (paar && e.von) zeilen[paar.zeile]!.text = alsTabellenzeile({ ...paar, titel: e.titel, von: e.von, bis: paar.bis !== null && paar.bis >= e.von ? paar.bis : null });
     const alt = AUFGABE.exec(z.text)!, { bis, anhang } = zerlege(alt[4]!, einheit);
     z.text = `${alt[1]}${alt[2]}${alt[3]}${e.titel}${stelleText(e.von, bis, einheit)}${anhang}`;
   }

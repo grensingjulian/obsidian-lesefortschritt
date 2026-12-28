@@ -3,8 +3,9 @@ import { Modal, Notice, type App } from 'obsidian';
 import * as k from './kern.ts';
 import type Lesefortschritt from './main.ts';
 import { knopf, loeschknopf, meldung, Zeile } from './bausteine.ts';
-import { geraeteversatz, versatz, zonenname } from './zeit.ts';
+import { geraeteversatz, nachZeit, versatz, zonenname } from './zeit.ts';
 import { zeigeStellen } from './bibel.ts';
+import { originalseiten } from './mobil.ts';
 import { BIBEL, type Geladen, type Uhr } from './typen.ts';
 import { tr } from './sprache.ts';
 
@@ -24,7 +25,7 @@ export class Eintrag extends Modal {
 
   override onOpen() {
     const { uhr, g, alt } = this;
-    const { einheit, roemisch } = g.buch;
+    const { einheit, roemisch, ausgabe } = g.buch;
     const { eins, viele } = k.WORT[einheit];
     this.titleEl.setText(uhr ? tr('Lesezeit beenden') : alt ? tr('Lesezeit ändern') : tr('Lesezeit nachtragen'));
     const jetzt = k.lokal(new Date(uhr?.start ?? Date.now()), uhr?.versatz);
@@ -36,9 +37,13 @@ export class Eintrag extends Modal {
     // Unter einer Minute war es fast immer ein falscher Tipp, da ist nichts zu verlieren.
     const versehen = !!uhr && !verstellt && ms < 60000;
     const zahl = (n: number | null | undefined) => (n ? k.zahlText(n) : '');
+    // Mit zwei Ausgaben trägt man die Seiten der Ausgabe ein, die man in der Hand hat. Ins Protokoll kommen beide.
+    const davor = nachZeit(g.buch.jetzt.filter((s) => s.seiten || s.mobil)).at(-1);
+    let inMobil = !!ausgabe && (alt ? !!alt.mobil || !alt.seiten : !davor || !!davor.mobil);
+    const start = () => (inMobil ? { von: zahl(alt ? alt.mobil?.von : k.mobilStelle(g.buch, this.seite, a)), bis: zahl(alt?.mobil?.bis) } : { von: zahl(alt ? alt.seiten?.von : this.seite), bis: zahl(alt?.seiten?.bis) });
     const w = {
       datum: alt?.datum ?? jetzt.datum, zeit: alt?.zeit ?? jetzt.zeit,
-      von: zahl(alt ? alt.seiten?.von : this.seite), bis: zahl(alt?.seiten?.bis),
+      ...start(),
       minuten: alt ? String(alt.minuten) : uhr && !fraglich ? String(Math.max(1, Math.round(ms / 60000))) : '',
       wahl: null as k.Status | null,
     };
@@ -54,22 +59,29 @@ export class Eintrag extends Modal {
     const stand = uhr && !fraglich ? el.createEl('p', { cls: 'lf-leise' }) : null;
     if (versehen) el.createEl('p', { cls: 'lf-hinweis', text: tr('Das war weniger als eine Minute. Aus Versehen gestartet?') });
     if (fraglich) el.createEl('p', { cls: 'lf-hinweis', text: tr`${verstellt ? tr('Die Uhrzeit des Geräts wurde inzwischen zurückgestellt.') : tr`Die Uhr lief ${k.dauer(ms / 60000)}.`} Wie lange hast du wirklich gelesen?` });
-    const vorschlag = w.von;
+    let vorschlag = w.von;
     // Kapitel mit fester Seitenangabe dürfen hinter der Seitenzahl des Buchs liegen, etwa das Register.
-    const ende = einheit === '%' ? 100 : g.buch.gesamt ? g.buch.abschnitte.reduce((m, x) => Math.max(m, x.seiten?.bis ?? 0), g.buch.gesamt) : 9999;
+    const ende = einheit === '%' ? 100 : g.buch.gesamt ? g.buch.abschnitte.reduce((m, x) => Math.max(m, x.seiten?.bis ?? 0), g.buch.gesamt) : k.HOECHSTE;
     const ganz = (x: string) => (/^\d+$/.test(x.trim()) ? Number(x) : NaN);
-    /** null = ohne Seiten, undefined = ungültig */
-    const seiten = (): k.Seiten | null | undefined => {
+    /** Was in den Feldern steht. null = ohne Seiten, undefined = ungültig */
+    const eingetragen = (): k.Seiten | null | undefined => {
       const vonLeer = !w.von.trim(), bisLeer = !w.bis.trim();
       // Nur der unveränderte Vorschlag steht da: Es wurde keine Seite angegeben.
       if (bisLeer && (vonLeer || (!alt && w.von === vorschlag))) return null;
       const von = k.liesZahl(vonLeer ? w.bis : w.von), bis = k.liesZahl(bisLeer ? w.von : w.bis);
-      if (Number.isNaN(von) || Number.isNaN(bis) || (einheit && von < 0) || (einheit === '%' && bis > 100)) return undefined;
+      if (Number.isNaN(von) || Number.isNaN(bis) || ((einheit || inMobil) && von < 0) || (einheit === '%' && bis > 100)) return undefined;
       return k.bereich(von, bis, einheit) ?? undefined;
     };
+    /** Dasselbe in Originalseiten */
+    const stelle = (): { seiten: k.Seiten | null; mobil?: k.Seiten } | undefined => {
+      const s = eingetragen();
+      if (!s || !inMobil) return s === undefined ? s : { seiten: s };
+      const seiten = originalseiten(ausgabe!, s);
+      return seiten === undefined ? seiten : { seiten, mobil: s };
+    };
     const zone = () => (alt ? alt.zone : uhr?.versatz ?? geraeteversatz(w));
-    const sitzung = (s: k.Seiten | null): k.Sitzung =>
-      ({ datum: w.datum, zeit: w.zeit, zone: zone(), minuten: ganz(w.minuten), seiten: s, abschnitt: this.abschnitt });
+    const sitzung = (s: { seiten: k.Seiten | null; mobil?: k.Seiten }): k.Sitzung =>
+      ({ datum: w.datum, zeit: w.zeit, zone: zone(), minuten: ganz(w.minuten), ...s, abschnitt: this.abschnitt });
     let eingabe: HTMLInputElement | null = null;
     // Ohne Seite bleibt der Fortschritt stehen, darum erst beim zweiten Tipp.
     let ohneSeite = false, speichern: { setButtonText(text: string): unknown } | null = null;
@@ -86,8 +98,15 @@ export class Eintrag extends Modal {
     const bis = (ziel: HTMLElement) => {
       bisFeld = feld(ziel, tr`Bis ${eins}`, art, w.bis, (v) => { w.bis = v; ohneSeite = false; speichern?.setButtonText(tr('Speichern')); }, alt ? tr('optional') : tr('zuletzt gelesen')).controlEl.querySelector('input');
     };
-    let bisFeld: HTMLInputElement | null = null;
+    let bisFeld: HTMLInputElement | null = null, vonFeld: HTMLInputElement | null = null;
     if (fraglich) minuten(el);
+    const zeigeAusgabe = () => {
+      const name = inMobil ? `${eins} (${ausgabe!.name})` : eins;
+      for (const [f, text] of [[vonFeld, tr`Von ${name}`], [bisFeld, tr`Bis ${name}`]] as const) {
+        f?.setAttribute('aria-label', text);
+        f?.closest('.setting-item')?.querySelector('.setting-item-name')?.setText(text);
+      }
+    };
     if (uhr) bis(el);
     const verteilung = el.createDiv({ cls: 'lf-verteilung' });
     const mehr = uhr ? el.createEl('details', { cls: 'lf-quellenfelder' }) : el;
@@ -97,13 +116,26 @@ export class Eintrag extends Modal {
     const dort = versatz({ ...w, zone: zone() });
     if (dort !== geraeteversatz(w)) mehr.createEl('p', { cls: 'lf-leise', text: tr`Datum und Beginn in der Ortszeit, in der du gelesen hast (${zonenname(dort)}).` });
     if (!fraglich) minuten(mehr);
-    feld(mehr, tr`Von ${eins}`, art, w.von, (v) => { w.von = v; }, zahl(a?.seiten?.von) || tr('optional'));
+    if (ausgabe) {
+      new Zeile(mehr).setName(tr('Gelesen in')).addDropdown((d) => d.addOptions({ mobil: ausgabe.name, original: 'Original' }).setValue(inMobil ? 'mobil' : 'original').onChange((v) => {
+        inMobil = v === 'mobil';
+        Object.assign(w, start());
+        vorschlag = w.von;
+        if (vonFeld) vonFeld.value = w.von;
+        if (bisFeld) bisFeld.value = w.bis;
+        zeigeAusgabe();
+        zeigeVerteilung();
+      }));
+    }
+    vonFeld = feld(mehr, tr`Von ${eins}`, art, w.von, (v) => { w.von = v; }, (!ausgabe && zahl(a?.seiten?.von)) || tr('optional')).controlEl.querySelector('input');
     if (!uhr) { bis(mehr); el.append(verteilung); }
+    zeigeAusgabe();
     const zeigeVerteilung = () => {
-      stand?.setText([ganz(w.minuten) >= 1 ? k.dauer(ganz(w.minuten)) : '', w.von.trim() ? tr`ab ${k.ortFest(k.liesZahl(w.von) || 0, einheit)}` : ''].filter(Boolean).join(' · '));
-      const s = seiten();
-      const auf = s && ganz(w.minuten) >= 1 ? [...k.verteile(g.buch, sitzung(s))] : [];
+      stand?.setText([ganz(w.minuten) >= 1 ? k.dauer(ganz(w.minuten)) : '', w.von.trim() ? tr`ab ${inMobil ? `${ausgabe!.name}\u00a0${w.von.trim()}` : k.ortFest(k.liesZahl(w.von) || 0, einheit)}` : ''].filter(Boolean).join(' · '));
+      const s = stelle();
+      const auf = s?.seiten && ganz(w.minuten) >= 1 ? [...k.verteile(g.buch, sitzung(s))] : [];
       verteilung.empty();
+      if (s?.mobil) verteilung.createDiv({ text: s.seiten ? tr`Im Original ${k.seitenFest(s.seiten)}` : tr('Im Original noch keine ganze Seite') });
       if (auf.length < 2) return;
       verteilung.createDiv({ text: tr`Wird nach ${viele} aufgeteilt:` });
       for (const [id, x] of auf) {
@@ -120,15 +152,16 @@ export class Eintrag extends Modal {
       const minuten = ganz(w.minuten);
       if (Number.isNaN(k.zeitpunkt(w.datum, w.zeit))) return void new Notice(tr('Bitte Datum und Beginn angeben.'));
       if (!(minuten >= 1 && minuten <= 1440)) return void new Notice(tr('Bitte 1 bis 1440 Minuten angeben.'));
-      const s = seiten();
-      if (s === undefined) {
-        const gemischt = !einheit && k.liesZahl(w.von) < 0 && k.liesZahl(w.bis) > 0;
+      const s = stelle();
+      if (!s) {
+        const gemischt = !!eingetragen() || (!einheit && k.liesZahl(w.von) < 0 && k.liesZahl(w.bis) > 0);
         return void new Notice(gemischt ? tr('Römische und normale Seiten bitte als zwei Lesezeiten eintragen.') : tr('Die Seitenangabe passt nicht.'));
       }
-      if (s && s.bis > ende && s.bis !== alt?.seiten?.bis) {
-        return void new Notice(g.buch.gesamt ? tr`Das Buch endet bei ${k.ortText(ende, einheit)}. Stimmt „Bis ${eins}“? Eine falsche Seitenzahl des Buchs änderst du unter „Bearbeiten“.` : tr`${k.ortText(s.bis, einheit)} ist zu hoch. Bitte „Bis ${eins}“ prüfen.`, 8000);
+      if (s.mobil && ausgabe!.letzte && s.mobil.bis > ausgabe!.letzte) return void new Notice(tr`„${ausgabe!.name}“ endet auf Seite ${ausgabe!.letzte}. Stimmt „Bis ${eins}“?`, 8000);
+      if (s.seiten && s.seiten.bis > ende && s.seiten.bis !== alt?.seiten?.bis) {
+        return void new Notice(g.buch.gesamt ? tr`Das Buch endet bei ${k.ortText(ende, einheit)}. Stimmt „Bis ${eins}“? Eine falsche Seitenzahl des Buchs änderst du unter „Bearbeiten“.` : tr`${k.ortText(s.seiten.bis, einheit)} ist zu hoch. Bitte „Bis ${eins}“ prüfen.`, 8000);
       }
-      if (!s && !alt && !w.wahl && a?.seiten && !ohneSeite) {
+      if (!s.seiten && !s.mobil && !alt && !w.wahl && a?.seiten && !ohneSeite) {
         ohneSeite = true;
         speichern?.setButtonText(einheit ? tr('Ohne Angabe speichern') : tr('Ohne Seite speichern'));
         bisFeld?.focus();

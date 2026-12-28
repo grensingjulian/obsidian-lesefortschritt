@@ -141,7 +141,7 @@ export async function schreibAb(schluessel: string, bilder: string[], abbruch: A
 
 /** Trennt die Seitenzahl in der letzten Zeile ab. Nur für Abschriften, in eigenem Text gehört die Zeile dazu. */
 export function liesAbschrift(text: string): { text: string; seite: string } {
-  const m = /\n\s*(?:Seite|Page) (\d{1,4}|[ivxlcd]+)\s*$/i.exec(text);
+  const m = /\n\s*(?:Seite|Page) (\d{1,5}|[ivxlcd]+)\s*$/i.exec(text);
   return m ? { text: text.slice(0, m.index).trim(), seite: m[1]!.toUpperCase() } : { text, seite: '' };
 }
 

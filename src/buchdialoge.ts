@@ -112,7 +112,7 @@ export class NeuesBuch extends Modal {
       const name = dateiname(w.titel);
       if (!name) return void new Notice(tr('Bitte einen Titel angeben.'));
       const seiten = einheit() === '%' || werkart ? null : liesInhalt(w.gliederung, einheit()).ende ?? (w.seiten.trim() ? Number(w.seiten) : null);
-      if (seiten !== null && !(Number.isInteger(seiten) && seiten >= 1 && seiten <= 9999)) return void new Notice(tr('Die Seitenzahl passt nicht.'));
+      if (seiten !== null && !(Number.isInteger(seiten) && seiten >= 1 && seiten <= k.HOECHSTE)) return void new Notice(tr('Die Seitenzahl passt nicht.'));
       laeuft = true;
       b.setButtonText(tr('Legt an …'));
       try {
@@ -258,7 +258,7 @@ export class Bearbeiten extends Modal {
       if (laeuft) return;
       const name = dateiname(w.titel);
       if (!name) return void new Notice(tr('Bitte einen Titel angeben.'));
-      const zahl = (s: string) => { const n = k.liesZahl(s); return !s.trim() ? null : n > 9999 || (einheit && n < 0) ? NaN : n; };
+      const zahl = (s: string) => { const n = k.liesZahl(s); return !s.trim() ? null : n > k.HOECHSTE || (einheit && n < 0) ? NaN : n; };
       const seiten = zahl(w.seiten);
       if (Number.isNaN(seiten) || (seiten && seiten < 0)) return void new Notice(tr('Die Seitenzahl passt nicht.'));
       // Leer gelassene neue Zeilen einfach übergehen.
@@ -337,9 +337,10 @@ export class KapitelErgaenzen extends Modal {
     new Zeile(el).addButton((b) => b.setButtonText(tr('Speichern')).setCta().onClick(async () => {
       const inhalt = liesInhalt(eingabe, this.g.buch.einheit, this.g.buch.gesamt);
       if (laeuft || (!inhalt.zeilen.length && !inhalt.ende)) return;
+      const neues = inhalt.zeilen.length || inhalt.tabelle?.paare.length;
       laeuft = true;
       try {
-        if (inhalt.zeilen.length) await this.plugin.aendere(this.g.datei, (t) => ergaenzeKapitel(t, eingabe));
+        if (neues) await this.plugin.aendere(this.g.datei, (t) => ergaenzeKapitel(t, eingabe));
         if (inhalt.ende && this.g.buch.einheit !== '%') await this.app.fileManager.processFrontMatter(this.g.datei, (f) => { f[this.g.buch.einheit ? 'nummern' : 'seiten'] = inhalt.ende; });
         merker.verwirf();
         this.close();

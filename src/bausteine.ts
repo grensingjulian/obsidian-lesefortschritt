@@ -2,6 +2,7 @@
 import { Notice, Setting, setIcon } from 'obsidian';
 import { englisch, gebiet, tr } from './sprache.ts';
 import * as k from './kern.ts';
+import { mobilseiten, mobilText } from './mobil.ts';
 import type { Geladen } from './typen.ts';
 
 /** Eine Liste in den Eigenschaften wird zu „Eva Muster; Max Beispiel“. */
@@ -214,4 +215,13 @@ export function merkeFokus(el: HTMLElement): () => void {
 export const SYMBOLE: Record<k.Status, string> = { ' ': 'circle', '/': 'circle-dot', x: 'circle-check', '>': 'rotate-ccw' };
 /** Ohne Seitenzahl des Buchs ist das Ende des letzten Kapitels nur geschätzt, eine Prozentzahl wäre erfunden. */
 export const endeUnklar = (g: Geladen, a: k.Abschnitt) => g.buch.endeOffen && !!a.seiten && g.buch.abschnitte.every((x) => !x.seiten || x.seiten.von <= a.seiten!.von);
-export const kapitelSeiten = (g: Geladen, a: k.Abschnitt) => (!a.seiten ? '' : endeUnklar(g, a) ? tr`ab ${k.ortFest(a.seiten.von, g.buch.einheit)}` : k.seitenFest(a.seiten));
+export function kapitelSeiten(g: Geladen, a: k.Abschnitt): string {
+  if (!a.seiten) return '';
+  const unklar = endeUnklar(g, a), { ausgabe } = g.buch, m = ausgabe && mobilseiten(ausgabe, a);
+  return [unklar ? tr`ab ${k.ortFest(a.seiten.von, g.buch.einheit)}` : k.seitenFest(a.seiten), m && mobilText(ausgabe.name, unklar ? { von: m.von, bis: m.von } : m)].filter(Boolean).join(' · ');
+}
+/** „Mobil 10087“: wo es in der anderen Ausgabe weitergeht, leer ohne eine. */
+export function mobilAb(g: Geladen, seite: number | null, a?: k.Abschnitt): string {
+  const von = k.mobilStelle(g.buch, seite, a);
+  return von ? mobilText(g.buch.ausgabe!.name, { von, bis: von }) : '';
+}

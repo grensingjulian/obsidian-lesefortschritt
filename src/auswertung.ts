@@ -1,5 +1,5 @@
 // Zahlen für Diagramme und Farben: Lesezeit je Tag, Woche und Monat, Intensität je Seite. Reine Logik ohne Obsidian.
-import { type Buch, seitenzahl, type Sitzung, type Wert, zeitpunkt, zwei } from './kern.ts';
+import { type Buch, HOECHSTE, seitenzahl, type Sitzung, type Wert, zeitpunkt, zwei } from './kern.ts';
 
 export type Mass = 'proSeite' | 'gesamt';
 /** null heißt: gelesen, aber ohne Seitenangabe nicht pro Seite berechenbar. */
@@ -89,7 +89,7 @@ export function seitenkarte(buch: Buch): Seitenkarte | null {
   const bloecke = [alle.filter((s) => s.von < 0), alle.filter((s) => s.von > 0)].filter((x) => x.length).map((x) => {
     const von = x.reduce((m, s) => Math.min(m, s.von), Infinity);
     // Obergrenze, damit ein Tippfehler wie „S. 1–9999999“ nicht die Ansicht lahmlegt.
-    return { von, bis: Math.min(von + 9999, x.reduce((m, s) => Math.max(m, s.bis), von)) };
+    return { von, bis: Math.min(von + HOECHSTE - 1, x.reduce((m, s) => Math.max(m, s.bis), von)) };
   });
   const minuten = new Array<number>(bloecke.reduce((n, b) => n + seitenzahl(b), 0)).fill(0);
   const seitenVon = new Map(buch.abschnitte.map((a) => [a.id, a.seiten]));

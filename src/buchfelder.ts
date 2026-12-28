@@ -2,6 +2,7 @@
 import { Modal, Notice, type App } from 'obsidian';
 import * as k from './kern.ts';
 import { liesInhalt } from './inhalt.ts';
+import { mobilseiten, mobilText } from './mobil.ts';
 import * as isbn from './isbn.ts';
 import * as scan from './scan.ts';
 import * as doi from './doi.ts';
@@ -103,13 +104,17 @@ export function inhaltsfeld(plugin: Lesefortschritt, el: HTMLElement, setze: (v:
     for (const h of inhalt.hinweise) vorschau.createDiv({ cls: 'lf-hinweis', text: h });
     const roh = ergebnis();
     const buch = k.parseBuch(inhalt.ende && einheit() !== '%' ? roh.replace(/^---\n/, `---\nseiten: ${inhalt.ende}\n`) : roh);
+    const { ausgabe } = buch;
+    if (inhalt.tabelle && !einheit() && !ausgabe) vorschau.createDiv({ cls: 'lf-hinweis', text: tr('Zum Umrechnen braucht die Tabelle mindestens zwei Zeilen mit verschiedenen Seiten.') });
+    if (inhalt.tabelle && ausgabe?.letzte === null) vorschau.createDiv({ cls: 'lf-hinweis', text: tr('Schreib als letzte Zeile „Ende“ mit der letzten Seite beider Ausgaben, dann stimmt die Umrechnung auch im letzten Kapitel.') });
     const letztes = buch.abschnitte.filter((a) => a.seiten).sort((a, b) => a.seiten!.von - b.seiten!.von).at(-1);
     // Lange Verzeichnisse einklappen, sonst rutscht der Knopf zum Anlegen weit aus dem Bild.
     const liste = vorschau.createEl('details');
     liste.open = buch.abschnitte.length <= 8;
     liste.createEl('summary', { text: tr`${k.kapitelText(buch.abschnitte.length)} erkannt${buch.endeOffen ? (einheit() ? tr(', letzte Nummer fehlt') : tr(', Seitenzahl des Buchs fehlt')) : ''}` });
     for (const a of buch.abschnitte) {
-      liste.createDiv({ text: `${k.kapitelname(a)}: ${!a.seiten ? (einheit() ? tr('ohne Angabe') : tr('ohne Seite')) : a === letztes && buch.endeOffen ? tr`ab ${k.ortFest(a.seiten.von, einheit())}, Ende unklar` : k.seitenFest(a.seiten)}` });
+      const mobil = ausgabe && mobilseiten(ausgabe, a), offen = a === letztes && buch.endeOffen;
+      liste.createDiv({ text: `${k.kapitelname(a)}: ${!a.seiten ? (einheit() ? tr('ohne Angabe') : tr('ohne Seite')) : offen ? tr`ab ${k.ortFest(a.seiten.von, einheit())}, Ende unklar` : k.seitenFest(a.seiten)}${mobil ? ` · ${mobilText(ausgabe.name, offen ? { von: mobil.von, bis: mobil.von } : mobil)}` : ''}` });
     }
   };
   const neu = () => { setze(feld.value); zeige(); };

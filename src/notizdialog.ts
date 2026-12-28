@@ -7,6 +7,7 @@ import type Lesefortschritt from './main.ts';
 import type { Geladen } from './typen.ts';
 import * as n from './notizen.ts';
 import { mitSeite } from './quelle.ts';
+import { nachOriginal } from './mobil.ts';
 import * as scan from './scan.ts';
 import { tr } from './sprache.ts';
 
@@ -41,7 +42,7 @@ export class NotizSchreiben extends Modal {
     const { g, plugin, contentEl: el } = this;
     const { uhr } = plugin.daten;
     const entwurf = n.entwurfVon(plugin.daten, g.datei.path);
-    const { einheit, roemisch } = g.buch;
+    const { einheit, roemisch, ausgabe } = g.buch;
     this.titleEl.setText(tr('Lesenotiz'));
     let art: n.Art = entwurf?.art ?? this.start.art ?? 'Gedanke', laeuft = false;
     const start = (uhr?.pfad === g.datei.path ? uhr.seite : null) ?? k.lesezeichen(g.buch);
@@ -56,8 +57,26 @@ export class NotizSchreiben extends Modal {
     new Zeile(el).setName(k.WORT[einheit].eins.replace(/^./, (x) => x.toUpperCase())).addText((t) => {
       seitenfeld = t.inputEl;
       if (!roemisch && !/^[ivxlcd]+$/i.test(seite)) { t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric'; }
-      t.setPlaceholder(tr('optional')).setValue(seite).onChange((v) => { seite = v.trim(); merke(); zeige(); });
+      t.setPlaceholder(tr('optional')).setValue(seite).onChange((v) => { seite = v.trim(); if (mobilfeld) mobilfeld.value = ''; merke(); zeige(); });
     });
+    // Zitiert wird nach dem Original, vor Augen hat man vielleicht die andere Ausgabe.
+    let mobilfeld: HTMLInputElement | null = null;
+    if (ausgabe) {
+      new Zeile(el).setName(tr`Seite (${ausgabe.name})`).addText((t) => {
+        mobilfeld = t.inputEl;
+        t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric';
+        t.setPlaceholder(tr('rechnet um')).onChange((v) => {
+          const n = Number(v);
+          if (!(Number.isInteger(n) && n > 0)) return;
+          const o = nachOriginal(ausgabe, n);
+          if (o < 0) seitenfeld.type = 'text';
+          seitenfeld.value = seite = k.zahlText(o);
+          merke();
+          zeige();
+        });
+      });
+      el.createDiv({ cls: 'lf-leise', text: tr('Umgerechnet kann die Seite leicht danebenliegen. Prüf sie im Original, bevor du daraus zitierst.') });
+    }
     const ort = el.createDiv({ cls: 'lf-leise' });
     const feld = el.createEl('textarea', { cls: 'lf-gliederung', attr: { rows: '6', 'aria-label': tr('Notiz') } });
     // Entwurf sichern: iOS kann Obsidian mitten im Schreiben beenden, und ein Tipp daneben schließt den Dialog.

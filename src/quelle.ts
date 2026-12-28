@@ -1,6 +1,6 @@
 // Quellenangaben und BibTeX, reine Logik.
 
-import { bereich, liesZahl, stellenangabe, zahlText } from './kern.ts';
+import { bereich, HOECHSTE, liesZahl, stellenangabe, zahlText } from './kern.ts';
 import { englisch, tr } from './sprache.ts';
 
 /** Leer heißt Buch. „Aufsatz“ steht in einer Zeitschrift, „Beitrag“ in einem Sammelband. */
@@ -50,7 +50,7 @@ export const mitUntertitel = (q: { titel: string; untertitel?: string }, trenner
 export function liesSpanne(text: string): { von: number; bis: number } | null {
   const m = /^(?:S\.|pp?\.)?\s*(\d+|[ivxlcdm]+)(?:\s*[–—-]+\s*(\d+|[ivxlcdm]+))?$/i.exec(text.trim());
   const von = m ? liesZahl(m[1]!) : NaN, bis = m?.[2] ? liesZahl(m[2]) : von;
-  return Number.isNaN(von) || Number.isNaN(bis) || bis > 9999 ? null : bereich(von, bis, '');
+  return Number.isNaN(von) || Number.isNaN(bis) || bis > HOECHSTE ? null : bereich(von, bis, '');
 }
 const spanneText = (text: string) => { const s = liesSpanne(text); return s ? stellenangabe(s) : text && tr`S. ${text}`; };
 

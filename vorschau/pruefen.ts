@@ -1004,6 +1004,78 @@ const durchgang = async ({ s, thema, suchen, zuBuch, reiter, mehr, hinweis, oeff
   assert.doesNotMatch(await s.evaluate(() => (window as any).texte['Bücher/Logik.md']), /titel:/);
 };
 
+/** Handyfassung mit fünfstelligen Seiten: Gezählt wird im Original, gezeigt wird beides. */
+const ausgaben = async ({ s, thema, breit, oeffneNeues, hinweis, reiter }: Seite) => {
+  const notiz = () => s.evaluate(() => (window as any).texte['Bücher/Loci.md']);
+  await oeffneNeues();
+  await s.getByLabel('Titel', { exact: true }).fill('Loci');
+  await s.getByLabel('Seiten', { exact: true }).fill('99999');
+  const kapitel = s.getByLabel('Kapitel', { exact: true });
+  await kapitel.fill('CHAPTER V: ON CELIBACY 10087\nI: COMPLAINTS 10112');
+  await s.locator('.lf-vorschau').getByText('CHAPTER V: ON CELIBACY: S.\u00a010087–10111').waitFor();
+  assert.equal(await s.locator('.lf-vorschau .lf-hinweis').count(), 0);
+  await kapitel.fill('%%mobil%%\nCHAPTER V: ON CELIBACY | 501 | 10087');
+  await s.getByText('mindestens zwei Zeilen').waitFor();
+  await kapitel.fill('%%mobil%%\n# On Matrimony\nCHAPTER V: ON CELIBACY | 501 | 10087\nI: COMPLAINTS | 506 | 10112\nII: CALUMNIES | 506 | 10114\nCHAPTER VI | 507 | 10117');
+  await s.getByText('Schreib als letzte Zeile „Ende“').waitFor();
+  await kapitel.fill(`${await kapitel.inputValue()}\nEnde | 520 | 10186`);
+  await s.locator('.lf-vorschau').getByText('CHAPTER V: ON CELIBACY: S.\u00a0501–505 · Mobil\u00a010087–10111').waitFor();
+  await s.getByLabel('Seiten', { exact: true }).fill('');
+  await kapitel.scrollIntoViewIfNeeded();
+  await s.screenshot({ path: `vorschau/ausgaben-neu-${thema}.png` });
+  await s.getByText('Anlegen', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await notiz(), /seiten: 520\n(.*\n)*%%mobil%%\n\n\| Kapitel \| Original \| Mobil \|/);
+  await s.locator('.lf-kapitel', { hasText: 'II: CALUMNIES' }).getByText('S.\u00a0506 · Mobil\u00a010114–10116').waitFor();
+  assert.equal(await breit(), 390, 'kein Querscrollen');
+  // Zwölf Mobilseiten sind zwei Originalseiten
+  await s.getByText('Ab S.\u00a0501 lesen').click();
+  await s.getByText('CHAPTER V: ON CELIBACY · ab\u00a0S.\u00a0501 · Mobil\u00a010087').waitFor();
+  await s.clock.fastForward(20 * 60000);
+  await s.locator('.lf-vier').getByText('Gedanke', { exact: true }).click();
+  await s.getByLabel('Seite (Mobil)').fill('10098');
+  assert.equal(await s.getByLabel('Seite', { exact: true }).inputValue(), '503');
+  await s.screenshot({ path: `vorschau/ausgaben-notiz-${thema}.png` });
+  await s.evaluate(() => document.querySelector('.modal')!.remove());
+  await s.getByText('Beenden', { exact: true }).click();
+  await s.getByLabel('Bis Seite (Mobil)').fill('10098');
+  await s.getByText('Im Original S.\u00a0501–502').waitFor();
+  await s.locator('summary', { hasText: 'Mehr angeben' }).click();
+  assert.equal(await s.getByLabel('Von Seite (Mobil)').inputValue(), '10087');
+  await s.screenshot({ path: `vorschau/ausgaben-ende-${thema}.png` });
+  await s.getByLabel('Bis Seite (Mobil)').fill('10187');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await hinweis('„Mobil“ endet auf Seite 10186');
+  await s.getByLabel('Bis Seite (Mobil)').fill('10098');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await notiz(), /\| 20 min \| S\. 501–502 \| On Matrimony › CHAPTER V: ON CELIBACY \| Mobil 10087–10098\n/);
+  await s.getByText('Mobil\u00a010099 · CHAPTER V: ON CELIBACY').waitFor();
+  await s.getByText('10\u00a0%', { exact: true }).first().waitFor();
+  await s.screenshot({ path: `vorschau/ausgaben-${thema}.png`, fullPage: true });
+  // Auf Papier weitergelesen, danach schlägt der Dialog wieder das Original vor
+  await s.locator('.lf-held').getByText('Lesezeit nachtragen').click();
+  await s.getByLabel('Gelesen in').selectOption('original');
+  assert.equal(await s.getByLabel('Von Seite', { exact: true }).inputValue(), '503');
+  await s.getByLabel('Bis Seite', { exact: true }).fill('504');
+  await s.getByLabel('Minuten').fill('6');
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await notiz(), /\| 6 min \| S\. 503–504 \| On Matrimony › CHAPTER V: ON CELIBACY\n/);
+  await s.getByText('Mobil\u00a010107 · CHAPTER V: ON CELIBACY').waitFor();
+  // Beim Ändern stehen die Mobilseiten da, wie sie eingetragen wurden
+  await reiter('Verlauf');
+  await s.getByText('Leseprotokoll (2)').click();
+  await s.getByText('S.\u00a0501–502 · Mobil\u00a010087–10098').waitFor();
+  await s.locator('tr', { hasText: '10098' }).getByRole('button').click();
+  assert.equal(await s.getByLabel('Bis Seite (Mobil)').inputValue(), '10098');
+  await s.getByLabel('Bis Seite (Mobil)').fill('10088');
+  await s.getByText('Im Original noch keine ganze Seite').waitFor();
+  await s.locator('.modal').getByText('Speichern', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await notiz(), /\| 20 min \| – \| On Matrimony › CHAPTER V: ON CELIBACY \| Mobil 10087–10088\n/);
+};
+
 // Aufsätze und Beiträge in Sammelbänden, DOI-Suche
 const aufsatz = async ({ s, thema, suchen, zuBuch, reiter, hinweis, oeffneNeues, zu }: Seite) => {
   // Aufsatz über die DOI: Crossref kennt sie nicht, doi.org schon
@@ -1681,7 +1753,7 @@ if (NEU) {
     await englisch(h, thema);
     assert.deepEqual(h.fehler, []);
     await h.s.close();
-  }], allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('bibel', bibel), allein('terminbibel', terminbibel), allein('bibeljahr', bibeljahr, BIBELJAHR), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
+  }], allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('ausgaben', ausgaben), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('bibel', bibel), allein('terminbibel', terminbibel), allein('bibeljahr', bibeljahr, BIBELJAHR), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
   const offen = abschnitte.flatMap(([name, pruefe]) => ['light', 'dark'].map((thema) => async () => {
     const beginn = Date.now();
     try { await pruefe(thema); } catch (e) { process.exitCode = 1; console.error(`${name} ${thema}: FEHLER\n`, e); return; }
