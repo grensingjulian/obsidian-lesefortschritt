@@ -40,7 +40,7 @@ export class Einstellungen extends PluginSettingTab {
       ordner(tr('Ordner für Lesenotizen'), 'notizordner'),
       zeile(tr('Zitat des Tages'), tr('Zeigt auf der Startseite jeden Tag ein Zitat aus deinen Lesenotizen.'),
         (s) => s.addToggle((t) => t.setValue(plugin.daten.zitat).onChange((v) => plugin.merke({ zitat: v })))),
-      zeile(tr('Bibellesen'), tr('Zeigt den Bereich „Bibel“ mit Leseplan und Bibelkarte. Ausgeschaltet bleibt die Notiz „Bibellesen“ unverändert.'),
+      zeile(tr('Bibellesen'), tr('Zeigt den Bereich „Bibel“ mit Leseplan, Bibelkarte und Bibelnotizen. Ausgeschaltet bleiben die Notizen „Bibellesen“ und „Bibelnotizen“ unverändert.'),
         (s) => s.addToggle((t) => t.setValue(plugin.daten.bibel).onChange((v) => plugin.merke({ bibel: v })))),
       zeile(tr('Spätschriften mitzählen'), tr('Tobit, Judit, 1. und 2. Makkabäer, Weisheit, Sirach, Baruch und Dan 13–14 gehören dann zur Bibelkarte und zu Leseplänen wie „Gen–Offb“.'),
         (s) => s.addToggle((t) => t.setValue(plugin.daten.spaet).onChange((v) => { plugin.daten.spaet = v; plugin.setzeSpaet(); plugin.merke({ spaet: v }); }))),

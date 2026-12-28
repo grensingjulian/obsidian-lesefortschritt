@@ -4,7 +4,7 @@ import * as b from './bibellesen.ts';
 import * as k from './kern.ts';
 import { tageBis } from './lernen.ts';
 import type Lesefortschritt from './main.ts';
-import { knopf, loeschknopf, meldung, Zeile } from './bausteine.ts';
+import { knopf, loeschknopf, meldung, uebersetzungswahl, Zeile } from './bausteine.ts';
 import type { Uhr } from './typen.ts';
 import { alleBuecher, liesStrichliste, strichName } from './strichliste.ts';
 import { FotoLesen } from './foto.ts';
@@ -30,6 +30,7 @@ export class BibelEintrag extends Modal {
     const versehen = !!uhr && !verstellt && ms < 60000;
     let text = alt ? b.stellenAnzeige(alt.stellen) : this.start.text ?? '';
     let datum = alt?.datum ?? k.lokal(new Date(uhr?.start ?? Date.now()), uhr?.versatz).datum;
+    let uebersetzung = alt ? alt.uebersetzung ?? '' : plugin.daten.uebersetzung;
     let minuten = alt ? String(alt.minuten || '') : uhr && !fraglich ? String(Math.max(1, Math.round(ms / 60000))) : '';
     if (versehen) el.createEl('p', { cls: 'lf-hinweis', text: tr('Das war weniger als eine Minute. Aus Versehen gestartet?') });
     if (fraglich) el.createEl('p', { cls: 'lf-hinweis', text: tr`${verstellt ? tr('Die Uhrzeit des Geräts wurde inzwischen zurückgestellt.') : tr`Die Uhr lief ${k.dauer(ms / 60000)}.`} Wie lange hast du wirklich gelesen?` });
@@ -38,6 +39,7 @@ export class BibelEintrag extends Modal {
     const erkannt = el.createDiv({ cls: 'lf-leise', attr: { role: 'status' } });
     new Zeile(el).setName(tr('Datum')).addText((t) => { t.inputEl.type = 'date'; t.setValue(datum).onChange((v) => { datum = v; }); });
     new Zeile(el).setName(tr('Minuten')).addText((t) => { t.inputEl.type = 'number'; t.inputEl.inputMode = 'numeric'; t.setPlaceholder(fraglich ? tr('ungefähr') : tr('optional')).setValue(minuten).onChange((v) => { minuten = v; }); });
+    uebersetzungswahl(new Zeile(el).setName(tr('Übersetzung')).controlEl, plugin, uebersetzung, (v) => { uebersetzung = v; });
     const zeige = () => {
       const { stellen, unklar } = b.liesStellen(text);
       erkannt.setText(unklar.length ? tr`Nicht erkannt: ${unklar.join('; ')}` : stellen.length ? `${b.stellenAnzeige(stellen)} · ${anzahl(b.kapitelIn(stellen).length)}` : tr('Mehrere Stellen mit Strichpunkt trennen. Ein Buchname allein meint das ganze Buch.'));
@@ -53,9 +55,10 @@ export class BibelEintrag extends Modal {
       if (!Number.isInteger(m) || m < 0 || m > 1440) return void new Notice(tr('Bitte höchstens 1440 Minuten angeben oder das Feld leer lassen.'));
       laeuft = true;
       try {
-        const neu: b.Lesung = { datum, stellen, minuten: m };
+        const neu: b.Lesung = { datum, stellen, minuten: m, uebersetzung };
+        if (!alt) plugin.daten.uebersetzung = uebersetzung;
         await plugin.aendereBibel((t, erste) => (alt ? b.aendereLesung(t, alt, neu) : erste ? b.trageLesungEin(t, neu) : t), !alt);
-        if (uhr) await plugin.stoppe();
+        if (uhr) await plugin.stoppe(); else await plugin.sichere();
         this.close();
       } catch (e) { meldung(e); } finally { laeuft = false; }
     };

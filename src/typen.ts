@@ -14,6 +14,8 @@ import type { Sprache } from './sprache.ts';
 export const ANSICHT = 'lesefortschritt';
 /** Bereich „Bibel“, und in der Uhr statt eines Buchpfads. Kein gültiger Pfad einer Notiz. */
 export const BIBEL = '#bibel';
+/** Bereich „Notizen“ */
+export const NOTIZEN = '#notizen';
 export type Buchreiter = 'kapitel' | 'notizen' | 'verlauf' | 'buch';
 export interface Uhr extends k.Lauf { pfad: string; abschnitt: string; seite: number | null;
   /** Zeitzone beim Start, in Minuten östlich von UTC. Fehlt bei Uhren aus Versionen vor 0.17. */
@@ -29,6 +31,8 @@ export interface Daten { uhr: Uhr | null; buch: string; mass: aw.Mass; menge: 'm
   sprache: Sprache;
   /** Bereich „Bibel“ zeigen, Spätschriften mitzählen, Färbung der Bibelkarte */
   bibel: boolean; spaet: boolean; bibelkarte: Karte;
+  /** Zuletzt gewählte Bibelübersetzung, leer ohne Angabe */
+  uebersetzung: string;
   /** Nur noch zum Übernehmen aus Versionen vor 0.11, sonst leer. Steht jetzt in der Notiz „Leseplan“. */
   pruefungen: Planung['termine']; ziele: Ziel[] }
 export interface Geladen { datei: TFile; /** Mit allen Satzzeichen, der Dateiname darf nicht alle enthalten */ titel: string; buch: k.Buch; werte: k.Wert[]; autor: string; isbn: string; quelle: Quelle; themen: string[]; bild: string | null; format: k.Format; stand: k.Stand; standVonHand: boolean; fertig: string;

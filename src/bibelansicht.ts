@@ -7,9 +7,11 @@ import * as aw from './auswertung.ts';
 import { tageBis } from './lernen.ts';
 import { reihe } from './rueckblick.ts';
 import type Lesefortschritt from './main.ts';
-import { BIBEL, type Geladen } from './typen.ts';
-import { abschnittKarte, ablesung, auswahl, balken, bildknopf, kacheln, klappkarte, knopf, meldung, prozent, symbol } from './bausteine.ts';
+import { BIBEL, NOTIZEN, type Geladen } from './typen.ts';
+import { abschnittKarte, ablesung, auswahl, balken, bildknopf, kacheln, klappkarte, knopf, meldung, prozent, symbol, uebersetzungswahl } from './bausteine.ts';
 import { BibelEintrag, BibelplanDialog, StrichDialog } from './bibeldialoge.ts';
+import { NotizSchreiben } from './notizdialog.ts';
+import { bibelnotizkarte } from './notizansicht.ts';
 import { strichName } from './strichliste.ts';
 import { zeittafel } from './zeittafel.ts';
 import { gebiet, tr } from './sprache.ts';
@@ -20,7 +22,10 @@ const MONATE = ['Jän', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Se
 export function bibelAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[], offen: Set<string>) {
   const heute = k.lokal(new Date()).datum, { lesungen, plaene, striche, fehlerhaft } = plugin.bibel;
   if (fehlerhaft.length) el.createEl('p', { cls: 'lf-hinweis', text: tr`In der Notiz „Bibellesen“ nicht ganz lesbar: ${fehlerhaft.slice(0, 3).map((x) => tr`„${x}“`).join(', ')}${fehlerhaft.length > 3 ? tr` und ${fehlerhaft.length - 3} weitere` : ''}` });
-  if (!plugin.daten.uhr) bildknopf(el.createDiv({ cls: 'lf-kopf lf-bibelknoepfe' }), 'play', tr('Bibel lesen'), () => void plugin.starteBibel().catch(meldung), 'mod-cta');
+  const oben = el.createDiv({ cls: 'lf-kopf lf-bibelknoepfe' });
+  if (!plugin.daten.uhr) bildknopf(oben, 'play', tr('Bibel lesen'), () => void plugin.starteBibel().catch(meldung), 'mod-cta');
+  // Gilt auch für alles, was man unten nur abhakt.
+  uebersetzungswahl(oben, plugin, plugin.daten.uebersetzung, (v, fertig) => { if (fertig) plugin.merke({ uebersetzung: v }); });
   // Laufende Pläne zuerst, abgelaufene zuletzt.
   const rang = (p: b.Bibelplan) => (b.laeuft(p, heute) ? 0 : p.von > heute ? 1 : 2);
   for (const p of [...plaene].sort((x, y) => rang(x) - rang(y))) planKarte(el, plugin, p, heute);
@@ -29,10 +34,11 @@ export function bibelAnsicht(el: HTMLElement, plugin: Lesefortschritt, buecher: 
   bildknopf(reiheUnten, 'calendar-check', plaene.length ? tr('Weiterer Plan') : tr('Leseplan wählen'), () => new BibelplanDialog(plugin, null).open());
   if (lesungen.length || striche.length) zahlen(el, lesungen, striche, heute);
   else el.createEl('p', { cls: 'lf-leise', text: tr('Tippe unten auf ein Buch und wähle die Kapitel, die du gelesen hast. Mit jedem färbt sich die Karte. Was du früher schon gelesen hast, kommt in die Strichliste. Ein Leseplan sagt dir, was heute dran ist.') });
-  const oeffne = bibelkarte(el, plugin, buecher, heute), s = b.staende(lesungen, striche);
+  const oeffne = bibelkarte(el, plugin, [...buecher, ...plugin.bibelnotizen], heute), s = b.staende(lesungen, striche);
+  bibelnotizkarte(el, plugin);
   strichkarte(el, plugin, offen);
   zeittafel(el, plugin, (buch) => b.kapitelVon(buch).filter((x) => s.get(x)?.ganz.length).length, oeffne);
-  if (lesungen.length) { jahresblatt(el, plugin, heute); protokoll(el, plugin, offen); }
+  if (lesungen.length) { jahresblatt(el, plugin, heute); uebersetzungen(el, lesungen); protokoll(el, plugin, offen); }
 }
 
 function zahlen(el: HTMLElement, lesungen: b.Lesung[], striche: b.Strich[], heute: string) {
@@ -268,10 +274,11 @@ function bibelkarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]
       if (!plugin.daten.uhr) bildknopf(unten, 'play', tr('Mit Uhr lesen'), () => { wahl.clear(); void plugin.starteBibel(gewaehlt).catch(meldung); });
       bildknopf(unten, 'plus', tr('Anderer Tag'), () => new BibelEintrag(plugin, { text: b.stellenAnzeige(b.alsStellen(gewaehlt)) }).open());
       bildknopf(unten, 'tally-5', tr('Schon früher'), () => new StrichDialog(plugin, `${b.stellenAnzeige(b.alsStellen(gewaehlt))}: 1`).open());
+      bildknopf(unten, 'lightbulb', tr('Notiz schreiben'), () => new NotizSchreiben(plugin, null, { stelle: b.stellenText(b.alsStellen(gewaehlt)) }).open());
       const eines = gewaehlt.length === 1 ? gewaehlt[0]! : 0, n = notizen.get(eines) ?? 0;
       if (n) bildknopf(unten, 'sticky-note', n === 1 ? tr('1 Lesenotiz') : tr`${n} Lesenotizen`, () => {
-        Object.assign(plugin.filter, { suche: '', art: '', stichwort: '', bibel: kapitelText(eines) });
-        plugin.merke({ buch: '#notizen', thema: '' });
+        Object.assign(plugin.filter, { suche: '', art: '', stichwort: '', bibel: kapitelText(eines), quelle: '' });
+        plugin.merke({ buch: NOTIZEN, thema: '' });
       });
     };
     zeigeWahl();
@@ -283,6 +290,19 @@ function bibelkarte(el: HTMLElement, plugin: Lesefortschritt, buecher: Geladen[]
   }
   zeige(plugin.bibelbuch, false);
   return (buch: number) => { plugin.bibelwahl.clear(); zeige(buch, true); };
+}
+
+/** Womit gelesen wurde. Ohne eine einzige Angabe gibt es nichts zu zeigen. */
+function uebersetzungen(el: HTMLElement, lesungen: b.Lesung[]) {
+  const je = b.jeUebersetzung(lesungen);
+  if (!je[0]?.name) return;
+  const karte = abschnittKarte(el, tr('Übersetzungen')), max = Math.max(...je.map((x) => x.kapitel));
+  for (const x of je) {
+    const z = karte.createDiv({ cls: 'lf-rang' });
+    z.createSpan({ cls: 'lf-rang-name', text: x.name || tr('Ohne Angabe') });
+    z.createSpan({ cls: 'lf-leise', text: [anzahl(x.kapitel), x.minuten ? k.dauer(x.minuten) : '', tr`zuletzt ${k.datumKurz(x.zuletzt)}`].filter(Boolean).join(' · ') });
+    balken(z, x.kapitel / max);
+  }
 }
 
 /** Früher Gelesenes ohne Datum: zählen, dazuschreiben, einfügen */
@@ -304,11 +324,12 @@ function strichkarte(el: HTMLElement, plugin: Lesefortschritt, offen: Set<string
 function protokoll(el: HTMLElement, plugin: Lesefortschritt, offen: Set<string>) {
   const alle = [...plugin.bibel.lesungen].reverse(), d = klappkarte(el, tr`Leseprotokoll (${alle.length})`, 'protokoll bibel', offen);
   const t = d.createDiv({ cls: 'lf-tabelle' }).createEl('table'), kopf = t.createEl('tr');
-  for (const x of ['', tr('Wann'), tr('Dauer'), tr('Was')]) kopf.createEl('th', { text: x });
+  const mit = alle.some((l) => l.uebersetzung);
+  for (const x of ['', tr('Wann'), tr('Dauer'), tr('Was'), ...(mit ? [tr('Übersetzung')] : [])]) kopf.createEl('th', { text: x });
   for (const l of alle.slice(0, 200)) {
     const z = t.createEl('tr'), was = b.stellenAnzeige(l.stellen);
     symbol(z.createEl('td'), 'pencil', tr`${was} vom ${k.datumKurz(l.datum)} ändern`, () => new BibelEintrag(plugin, { alt: l }).open());
-    for (const text of [datumLang(l.datum), l.minuten ? k.dauer(l.minuten) : '–', was]) z.createEl('td', { text });
+    for (const text of [datumLang(l.datum), l.minuten ? k.dauer(l.minuten) : '–', was, ...(mit ? [l.uebersetzung ?? '–'] : [])]) z.createEl('td', { text });
   }
   d.createEl('p', { cls: 'lf-leise', text: tr`${alle.length > 200 ? tr('Die letzten 200 Einträge. ') : ''}Mit dem Stift änderst oder löschst du einen.` });
 }

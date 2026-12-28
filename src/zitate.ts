@@ -4,10 +4,12 @@ import { mitSeite, mitWeiteren, nachname, personen, umgedreht, zitation, type Qu
 import { englisch, tr } from './sprache.ts';
 
 export type Fundstelle = 'voll' | 'kurz';
-export interface Zitatstelle { text: string; seite: number | null; einheit: Einheit; quelle: Quelle }
+/** `bibel` statt Seite und Quelle: „Röm 3,28, Elberfelder“ */
+export interface Zitatstelle { text: string; seite: number | null; einheit: Einheit; quelle: Quelle; bibel?: string }
 
 /** voll: „Muster, Eva: Grundriss, Tübingen: Mohr 2005, S. 357“, kurz: „Muster, Grundriss, S. 357“ */
 export function fundstelle(z: Zitatstelle, form: Fundstelle): string {
+  if (z.bibel !== undefined) return z.bibel || tr('Bibel');
   const namen = personen(z.quelle.autor).map(nachname);
   const wer = namen.length > 3 || (namen.length && mitWeiteren(z.quelle.autor)) ? tr`${namen[0]} u. a.` : namen.join('/');
   const seite = z.seite ? ortText(z.seite, z.einheit) : '';
@@ -57,5 +59,8 @@ export function literatur(quellen: Quelle[]): string {
   return [...je].sort((a, b) => a[1].localeCompare(b[1], 'de')).map(([z]) => z).join('\n');
 }
 
-export const zitatblatt = (zitate: Zitatstelle[], form: Fundstelle, mitLiteratur: boolean) =>
-  zitate.map((z) => mitFundstelle(z, form)).join('\n\n') + (mitLiteratur && zitate.length ? tr`\n\nLiteratur\n\n${literatur(zitate.map((z) => z.quelle))}` : '');
+/** Die Bibel steht nicht in der Literatur. */
+export function zitatblatt(zitate: Zitatstelle[], form: Fundstelle, mitLiteratur: boolean): string {
+  const quellen = zitate.filter((z) => z.bibel === undefined).map((z) => z.quelle);
+  return zitate.map((z) => mitFundstelle(z, form)).join('\n\n') + (mitLiteratur && quellen.length ? tr`\n\nLiteratur\n\n${literatur(quellen)}` : '');
+}

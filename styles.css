@@ -326,6 +326,9 @@ button.lf-tag .lf-tag-zahl, .lf-tag-mehr { background: rgb(0 0 0 / 65%); color: 
 .lf .lf-bibelknoepfe .lf-bildknopf { flex: 1 1 auto; padding-inline: 14px; border-radius: 22px; }
 .lf-bibellesen > .lf-icon { margin-top: 12vh; color: var(--interactive-accent); }
 .lf-bibellesen > .lf-icon svg { width: 44px; height: 44px; }
+.lf .lf-bibelknoepfe .lf-uebersetzung { flex: 1 1 150px; min-width: 0; min-height: 44px; border-radius: 22px; }
+.lf .lf-bibellesen > .lf-uebersetzung { max-width: 100%; min-height: 44px; margin-top: 10px; }
+.lf-uebersetzung[hidden] { display: none; }
 .lf-anfang .lf-bildknopf .lf-icon svg { width: 18px; height: 18px; }
 .lf-planhilfe { margin-bottom: 10px; }
 .lf-buchwahl { margin-bottom: 10px; }

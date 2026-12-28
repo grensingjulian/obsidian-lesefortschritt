@@ -1520,6 +1520,101 @@ const bibeljahr = async ({ s, thema, zuBereich, breit }: Seite) => {
   assert.equal(await bibelnotiz(), text);
 };
 
+/** Notizen beim Bibellesen, die Übersetzung und was in „Notizen“ daraus wird. Der Vault hat kein einziges Buch. */
+const bibelnotizen = async ({ s, thema, zuBereich, hinweis, breit, zu }: Seite) => {
+  const datei = (name: string) => s.evaluate((x: string) => (window as any).texte[`Lesenotizen/${x}.md`] as string | undefined, name);
+  const modal = s.locator('.modal'), taste = (name: string) => s.locator('.lf-vier').getByText(name, { exact: true });
+  await s.getByText('Oder Bibel lesen').click();
+  await s.getByLabel('Übersetzung', { exact: true }).selectOption('Elberfelder');
+  await s.getByLabel('Römer: 0 von 16 Kapiteln gelesen').click();
+  for (const x of [3, 4]) await s.getByLabel(new RegExp(`^Röm ${x}:`)).click();
+  await s.locator('.lf-bibelbuch').getByText('Mit Uhr lesen').click();
+  await s.locator('.lf-bibellesen').getByText('Röm 3–4').waitFor();
+  assert.equal(await s.getByLabel('Übersetzung', { exact: true }).inputValue(), 'Elberfelder');
+  assert.equal(await breit(), 390);
+  await s.screenshot({ path: `vorschau/bibellesen-${thema}.png` });
+  // Zitat zu einem Vers: Das Kapitel steht schon da, die nächste Notiz behält die Stelle
+  await taste('Zitat').click();
+  assert.equal(await s.getByLabel('Stelle', { exact: true }).inputValue(), 'Röm 3');
+  assert.equal(await modal.getByLabel('Übersetzung', { exact: true }).inputValue(), 'Elberfelder');
+  await s.getByLabel('Notiz', { exact: true }).fill('Durch Glauben, ohne Werke');
+  await s.getByLabel('Stelle', { exact: true }).fill('Röm 33');
+  await modal.getByText('Speichern', { exact: true }).click();
+  await hinweis('Nicht erkannt: Röm 33');
+  await s.getByLabel('Stelle', { exact: true }).fill('Röm 3,28');
+  await s.getByLabel('Stichworte').fill('Gnade');
+  await s.screenshot({ path: `vorschau/bibelnotiz-${thema}.png` });
+  await modal.getByText('Speichern', { exact: true }).click();
+  await modal.waitFor({ state: 'detached' });
+  assert.match((await datei('Bibelnotizen'))!, /^---\nbibelnotizen: true\n---\n[^]*## Röm 3,28 · Zitat · Elberfelder\n\n> Durch Glauben, ohne Werke\n\n\(Röm 3,28, Elberfelder\)\n\n\*2026-12-24\* #Gnade\n$/);
+  // Frage zum ganzen Buch, der Entwurf überlebt das Schließen
+  await taste('Frage').click();
+  assert.equal(await s.getByLabel('Stelle', { exact: true }).inputValue(), 'Röm 3,28');
+  await s.getByLabel('Stelle', { exact: true }).fill('Römer');
+  await s.getByLabel('Notiz', { exact: true }).fill('Wer hat die Gemeinde gegründet?');
+  await modal.getByLabel('Übersetzung', { exact: true }).selectOption('Menge');
+  await zu();
+  await taste('Gedanke').click();
+  await modal.locator('[aria-pressed=true]', { hasText: 'Frage' }).waitFor();
+  await modal.getByText('Speichern und nächste').click();
+  await s.waitForFunction(() => (document.querySelector('[aria-label=Notiz]') as HTMLTextAreaElement).value === '');
+  // Und ein Gedanke ohne Stelle, mit eigener Übersetzung
+  await modal.getByText('Gedanke', { exact: true }).click();
+  await s.getByLabel('Stelle', { exact: true }).fill('');
+  await modal.getByLabel('Übersetzung', { exact: true }).selectOption('Andere …');
+  await modal.getByLabel('Andere Übersetzung').fill('Luther | 1545');
+  await s.getByLabel('Notiz', { exact: true }).fill('Mehr am Stück lesen');
+  await modal.getByText('Speichern', { exact: true }).click();
+  await modal.waitFor({ state: 'detached' });
+  assert.deepEqual((await datei('Bibelnotizen'))!.match(/^## .*/gm), ['## Röm · Frage · Menge', '## Röm 3,28 · Zitat · Elberfelder', '## Ohne Stelle · Gedanke · Luther 1545']);
+  assert.equal(await s.locator('.lf-bibellesen [aria-label="Übersetzung"]').inputValue(), 'Elberfelder', 'Eine Notiz ändert nicht, womit gelesen wird');
+  const auswahl = s.waitForEvent('filechooser');
+  await taste('Foto').click();
+  await auswahl;
+  await zu();
+  // Beim Beenden steht die Übersetzung im Leseprotokoll
+  await s.clock.fastForward(9 * 60000);
+  await s.getByText('Beenden', { exact: true }).click();
+  assert.equal(await modal.getByLabel('Übersetzung', { exact: true }).inputValue(), 'Elberfelder');
+  await modal.getByText('Speichern', { exact: true }).click();
+  await modal.waitFor({ state: 'detached' });
+  assert.match((await datei('Bibellesen'))!, /- 2026-12-24 \| Röm 3–4 \| 9 min \| Elberfelder\n/);
+  await s.locator('.lf-karte', { hasText: 'Übersetzungen' }).getByText(/^2\sKapitel · 9\smin · zuletzt/).waitFor();
+  const karte = s.locator('.lf-karte', { hasText: 'Bibelnotizen (3)' });
+  await karte.getByText('Röm, Menge · offene Frage').waitFor();
+  assert.equal(await breit(), 390);
+  await s.screenshot({ path: `vorschau/bibelbereich-${thema}.png`, fullPage: true });
+  // Aus der Bibelkarte: Notiz zum gewählten Kapitel
+  if (!await s.locator('.lf-bibelbuch').count()) await s.getByLabel(/^Römer: /).first().click();
+  await s.getByLabel(/^Röm 8:/).click();
+  await s.locator('.lf-bibelbuch').getByText('Notiz schreiben').click();
+  assert.equal(await s.getByLabel('Stelle', { exact: true }).inputValue(), 'Röm 8');
+  await s.keyboard.press('Escape');
+  // „Notizen“ geht auch ohne Buch, nach Bibel und Buch getrennt
+  await karte.getByText('In „Notizen“ ansehen').click();
+  await s.locator('.lf-filter').getByText('Filter: Nur Bibel').waitFor();
+  await s.getByText('3 Notizen', { exact: true }).waitFor();
+  await s.locator('.lf-filter').click();
+  await s.getByLabel('Art', { exact: true }).selectOption('offen');
+  await s.getByText('1 Notiz', { exact: true }).waitFor();
+  await s.screenshot({ path: `vorschau/bibelfragen-${thema}.png` });
+  await s.getByLabel('Woraus').selectOption('buch');
+  await s.getByText('0 Notizen', { exact: true }).waitFor();
+  await s.getByLabel('Woraus').selectOption('');
+  await s.getByLabel('Art', { exact: true }).selectOption('Zitat');
+  await s.getByLabel('Zitat mit Fundstelle kopieren').click();
+  assert.equal(await s.evaluate(() => (window as any).kopiert), '„Durch Glauben, ohne Werke“ (Röm 3,28, Elberfelder)');
+  await s.getByText('Weitergeben', { exact: true }).click();
+  await modal.getByText('So steht es da: (Röm 3,28, Elberfelder)').waitFor();
+  assert.equal(await modal.getByText('Quellenangabe').count(), 0);
+  await s.keyboard.press('Escape');
+  // Ausgeschaltet verschwindet der Bereich, die Notiz bleibt
+  const vorher = await datei('Bibelnotizen');
+  await s.evaluate(() => (window as any).plugin.merke({ bibel: false }));
+  await s.getByText('Welches Buch liest du gerade?').waitFor();
+  assert.equal(await datei('Bibelnotizen'), vorher);
+};
+
 /** Termine mit Teilen der Bibel in „Planen“, auch ganz ohne Buchkapitel */
 const terminbibel = async ({ s, thema, zuBereich, hinweis }: Seite) => {
   await zuBereich('Planen');
@@ -1722,6 +1817,13 @@ async function englisch({ s, hinweis }: Seite, thema: string) {
   await s.getByText('Read with timer', { exact: true }).click();
   assert.equal(await s.locator('.lf-held-titel').textContent(), 'Luke 17');
   await pruefe('Lesebildschirm Bibel', 4);
+  await s.locator('.lf-vier').getByText('Question', { exact: true }).click();
+  assert.equal(await s.getByLabel('Passage', { exact: true }).inputValue(), 'Luke 17');
+  await pruefe('Bibelnotiz');
+  await s.getByLabel('Note', { exact: true }).fill('Why?');
+  await s.locator('.modal').getByText('Save', { exact: true }).click();
+  await s.locator('.modal').waitFor({ state: 'detached' });
+  assert.match(await s.evaluate(() => (window as any).texte['Lesenotizen/Bibelnotizen.md']), /## Lk 17 · Frage\n/);
   await s.getByText('Finish', { exact: true }).click();
   assert.equal(await s.getByLabel('What', { exact: true }).inputValue(), 'Luke 17');
   await s.locator('.modal').getByText('Discard', { exact: true }).click();
@@ -1753,7 +1855,7 @@ if (NEU) {
     await englisch(h, thema);
     assert.deepEqual(h.fehler, []);
     await h.s.close();
-  }], allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('ausgaben', ausgaben), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('bibel', bibel), allein('terminbibel', terminbibel), allein('bibeljahr', bibeljahr, BIBELJAHR), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
+  }], allein('eingefuegt', eingefuegt, { texte: { 'Priestertum.md': EINGEFUEGT }, speicher: { d: JSON.stringify({ buch: 'Priestertum.md' }) }, bilder: [] }), allein('durchgang', durchgang), allein('aufsatz', aufsatz), allein('ausgaben', ausgaben), allein('anfang', anfang, { texte: {}, speicher: {}, bilder: [] }), allein('ordnung', ordnung, viele), allein('bibel', bibel), allein('terminbibel', terminbibel), allein('bibelnotizen', bibelnotizen, { texte: {}, speicher: {}, bilder: [] }), allein('bibeljahr', bibeljahr, BIBELJAHR), allein('breiten 320', breiten, viele, 320, 568), allein('breiten 1400', breiten, viele, 1400, 900));
   const offen = abschnitte.flatMap(([name, pruefe]) => ['light', 'dark'].map((thema) => async () => {
     const beginn = Date.now();
     try { await pruefe(thema); } catch (e) { process.exitCode = 1; console.error(`${name} ${thema}: FEHLER\n`, e); return; }

@@ -207,9 +207,17 @@ export const EN: Record<string, string> = {
   'Zeitzone': 'Time zone',
 
   // bausteine.ts
+  'Übersetzung': 'Translation',
+  'Übersetzung wählen': 'Choose translation',
+  'Andere …': 'Other …',
+  'Name oder Kürzel': 'Name or abbreviation',
+  'Andere Übersetzung': 'Other translation',
   'Wirklich löschen?': 'Really delete?',
 
   // bibelansicht.ts
+  'Notiz schreiben': 'Write note',
+  'Übersetzungen': 'Translations',
+  'Ohne Angabe': 'Not specified',
   'Bibel lesen': 'Read the Bible',
   'In der Notiz „Bibellesen“ nicht ganz lesbar: {0}{1}': 'Not fully readable in the note “Bibellesen”: {0}{1}',
   'Gelesenes eintragen': 'Add reading',
@@ -466,7 +474,7 @@ export const EN: Record<string, string> = {
   'Ordner für Lesenotizen': 'Folder for reading notes',
   'Zitat des Tages': 'Quote of the day',
   'Zeigt auf der Startseite jeden Tag ein Zitat aus deinen Lesenotizen.': 'Shows a quote from your reading notes on the start page every day.',
-  'Zeigt den Bereich „Bibel“ mit Leseplan und Bibelkarte. Ausgeschaltet bleibt die Notiz „Bibellesen“ unverändert.': 'Shows the “Bible” section with reading plan and Bible map. When turned off, the note “Bibellesen” stays unchanged.',
+  'Zeigt den Bereich „Bibel“ mit Leseplan, Bibelkarte und Bibelnotizen. Ausgeschaltet bleiben die Notizen „Bibellesen“ und „Bibelnotizen“ unverändert.': 'Shows the “Bible” section with reading plan, Bible map and Bible notes. When it’s off, the notes “Bibellesen” and “Bibelnotizen” stay unchanged.',
   'Spätschriften mitzählen': 'Count deuterocanonical books',
   'Tobit, Judit, 1. und 2. Makkabäer, Weisheit, Sirach, Baruch und Dan 13–14 gehören dann zur Bibelkarte und zu Leseplänen wie „Gen–Offb“.': 'Tobit, Judith, 1 and 2 Maccabees, Wisdom, Sirach, Baruch and Dan 13–14 then belong to the Bible map and to reading plans such as “Gen–Rev”.',
   'Weiterlesen vom Home-Bildschirm': 'Continue reading from the Home Screen',
@@ -585,6 +593,7 @@ export const EN: Record<string, string> = {
   'Ja, weiter': 'Yes, continue',
 
   // main.ts
+  'Bibelnotiz schreiben': 'Write Bible note',
   'Bibel lesen mit Uhr': 'Read the Bible with timer',
   'Lesefortschritt öffnen': 'Open Lesefortschritt',
   'Übersicht öffnen': 'Open overview',
@@ -609,6 +618,15 @@ export const EN: Record<string, string> = {
   'Die Buchnotiz wurde nicht gefunden. Wähle neben der Uhr das richtige Buch.': 'The book note wasn’t found. Choose the right book next to the timer.',
 
   // notizansicht.ts
+  'Ohne Stelle': 'No passage',
+  'Bibelnotizen{0}': 'Bible notes{0}',
+  'Gedanken, Zitate, Fragen, Thesen und Definitionen zu einem Vers, einem Kapitel oder einem ganzen Buch. Sie stehen in einer eigenen Notiz „Bibelnotizen“.': 'Thoughts, quotes, questions, theses and definitions on a verse, a chapter or a whole book. They are kept in a separate note, “Bibelnotizen”.',
+  'Alle {0} ansehen': 'View all {0}',
+  'In „Notizen“ ansehen': 'View in “Notes”',
+  'Bücher und Bibel': 'Books and Bible',
+  'Nur Bücher': 'Books only',
+  'Nur Bibel': 'Bible only',
+  'Woraus': 'Source',
   'Zitat mit Fundstelle kopieren': 'Copy quote with citation',
   'Zitat mit Fundstelle kopiert.': 'Quote copied with citation.',
   'Alle Arten': 'All types',
@@ -624,6 +642,10 @@ export const EN: Record<string, string> = {
   'Mehr anzeigen': 'Show more',
 
   // notizdialog.ts
+  'Bibelnotiz': 'Bible note',
+  'Stelle': 'Passage',
+  'Was sagt der Text hier?': 'What does the text say here?',
+  'Vers, Kapitel oder ganzes Buch. Ohne Stelle geht es auch.': 'Verse, chapter or whole book. You can also leave it empty.',
   'Das Bild ist noch nicht gespeichert. Noch einmal schließen verwirft es.': 'The image isn’t saved yet. Closing again discards it.',
   'Die Bilder sind noch nicht gespeichert. Noch einmal schließen verwirft sie.': 'The images aren’t saved yet. Closing again discards them.',
   'Lesenotiz': 'Reading note',

@@ -23,7 +23,7 @@ Without BRAT: copy `main.js`, `manifest.json` and `styles.css` from the [latest 
 - **Notes:** Thoughts, quotes, questions, theses and definitions, with page, Bible reference and keywords.
 - **Export:** Quotes with their source, references, BibTeX, Anki flashcards, and reading times as CSV.
 - **Planning:** Set a deadline for an exam, sermon or seminar, and the plugin works out how many pages a day you need. A deadline can include chapters from your books, parts of the Bible, or both.
-- **Bible:** Reading plans for a year, a single book or your own selection. A map of all 66 books shows which chapters you have read, how often and when. You can turn this section off in the settings.
+- **Bible:** Reading plans for a year, a single book or your own selection. A map of all 66 books shows which chapters you have read, how often and when. While reading, you can write down thoughts, quotes and questions on a verse, chapter or book, and record which translation you used. You can turn this section off in the settings.
 - **Statistics:** Reading calendar, reading goals, time by topic and book, and a review of the year.
 
 ## Privacy

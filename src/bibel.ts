@@ -125,12 +125,13 @@ export const zeigeStellen = (text: string) => (englisch() ? mitNamen(text, buchK
 export const zumSpeichern = (text: string) => (englisch() ? mitNamen(text, buchKurz).replace(/(\d)\s?:\s?(?=\d)/g, '$1,') : text);
 export const kapitelzahl = (buch: number) => KAPITEL[buch]!;
 
-/** Wie viele Notizen ein Kapitel nennen. Schlüssel ist Buch × 1000 + Kapitel. */
+/** Wie viele Notizen ein Kapitel nennen. Schlüssel ist Buch × 1000 + Kapitel. Eine Bibelnotiz zu einem ganzen Buch meint keines davon. */
 export function jeKapitel(notizen: Bibelstelle[][]): Map<number, number> {
   const je = new Map<number, number>();
   for (const stellen of notizen) {
     const kapitel = new Set<number>();
-    for (const s of stellen) for (let k = Math.floor(s.von / 1000); k <= Math.floor(s.bis / 1000); k++) kapitel.add(s.buch * 1000 + k);
+    const einzeln = stellen.filter((s) => s.text || KAPITEL[s.buch] === 1 || s.von > 1000 || s.bis < KAPITEL[s.buch]! * 1000 + 999);
+    for (const s of einzeln) for (let k = Math.floor(s.von / 1000); k <= Math.floor(s.bis / 1000); k++) kapitel.add(s.buch * 1000 + k);
     for (const x of kapitel) je.set(x, (je.get(x) ?? 0) + 1);
   }
   return je;
